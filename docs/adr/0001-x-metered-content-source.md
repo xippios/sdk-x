@@ -194,6 +194,14 @@ page. The text above keeps the names of its day, and these points of it change:
 
 - **Decision 1, the key class.** As of xippios-core 0.5.0 core has one key class, and
   `KeyAuth` with `location="bearer"` takes the place of `BearerAuth`. The header is the same.
+- **Decision 2, the wait of a 429.** X now documents a header `retry-after` on every 429, and
+  limits of 24 hours beside the windows of 15 minutes (`docs/upstream/pages/rate-limits.md`). So
+  `classify` reads `retry-after` first, then the reset of a limit of 24 hours that is spent, then
+  `x-rate-limit-reset`, and the fallback of 900 s stands.
+- **Decision 3, the rewrite.** Core's recorder runs the source's rewrite as a step between its
+  scrub and its write, and checks itself that no value it replaced is left (sdk-core's
+  [ADR-0066](https://github.com/xippios/sdk-core/blob/main/docs/adr/0066-the-recorder-under-plain-names-without-the-recording-of-a.md),
+  decisions 1 and 2, the first in place of decision 4 of ADR-0042). What is rewritten is the same.
 - **Decision 4, the names.** `lookup_users` is `get_users`, and its `most_recent_post` is
   `expansions`, X's name, a list that takes `most_recent_post_id` alone. The request and its
   price are the same, and the default still asks for no post.
