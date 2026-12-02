@@ -3,11 +3,10 @@
 Conventions §3 and ``/add-endpoint`` give the rules.
 
 The models mirror the schemas of the OpenAPI document in ``docs/upstream/openapi/
-openapi.json`` (version 2.173) under its names: ``User``, ``Post``, ``Expansions``,
-``Problem``, ``Usage``, the nine operations' responses and their parts. Every field the
-document gives is a field here, optional unless the document requires it (``id`` of a
-``User`` and a ``Post`` is required too: it is the object's identifier, sent in every
-recorded answer).
+openapi.json`` under its names: ``User``, ``Post``, ``Expansions``, ``Problem``, ``Usage``,
+the nine operations' responses and their parts. Every field the document gives is a field
+here, optional unless the document requires it (``id`` of a ``User`` and a ``Post`` is
+required too: it is the object's identifier, sent in every recorded answer).
 Times parse to ``datetime``; the document's enumerations are ``StrEnum`` (sdk-core ADR-0031),
 written by hand below, since the package packages no list to generate them from. An
 object the document gives no properties for (``article``, ``non_public_metrics``), or
@@ -108,8 +107,8 @@ def _either(name: str, guides: str) -> AliasChoices:
 class UserField(StrEnum):
     """A field of a User for ``user.fields``, e.g. "created_at", "public_metrics".
 
-    Values of ``UserFieldsParameter`` in X API v2's OpenAPI document, version 2.173, snapshot of
-    2026-10-29 (https://api.x.com/2/openapi.json).
+    Values of ``UserFieldsParameter`` in X API v2's OpenAPI document, version 2.175, snapshot of
+    2026-12-02 (https://api.x.com/2/openapi.json).
     """
 
     ACTIVE_FOLLOWER_COUNT = "active_follower_count"
@@ -122,11 +121,13 @@ class UserField(StrEnum):
     IS_IDENTITY_VERIFIED = "is_identity_verified"
     LOCATION = "location"
     NAME = "name"
+    ORG_ONLY = "org_only"
     PARODY = "parody"
     PROFILE_BANNER_URL = "profile_banner_url"
     PROFILE_IMAGE_URL = "profile_image_url"
     PROTECTED = "protected"
     PUBLIC_METRICS = "public_metrics"
+    RECEIVES_YOUR_CHAT = "receives_your_chat"
     RECEIVES_YOUR_DM = "receives_your_dm"
     SUBSCRIBER_COUNT = "subscriber_count"
     SUBSCRIBES_TO_YOU = "subscribes_to_you"
@@ -143,8 +144,8 @@ class UserField(StrEnum):
 class UserExpansion(StrEnum):
     """An expansion of a User lookup, e.g. "most_recent_post_id" (the Post into includes).
 
-    Values of ``UserExpansionsParameter`` in X API v2's OpenAPI document, version 2.173,
-    snapshot of 2026-10-29 (https://api.x.com/2/openapi.json).
+    Values of ``UserExpansionsParameter`` in X API v2's OpenAPI document, version 2.175,
+    snapshot of 2026-12-02 (https://api.x.com/2/openapi.json).
     """
 
     AFFILIATION = "affiliation"
@@ -155,8 +156,8 @@ class UserExpansion(StrEnum):
 class PostField(StrEnum):
     """A field of a Post for ``post.fields``, e.g. "created_at", "lang", "public_metrics".
 
-    Values of ``PostFieldsParameter`` in X API v2's OpenAPI document, version 2.173, snapshot of
-    2026-10-29 (https://api.x.com/2/openapi.json).
+    Values of ``PostFieldsParameter`` in X API v2's OpenAPI document, version 2.175, snapshot of
+    2026-12-02 (https://api.x.com/2/openapi.json).
     """
 
     ARTICLE = "article"
@@ -195,8 +196,8 @@ class PostField(StrEnum):
 class PostExpansion(StrEnum):
     """An expansion of a Post lookup, e.g. "referenced_posts", "author_id".
 
-    Values of ``PostExpansionsParameter`` in X API v2's OpenAPI document, version 2.173,
-    snapshot of 2026-10-29 (https://api.x.com/2/openapi.json).
+    Values of ``PostExpansionsParameter`` in X API v2's OpenAPI document, version 2.175,
+    snapshot of 2026-12-02 (https://api.x.com/2/openapi.json).
     """
 
     ARTICLE_COVER_MEDIA = "article.cover_media"
@@ -216,8 +217,8 @@ class PostExpansion(StrEnum):
 class UsageField(StrEnum):
     """A field of the Usage answer for ``usage.fields``, e.g. "project_usage", "cap_reset_day".
 
-    Values of ``UsageFieldsParameter`` in X API v2's OpenAPI document, version 2.173,
-    snapshot of 2026-10-29 (https://api.x.com/2/openapi.json).
+    Values of ``UsageFieldsParameter`` in X API v2's OpenAPI document, version 2.175,
+    snapshot of 2026-12-02 (https://api.x.com/2/openapi.json).
     """
 
     CAP_RESET_DAY = "cap_reset_day"
@@ -233,7 +234,7 @@ class Granularity(StrEnum):
 
     Values of the ``granularity`` parameter of ``getPostsCountsAll`` and of
     ``getPostsCountsRecent``, the same three with the same default, in X API v2's OpenAPI
-    document, version 2.173, snapshot of 2026-10-29 (https://api.x.com/2/openapi.json).
+    document, version 2.175, snapshot of 2026-12-02 (https://api.x.com/2/openapi.json).
     """
 
     MINUTE = "minute"
@@ -245,7 +246,7 @@ class SortOrder(StrEnum):
     """The order of a recent search's Posts: "recency" or "relevancy".
 
     Values of the ``sort_order`` parameter of ``searchPostsRecent`` in X API v2's OpenAPI
-    document, version 2.173, snapshot of 2026-10-29 (https://api.x.com/2/openapi.json).
+    document, version 2.175, snapshot of 2026-12-02 (https://api.x.com/2/openapi.json).
     """
 
     RECENCY = "recency"
@@ -256,7 +257,7 @@ class ReferencedPostType(StrEnum):
     """How a Post references another: "retweeted", "quoted" or "replied_to".
 
     Values of the ``type`` of each ``PostReferencedPosts`` item in X API v2's OpenAPI document,
-    version 2.173, snapshot of 2026-10-29 (https://api.x.com/2/openapi.json).
+    version 2.175, snapshot of 2026-12-02 (https://api.x.com/2/openapi.json).
     """
 
     RETWEETED = "retweeted"
@@ -267,8 +268,8 @@ class ReferencedPostType(StrEnum):
 class PostWithheldScope(StrEnum):
     """What a Post's withholding applies to: "post" or "user".
 
-    Values of the ``scope`` of ``PostWithheld`` in X API v2's OpenAPI document, version 2.173,
-    snapshot of 2026-10-29 (https://api.x.com/2/openapi.json).
+    Values of the ``scope`` of ``PostWithheld`` in X API v2's OpenAPI document, version 2.175,
+    snapshot of 2026-12-02 (https://api.x.com/2/openapi.json).
     """
 
     POST = "post"
@@ -278,8 +279,8 @@ class PostWithheldScope(StrEnum):
 class UserWithheldScope(StrEnum):
     """What a User's withholding applies to: "user", the whole User.
 
-    Values of the ``scope`` of ``UserWithheld`` in X API v2's OpenAPI document, version 2.173,
-    snapshot of 2026-10-29 (https://api.x.com/2/openapi.json).
+    Values of the ``scope`` of ``UserWithheld`` in X API v2's OpenAPI document, version 2.175,
+    snapshot of 2026-12-02 (https://api.x.com/2/openapi.json).
     """
 
     USER = "user"
@@ -289,7 +290,7 @@ class ConnectionStatus(StrEnum):
     """A connection between the authenticated User and a User, e.g. "following".
 
     Values of the items of ``UserConnectionStatus`` in X API v2's OpenAPI document, version
-    2.173, snapshot of 2026-10-29 (https://api.x.com/2/openapi.json).
+    2.175, snapshot of 2026-12-02 (https://api.x.com/2/openapi.json).
     """
 
     BLOCKING = "blocking"
@@ -387,7 +388,12 @@ class User(UpstreamModel):
         profile_banner_url: The profile banner's URL.
         parody: True for a parody account.
         is_identity_verified: True when the User completed identity verification.
-        receives_your_dm: True when you can send this User a DM.
+        org_only: True for a bot that only the members of its developer account can add to
+            group chats; absent when X can't determine it for you.
+        receives_your_dm: True when you can send this User a DM; absent when X can't
+            determine it.
+        receives_your_chat: How you can send this User a Chat message: ``"encrypted"``,
+            ``"unencrypted"`` or ``"none"``.
         subscribes_to_you: True when this User subscribes to you.
         confirmed_email: The authenticated User's e-mail address.
         active_follower_count: Followers active in the last 24 hours.
@@ -422,7 +428,9 @@ class User(UpstreamModel):
     profile_banner_url: str | None = None
     parody: bool | None = None
     is_identity_verified: bool | None = None
+    org_only: bool | None = None
     receives_your_dm: bool | None = None
+    receives_your_chat: str | None = None
     subscribes_to_you: bool | None = None
     confirmed_email: str | None = None
     active_follower_count: int | None = None

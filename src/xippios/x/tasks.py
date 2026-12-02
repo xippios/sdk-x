@@ -146,12 +146,12 @@ second run of its task would send X a second request (sdk-core ADR-0061, decisio
 
 Measured on the recorded fixtures as core serialises them (compact JSON, ``None`` fields
 included): a post is about 960 bytes besides its ``text``, at most 280 characters, a user
-about 800 besides its free texts (a ``description`` of at most 160 characters, a ``name``
+about 840 besides its free texts (a ``description`` of at most 160 characters, a ``name``
 of 50, a ``location`` of 30), a count's bucket 77 bytes, the envelope about 600. So 100
 posts with 280-character ASCII texts take 100 x (960 + 280) + 600 = 124,600 bytes, under
-128,000 for the post tools; 100 users with the longest free texts 100 x (800 + 240) + 600
-= 104,600, under 160,000 for ``get_users``, which leaves room for non-ASCII text, and with
-``expansions`` each user brings a post besides, 100 x (1,040 + 1,240) + 600 = 228,600, so
+128,000 for the post tools; 100 users with the longest free texts 100 x (840 + 240) + 600
+= 108,600, under 160,000 for ``get_users``, which leaves room for non-ASCII text, and with
+``expansions`` each user brings a post besides, 100 x (1,080 + 1,240) + 600 = 232,600, so
 about 70 users with their posts fit. ``count_posts`` keeps the family's 64 KB: a page of
 31 days of hours, 744 buckets, takes 744 x 78 + 400 = 58,432 bytes, and only minutes over
 more than about 14 hours (about 840 buckets) pass it. ``get_usage``, at most 90 days,
