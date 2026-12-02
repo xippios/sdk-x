@@ -610,7 +610,8 @@ PAGE_SIZES = {
 async def test_a_default_page_is_xs_own_or_its_argument_says_why_it_is_not() -> None:
     """Where the document gives ``max_results`` another default than the package's, or none, the
     argument's text names X's own, or says that X documents none, and the cost of each post
-    (sdk-core ADR-0060, decision 8, amendment 2026-12-02)."""
+    (sdk-core ADR-0060, decision 8, amendment 2026-12-02). Where the two are equal it says neither,
+    so a text that a refresh of the snapshot makes untrue fails there."""
     snapshot = Path(__file__).parents[1] / "docs" / "upstream" / "openapi" / "openapi.json"
     paths = json.loads(snapshot.read_text(encoding="utf-8"))["paths"]
     taken = {
@@ -623,10 +624,12 @@ async def test_a_default_page_is_xs_own_or_its_argument_says_why_it_is_not() -> 
         parameters = paths[PAGE_SIZES[name]]["get"]["parameters"]
         (size,) = [p["schema"] for p in parameters if p.get("name") == "max_results"]
         own = size.get("default")
+        text = " ".join(argument["description"].split())
         if argument["default"] == own:
+            assert "X documents none" not in text, name
+            assert "X's own is" not in text, name
             continue
         assert argument["default"] < (own or size["maximum"]), name
-        text = " ".join(argument["description"].split())
         assert ("X documents none" if own is None else f"X's own is {own}") in text, name
         assert "since X bills each post returned" in text, name
 
