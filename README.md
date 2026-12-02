@@ -78,7 +78,9 @@ Every task returns one page as X sends it, in `result.data`; a call that returns
 spends X credits at the prices of X's pricing page, which each task's docstring names (the
 page states none for `get_usage`). Paging is the caller's, with the `next_token` of the
 previous page's `meta`. What identifies an answer, `usernames`, `id` or `query`, is
-positional, and every other argument goes by name.
+positional, and every other argument goes by name. A task sends its one request once, since X
+bills a read: no error is retried, and `RateLimitError.retry_after` says how many seconds to
+wait before the next call.
 
 `get_users` returns the users found in `data` and a problem in `errors` for each username that
 X does not find, also where it finds none; `get_user_posts` and `get_list_posts` raise
@@ -86,6 +88,10 @@ X does not find, also where it finds none; `get_user_posts` and `get_list_posts`
 request raises `InvalidRequestError`, whose text ends with `Nothing was sent.`.
 `meta.published_at` and `meta.vintage` stay empty: X states no release time and no release
 identifier for a page, and each post carries its own `created_at`.
+
+The nine wrappers of `xippios.x.api` are async and return core's `Answer`: X's page in
+`payload` and the time at which the client got it in `retrieved_at`, which a task gives as
+`meta.retrieved_at`.
 
 ## MCP
 
@@ -137,6 +143,46 @@ Data comes from X API v2 (https://x.com) under the
 [X Developer Policy](https://docs.x.com/developer-terms/policy), which bind every app that
 uses it; this package adds no rights to it. Documentation snapshot and its attribution:
 `docs/upstream/FETCHED.md`.
+
+## Workflows
+
+`ci.yml` runs ruff, its format check, mypy, pytest and pre-commit on Python 3.12, 3.13 and
+3.14, requires a changelog entry of every pull request but Dependabot's and refuses a
+fixture file over 256 KiB that a pull request adds or changes. It runs on every pull request and,
+called by `publish.yml`, once for a release, and its job `ci` is the check the
+organization's ruleset requires. It is handed no secret, and no variable switches it off.
+
+`publish.yml` is the release train (conventions §12): on a push to `main` whose
+`pyproject.toml` names a version that has no tag yet and has its section in `CHANGELOG.md`,
+it runs `ci.yml`, refuses a core pinned to git, tags the merge commit, builds the package
+and, once a reviewer of the environment `pypi` approves the run, publishes it to PyPI by
+trusted publishing. Every push to `main` and a dispatch start it, and a push that brings no
+release ends quietly. It is handed no secret: the step that tells a release is handed the
+job's token as `GH_TOKEN`, the tag goes with the job's token and PyPI trusts the workflow
+itself. Its job `tag` holds the one checkout of the repository that keeps its credentials,
+since it pushes the tag with the job's token; every other checkout sets
+`persist-credentials: false` (conventions §13). No variable switches it off.
+
+`live.yml` runs every `live` test against the upstream with `--tb=short --assert=plain`, so
+its public log holds neither a failing test's arguments nor the values an assertion compared.
+It runs every night at 01:24 UTC and on demand, never on a pull request.
+The nightly run spends one billable call, the lookup of one user, and skips the five other
+tests, which run on demand.
+Its pytest step alone is handed `XIPPIOS_LIVE_TESTS` and, each from the secret of the same
+name, `X_API_KEY`, so the checkout, setup-uv and `uv sync` see none.
+A variable `WORKFLOW_LIVE` of `off`, the repository's over the organization's, switches it off.
+
+`conventions.yml` calls the organization's review of a pull request against the documents
+listed under Documents below, the check `conventions / conventions`, when a pull request
+opens, is pushed to, reopens or is edited, and on a push to `main` or a dispatch the review
+of the range of commits, `range / range`. It hands the review the organization's
+secret of the model's key, by name. A variable `WORKFLOW_CONVENTIONS` of `off`, the
+repository's over the organization's, switches both off.
+
+`adr-index.yml` calls the organization's check of the ADR index, `adr-index / adr-index`,
+which runs `scripts/adr_index.py --check`, when a pull request opens, is pushed to or
+reopens. It hands over nothing, and the called workflow reads its switch itself: a variable
+`WORKFLOW_ADR_INDEX` of `off`, the repository's over the organization's, skips the check.
 
 ## Documents
 

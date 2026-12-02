@@ -14,8 +14,8 @@ Wire names, recorded on 2026-10-29 (``most_recent_three``): X takes the document
 ``expansions=referenced_posts`` too (HTTP 200) and answered ``referenced_posts`` and
 ``includes.posts``, where the guides write ``referenced_tweets.id`` and
 ``referenced_tweets``, in the case's first recording, replaced the same day without the
-expansion (``CLAUDE.md``, Recording fixtures). Price: 0.005 USD a Post returned, in
-``data`` or ``includes`` (``pages/pricing.md``).
+expansion, which the recorder refuses since (``scripts/record_fixture.py``). Price: 0.005
+USD a Post returned, in ``data`` or ``includes`` (``pages/pricing.md``).
 """
 
 import re

@@ -216,8 +216,8 @@ _ID = re.compile(r"[0-9]{1,19}")
 class Operation:
     """One wrapped operation: its path relative to ``BASE_URL`` and the parameters taken.
 
-    ``params`` are the OpenAPI document's names, the ones the wrappers send: X takes them
-    (``post.fields``, recorded 2026-10-29; ``CLAUDE.md``, Paths, names and errors).
+    ``params`` are the OpenAPI document's names, the ones that the wrappers send
+    (``CLAUDE.md``, Paths, names and errors).
     """
 
     operation_id: str
