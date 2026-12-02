@@ -1,6 +1,6 @@
 """Task functions, the public API: the adapters serve ``__all__`` (conventions §2).
 
-Seven read tasks, each a thin call of one endpoint wrapper (``api``) that returns one
+Six read tasks, each a thin call of one endpoint wrapper (``api``) that returns one
 upstream page as X sends it, the wrapper's response model in ``Result.data``: nothing
 is ranked, stored, projected or collected across pages, and the nouns are the OpenAPI
 document's, posts, users and Lists (https://github.com/xippios/sdk-x/pull/8). Paging
@@ -12,11 +12,10 @@ Spend per call, at the prices of ``docs/upstream/pages/pricing.md`` (snapshot of
 2026-10-29), a post or user read again the same UTC day not billed again (a soft
 guarantee, the page says): ``lookup_users`` 0.010 USD a user found, up to 100 (1.00 USD),
 and 0.005 USD more a user with ``most_recent_post`` (up to 1.50 USD); ``get_user_posts``,
-``search_recent_posts``, ``get_list_posts`` and ``get_conversation_posts`` 0.005 USD a
-post returned, up to 100 (0.50 USD), a List's posts counted as posts, the upper bound,
-since the page does not say under which resource they are billed; ``count_posts`` 0.010
-USD a request, every request, since counts are not deduplicated; ``get_usage`` no price,
-the page states none.
+``search_recent_posts`` and ``get_list_posts`` 0.005 USD a post returned, up to 100 (0.50
+USD), a List's posts counted as posts, the upper bound, since the page does not say under
+which resource they are billed; ``count_posts`` 0.010 USD a request, every request, since
+counts are not deduplicated; ``get_usage`` no price, the page states none.
 
 The fields each task asks for are fixed, the sets that the fixtures were recorded with
 (``USER_FIELDS`` and ``POST_FIELDS``); a task takes no expansion but ``lookup_users``'
@@ -40,7 +39,6 @@ does not find, no username of a lookup found) raises ``NotFoundError`` with X's 
 (conventions §5).
 """
 
-import re
 from collections.abc import Mapping, Sequence
 from datetime import datetime
 from typing import Any
@@ -49,7 +47,7 @@ from xippios.core import NotFoundError, Result, ResultCap, ResultMeta, sync
 
 from xippios.x import api
 from xippios.x._client import SOURCE
-from xippios.x.api._query import instant, matching, text
+from xippios.x.api._query import instant, text
 from xippios.x.models import (
     GetListsPostsResponse,
     GetPostsCountsAllResponse,
@@ -73,7 +71,6 @@ __all__ = [  # noqa: RUF022
     "search_recent_posts",
     "count_posts",
     "get_list_posts",
-    "get_conversation_posts",
     "get_usage",
 ]
 
@@ -112,10 +109,6 @@ MCP_CAPS: Mapping[str, ResultCap] = {
         note=(
             "ask for fewer posts with max_results and page on with pagination_token to see the rest"
         ),
-    ),
-    "get_conversation_posts": ResultCap(
-        max_bytes=128_000,
-        note=("ask for fewer posts with max_results and page on with next_token to see the rest"),
     ),
 }
 """Per-tool caps that hold a whole page (conventions §8; sdk-core ADR-0038 decisions 2 and 4;
@@ -178,7 +171,6 @@ COUNTS_QUERY_LIMIT = 1024
 """Characters of a full-archive count's query: "1,024-character query length (4,096 for
 Enterprise)" (``pages/post-counts.md``)."""
 
-_POST_ID = re.compile(r"[0-9]{1,19}")
 _NOT_FOUND = "resource-not-found"
 
 
@@ -326,7 +318,9 @@ async def search_recent_posts_async(
         query: X's search syntax (``pages/search-operators.md``), at most 512
             characters (``pages/rate-limits.md``),
             e.g. ``"from:USDA"``, ``"from:USDA -is:retweet -is:reply"`` or
-            ``"wheat from:USDA"``; longer is refused before the call.
+            ``"wheat from:USDA"``, or ``"conversation_id:2115806101480337475"`` for a
+            conversation, the post that started it and the replies, by the
+            ``conversation_id`` of any post of it; longer is refused before the call.
         max_results: Posts on the page, from 10 to 100, e.g. ``10`` (the default) or
             ``50``.
         next_token: The page to return: pass the ``next_token`` from the previous page's
@@ -452,49 +446,6 @@ async def get_list_posts_async(
 
 
 get_list_posts = sync(get_list_posts_async)
-
-
-async def get_conversation_posts_async(
-    conversation_id: str,
-    max_results: int = 10,
-    next_token: str | None = None,
-) -> Result[SearchPostsRecentResponse]:
-    """Get one page of the posts of an X conversation of the last seven days, newest first.
-
-    One recent search (``GET /2/tweets/search/recent``) for
-    ``conversation_id:<conversation_id>``, X's operator for a conversation thread
-    (``pages/search-operators.md``): the post that started the conversation and
-    the replies to it and to each other, those of the last seven days only. The posts are
-    in ``data``, each with ``id``, ``text``, ``created_at``, ``lang``, ``public_metrics``,
-    ``conversation_id`` and ``edit_history_post_ids``; ``data.meta`` holds
-    ``result_count``, ``newest_id``, ``oldest_id`` and the ``next_token`` of the next
-    page, absent on the last. A conversation without posts in the last seven days is an
-    empty page. Price: 0.005 USD a post returned, at most 0.50 USD a call.
-
-    Args:
-        conversation_id: The id of the post that started the conversation, up to 19
-            digits: a post's ``conversation_id`` from the other tasks, e.g.
-            ``"2115806101480337475"``.
-        max_results: Posts on the page, from 10 to 100, e.g. ``10`` (the default) or
-            ``50``.
-        next_token: The page to return: pass the ``next_token`` from the previous page's
-            ``meta`` (``data.meta.next_token``); ``None``, the default, returns the newest
-            page. ``meta.request`` keeps it as sent.
-    """
-    query = f"conversation_id:{matching('conversation_id', conversation_id, _POST_ID)}"
-    page = await api.search_posts_recent(
-        query, max_results=max_results, next_token=next_token, post_fields=POST_FIELDS
-    )
-    request = {
-        "query": query,
-        "max_results": max_results,
-        "next_token": next_token,
-        "post.fields": _values(POST_FIELDS),
-    }
-    return Result(data=page, meta=_meta("searchPostsRecent", request))
-
-
-get_conversation_posts = sync(get_conversation_posts_async)
 
 
 async def get_usage_async(days: int = 7) -> Result[GetUsageResponse]:
