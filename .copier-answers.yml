@@ -1,20 +1,14 @@
 # Changes here will be overwritten by Copier; NEVER EDIT MANUALLY
-_commit: v0.4.0
+_commit: v0.5.0
 _src_path: https://github.com/xippios/sdk-template.git
-api_base_url: https://api.x.com/2
 api_key_env: X_API_KEY
-api_key_location: bearer
 core_git_ref: ''
-core_version: 0.4.0
-gateway: none
+core_version: 0.5.0
 has_files: false
 has_reference_data: false
-human: jdidaskalu
 import_path: x
 live_secrets: '[]'
-rate_limit_burst: 1
-rate_limit_per_minute: 60
-rate_limit_provenance: self-imposed
+shape: source
 source_dependencies: '[]'
 source_name: X API v2
 source_slug: x
