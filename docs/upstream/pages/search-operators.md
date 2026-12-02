@@ -193,14 +193,14 @@ The `lang:` operator supports these BCP 47 language codes:
 
 ## Next steps
 
-> **[Build a query](https://docs.x.com/x-api/posts/search/integrate/build-a-query.md)**
+> [card] [Build a query](https://docs.x.com/x-api/posts/search/integrate/build-a-query.md)
 >
 > Learn query syntax and best practices
 
-> **[Search introduction](https://docs.x.com/x-api/posts/search/introduction.md)**
+> [card] [Search introduction](https://docs.x.com/x-api/posts/search/introduction.md)
 >
 > Get started with Search
 
-> **[Query Builder Tool](https://developer.x.com/apitools/query?query=)**
+> [card] [Query Builder Tool](https://developer.x.com/apitools/query?query=)
 >
 > Build and test queries interactively

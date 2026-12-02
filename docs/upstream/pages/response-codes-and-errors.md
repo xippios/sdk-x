@@ -71,7 +71,7 @@ Additional fields may be present depending on the error type.
 | `about:blank` | Generic error (see HTTP status code) |
 | `.../invalid-request` | Malformed request or invalid parameters |
 | `.../resource-not-found` | Post, user, or other resource doesn't exist |
-| `.../not-authorized-for-resource` | No access to private/protected content |
+| `.../not-authorized-for-resource` | No access to private/protected content, or request blocked by account IP allowlist |
 | `.../client-forbidden` | App not enrolled or lacks required access |
 | `.../usage-capped` | Usage cap exceeded |
 | `.../rate-limit-exceeded` | Rate limit exceeded |
@@ -79,6 +79,9 @@ Additional fields may be present depending on the error type.
 | `.../rule-cap` | Too many filtered stream rules |
 | `.../invalid-rules` | Rule syntax error |
 | `.../duplicate-rules` | Rule already exists |
+| `.../dm-safety-rejected` | Direct Message content did not pass X's spam and safety checks (403). The specific check is not disclosed. Edit the content, for example by removing or changing links, instead of retrying the same message |
+| `.../dm-safety-limited` | Direct Message sending is temporarily limited by X's safety checks (403). Wait before sending more Direct Messages |
+| `.../dm-bad-url` | A URL in the Direct Message could not be processed or is invalid (403) |
 
 ***
 
@@ -109,7 +112,7 @@ This happens when requesting multiple resources and some are unavailable.
 
 ## Troubleshooting common errors
 
-> **401 Unauthorized**
+> [accordion] 401 Unauthorized
 >
 > **Check your authentication:**
 >
@@ -120,7 +123,7 @@ This happens when requesting multiple resources and some are unavailable.
 >
 > [Authentication guide →](https://docs.x.com/resources/fundamentals/authentication/overview.md)
 
-> **403 Forbidden**
+> [accordion] 403 Forbidden
 >
 > **Check your access:**
 >
@@ -128,19 +131,21 @@ This happens when requesting multiple resources and some are unavailable.
 > * Some endpoints require specific enrollment or approval
 > * User-context endpoints need appropriate OAuth scopes
 > * The resource may be private or protected
+> * If the response body has `"type": "https://api.x.com/2/problems/not-authorized-for-resource"` and `"detail": "client IP not allowed: <ip>"` (or `"client IP not allowed"`), your developer account has an active [IP allowlist](https://docs.x.com/fundamentals/ip-allowlist.md) that does not cover the request's egress IP. Check the IP reported in `detail`, add it (or its CIDR block) under **Developer Console → Settings → IP allowlist** as an account Administrator, and allow a few seconds to a few minutes for propagation. Note that IPv4 and IPv6 blocks match only their own address family.
 
-> **429 Too Many Requests**
+> [accordion] 429 Too Many Requests
 >
 > **Rate limited:**
 >
-> * Check `x-rate-limit-reset` header for when to retry
+> * Wait for the duration in the `retry-after` response header (covers 1-second, 15-minute, and 24-hour limits without clock skew), or fall back to `x-rate-limit-reset`
+> * Inspect `limit_scope`, `limit_window`, `limit`, `remaining`, `reset`, and `retry_after` in the JSON body to see which bucket blocked the request
 > * Implement exponential backoff
 > * Consider caching responses
 > * Spread requests across the time window
 >
 > [Rate limits guide →](https://docs.x.com/x-api/fundamentals/rate-limits.md)
 
-> **400 Bad Request**
+> [accordion] 400 Bad Request
 >
 > **Fix your request:**
 >
@@ -149,7 +154,7 @@ This happens when requesting multiple resources and some are unavailable.
 > * Verify parameter types (strings vs. numbers)
 > * Escape special characters in queries
 
-> **Missing expected posts**
+> [accordion] Missing expected posts
 >
 > **Check these factors:**
 >
@@ -158,7 +163,7 @@ This happens when requesting multiple resources and some are unavailable.
 > * Some posts are withheld in certain regions
 > * Verify search query syntax is correct
 
-> **Stream disconnections**
+> [accordion] Stream disconnections
 >
 > **Handle reconnection:**
 >
@@ -171,11 +176,12 @@ This happens when requesting multiple resources and some are unavailable.
 
 ***
 
-## Rate limit headers
+## Request ID and rate limit headers
 
-Every response includes rate limit information:
+Every X API v2 response includes a unique correlation ID in `x-request-id`, along with rate limit headers:
 
 ```
+x-request-id: 48485a3953bb6124
 x-rate-limit-limit: 900
 x-rate-limit-remaining: 847
 x-rate-limit-reset: 1705420800
@@ -183,27 +189,29 @@ x-rate-limit-reset: 1705420800
 
 | Header | Description |
 | :- | :- |
-| `x-rate-limit-limit` | Max requests in current window |
-| `x-rate-limit-remaining` | Requests remaining |
-| `x-rate-limit-reset` | Unix timestamp when window resets |
+| `x-request-id` | Unique 16-character hex request identifier stamped on every response (`2xx`, `4xx`, `5xx`). Log this value and include it when troubleshooting or contacting support. |
+| `x-rate-limit-limit` | Max requests in current 15-minute window |
+| `x-rate-limit-remaining` | Requests remaining in current 15-minute window |
+| `x-rate-limit-reset` | Unix epoch timestamp (seconds) when the 15-minute window resets |
+| `retry-after` | Present on `429 Too Many Requests`; delta seconds until the blocking window (`1s`, `15m`, or `24h`) resets |
 
 ***
 
 ## Best practices
 
-> **Check status codes**
+> [card] Check status codes
 >
 > Always check HTTP status before parsing the response body.
 
-> **Handle partial errors**
+> [card] Handle partial errors
 >
 > Check for `errors` array even in 200 responses.
 
-> **Implement retry logic**
+> [card] Implement retry logic
 >
 > Use exponential backoff for 429 and 5xx errors.
 
-> **Log request details**
+> [card] Log request details
 >
 > Include request ID and timestamp for debugging.
 
@@ -213,16 +221,17 @@ x-rate-limit-reset: 1705420800
 
 When posting questions about errors, include:
 
+* The `x-request-id` response header value
 * The API endpoint URL
 * Request headers (sanitize credentials)
 * Full error response
 * What you expected to happen
 * Steps you've tried
 
-> **[Developer Forum](https://devcommunity.x.com)**
+> [card] [Developer Forum](https://devcommunity.x.com)
 >
 > Ask questions and search solutions.
 
-> **[API Status](https://developer.x.com/status)**
+> [card] [API Status](https://developer.x.com/status)
 >
 > Check for known issues.

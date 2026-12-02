@@ -33,9 +33,40 @@ x-rate-limit-reset: 1705420800
 
 | Header | Description |
 | :- | :- |
-| `x-rate-limit-limit` | Maximum requests allowed |
-| `x-rate-limit-remaining` | Requests remaining in window |
-| `x-rate-limit-reset` | Unix timestamp when window resets |
+| `x-rate-limit-limit` | Maximum requests allowed in the 15-minute window |
+| `x-rate-limit-remaining` | Requests remaining in the 15-minute window |
+| `x-rate-limit-reset` | Unix epoch timestamp (seconds) when the 15-minute window resets |
+| `x-app-limit-24hour-limit` / `-remaining` / `-reset` | Quota, remaining requests, and reset timestamp for app-level 24-hour limits (when applicable) |
+| `x-user-limit-24hour-limit` / `-remaining` / `-reset` | Quota, remaining requests, and reset timestamp for user-level 24-hour limits (when applicable) |
+| `retry-after` | Sent on `429 Too Many Requests` responses with delta seconds until the blocking window resets (covers 1-second, 15-minute, and 24-hour limits without client clock skew) |
+
+### 429 Too Many Requests response body
+
+When a rate limit is exceeded, X API v2 returns HTTP `429` with `retry-after` and structured RFC 7807 Problem Details identifying which limit was hit and when it resets:
+
+```json title="Example 429 response" lines wrap icon="https://mintcdn.com/x-preview/Vn2KEkZaPF9LiPi3/icons/xds/icon-brackets.svg?fit=max&auto=format&n=Vn2KEkZaPF9LiPi3&q=85&s=ed2428e77bab43e57800e1a590e982fa" theme={null}
+{
+  "type": "about:blank",
+  "title": "Too Many Requests",
+  "detail": "Rate limit exceeded: the per-app limit of 450 requests per 15 minutes for this endpoint has been reached (0 requests remaining). Resets at 2026-12-02T01:15:00Z (in 42 seconds).",
+  "status": 429,
+  "limit_scope": "app",
+  "limit_window": "15m",
+  "limit": 450,
+  "remaining": 0,
+  "reset": 1796174100,
+  "retry_after": 42
+}
+```
+
+| Field | Description |
+| :- | :- |
+| `limit_scope` | Bucket that blocked the request: `app` or `user` |
+| `limit_window` | Window that blocked the request: `1s`, `15m`, or `24h` |
+| `limit` | Total requests allowed in that window |
+| `remaining` | Requests remaining in that window |
+| `reset` | Unix epoch timestamp (seconds) when the blocking window resets (present when known) |
+| `retry_after` | Seconds to wait before retrying, matching the `retry-after` header (present when known) |
 
 ***
 
@@ -323,7 +354,7 @@ View the rate limit for each endpoint below. You can also see these limits in th
 
 ***
 
-### Trends (2 endpoints)
+### Trends (3 endpoints)
 
 #### Personalized Trends
 
@@ -336,6 +367,12 @@ View the rate limit for each endpoint below. You can also see these limits in th
 | Method | Endpoint | Per App | Per User |
 | :- | :- | :- | :- |
 | GET | `/2/trends/by/woeid/:id` | 75/15min | — |
+
+#### Trend Locations
+
+| Method | Endpoint | Per App | Per User |
+| :- | :- | :- | :- |
+| GET | `/2/trends/locations` | 75/15min | 75/15min |
 
 ***
 
@@ -420,8 +457,8 @@ When you hit a rate limit, you'll receive a 429 response:
 
 ### Recovery strategy
 
-1. Check `x-rate-limit-reset` for when the window resets
-2. Wait until that time before retrying
+1. Check the `retry-after` header (seconds to wait) first; it accounts for 1-second, 15-minute, and 24-hour limits without clock skew
+2. Fall back to `x-rate-limit-reset` (or the 24-hour reset header) if `retry-after` is absent
 3. Use exponential backoff if needed
 
 ```python title="Example" lines wrap icon="python" theme={null}
@@ -431,8 +468,12 @@ def make_request_with_backoff(url, headers):
     response = requests.get(url, headers=headers)
     
     if response.status_code == 429:
-        reset_time = int(response.headers.get('x-rate-limit-reset', 0))
-        wait_time = max(reset_time - time.time(), 60)
+        retry_after = response.headers.get("retry-after")
+        if retry_after and retry_after.isdigit():
+            wait_time = max(int(retry_after), 1)
+        else:
+            reset_time = int(response.headers.get("x-rate-limit-reset", 0))
+            wait_time = max(reset_time - time.time(), 60)
         time.sleep(wait_time)
         return make_request_with_backoff(url, headers)
     
@@ -443,19 +484,19 @@ def make_request_with_backoff(url, headers):
 
 ## Best practices
 
-> **Cache responses**
+> [card] Cache responses
 >
 > Store results locally to reduce repeated requests.
 
-> **Use streaming**
+> [card] Use streaming
 >
 > For real-time data, use filtered stream instead of polling.
 
-> **Monitor headers**
+> [card] Monitor headers
 >
 > Track remaining requests to avoid hitting limits.
 
-> **Spread requests**
+> [card] Spread requests
 >
 > Distribute requests across the time window.
 
@@ -482,10 +523,10 @@ Enterprise customers have custom rate limits. Contact your account manager or [a
 
 ## Next steps
 
-> **[Error handling](https://docs.x.com/x-api/fundamentals/response-codes-and-errors.md)**
+> [card] [Error handling](https://docs.x.com/x-api/fundamentals/response-codes-and-errors.md)
 >
 > Handle 429 and other errors.
 
-> **[Getting started](https://docs.x.com/x-api/getting-started/about-x-api)**
+> [card] [Getting started](https://docs.x.com/x-api/getting-started/about-x-api)
 >
 > Learn about access levels and features.

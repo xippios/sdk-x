@@ -147,33 +147,33 @@ Response:
 
 ## Common field combinations
 
-**Post analytics**
+> [tab] Post analytics
+>
+> ```
+> tweet.fields=created_at,public_metrics,possibly_sensitive
+> ```
 
-```
-tweet.fields=created_at,public_metrics,possibly_sensitive
-```
+> [tab] User profiles
+>
+> ```
+> user.fields=created_at,description,location,public_metrics,verified
+> ```
 
-**User profiles**
+> [tab] Full post context
+>
+> ```
+> tweet.fields=created_at,author_id,conversation_id,in_reply_to_user_id,referenced_tweets
+> expansions=author_id,referenced_tweets.id
+> user.fields=username,name
+> ```
 
-```
-user.fields=created_at,description,location,public_metrics,verified
-```
-
-**Full post context**
-
-```
-tweet.fields=created_at,author_id,conversation_id,in_reply_to_user_id,referenced_tweets
-expansions=author_id,referenced_tweets.id
-user.fields=username,name
-```
-
-**Media details**
-
-```
-tweet.fields=attachments
-expansions=attachments.media_keys
-media.fields=url,preview_image_url,alt_text,public_metrics
-```
+> [tab] Media details
+>
+> ```
+> tweet.fields=attachments
+> expansions=attachments.media_keys
+> media.fields=url,preview_image_url,alt_text,public_metrics
+> ```
 
 ***
 
@@ -192,10 +192,10 @@ media.fields=url,preview_image_url,alt_text,public_metrics
 
 ## Next steps
 
-> **[Expansions](https://docs.x.com/x-api/fundamentals/expansions.md)**
+> [card] [Expansions](https://docs.x.com/x-api/fundamentals/expansions.md)
 >
 > Include related objects in responses.
 
-> **[Data Dictionary](https://docs.x.com/x-api/fundamentals/data-dictionary.md)**
+> [card] [Data Dictionary](https://docs.x.com/x-api/fundamentals/data-dictionary.md)
 >
 > Complete field reference for all objects.

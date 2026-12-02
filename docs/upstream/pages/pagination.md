@@ -85,82 +85,82 @@ Check each endpoint's API reference for specific `max_results` limits.
 
 ## Example: Paginating through all results
 
-**Python**
+> [tab] Python
+>
+> ```python title="Example" lines wrap icon="python" theme={null}
+> import requests
+>
+> def get_all_tweets(user_id, bearer_token):
+>     url = f"https://api.x.com/2/users/{user_id}/tweets"
+>     headers = {"Authorization": f"Bearer {bearer_token}"}
+>     params = {"max_results": 100}
+>
+>     all_tweets = []
+>
+>     while True:
+>         response = requests.get(url, headers=headers, params=params)
+>         data = response.json()
+>
+>         if "data" in data:
+>             all_tweets.extend(data["data"])
+>
+>         # Check for next page
+>         next_token = data.get("meta", {}).get("next_token")
+>         if not next_token:
+>             break
+>
+>         params["pagination_token"] = next_token
+>
+>     return all_tweets
+> ```
 
-```python title="Example" lines wrap icon="python" theme={null}
-import requests
-
-def get_all_tweets(user_id, bearer_token):
-    url = f"https://api.x.com/2/users/{user_id}/tweets"
-    headers = {"Authorization": f"Bearer {bearer_token}"}
-    params = {"max_results": 100}
-    
-    all_tweets = []
-    
-    while True:
-        response = requests.get(url, headers=headers, params=params)
-        data = response.json()
-        
-        if "data" in data:
-            all_tweets.extend(data["data"])
-        
-        # Check for next page
-        next_token = data.get("meta", {}).get("next_token")
-        if not next_token:
-            break
-            
-        params["pagination_token"] = next_token
-    
-    return all_tweets
-```
-
-**JavaScript**
-
-```javascript title="Example" expandable lines wrap icon="square-js" theme={null}
-async function getAllTweets(userId, bearerToken) {
-  const url = `https://api.x.com/2/users/${userId}/tweets`;
-  const headers = { Authorization: `Bearer ${bearerToken}` };
-  
-  let allTweets = [];
-  let paginationToken = null;
-  
-  do {
-    const params = new URLSearchParams({ max_results: 100 });
-    if (paginationToken) {
-      params.set("pagination_token", paginationToken);
-    }
-    
-    const response = await fetch(`${url}?${params}`, { headers });
-    const data = await response.json();
-    
-    if (data.data) {
-      allTweets.push(...data.data);
-    }
-    
-    paginationToken = data.meta?.next_token;
-  } while (paginationToken);
-  
-  return allTweets;
-}
-```
+> [tab] JavaScript
+>
+> ```javascript title="Example" expandable lines wrap icon="square-js" theme={null}
+> async function getAllTweets(userId, bearerToken) {
+>   const url = `https://api.x.com/2/users/${userId}/tweets`;
+>   const headers = { Authorization: `Bearer ${bearerToken}` };
+>
+>   let allTweets = [];
+>   let paginationToken = null;
+>
+>   do {
+>     const params = new URLSearchParams({ max_results: 100 });
+>     if (paginationToken) {
+>       params.set("pagination_token", paginationToken);
+>     }
+>
+>     const response = await fetch(`${url}?${params}`, { headers });
+>     const data = await response.json();
+>
+>     if (data.data) {
+>       allTweets.push(...data.data);
+>     }
+>
+>     paginationToken = data.meta?.next_token;
+>   } while (paginationToken);
+>
+>   return allTweets;
+> }
+> ```
 
 ***
 
 ## Best practices
 
-> **Use max results**
+> [card] Use max results
 >
 > Request the maximum allowed `max_results` to minimize API calls.
 
-> **Handle partial pages**
+> [card] Handle partial pages
 >
 > The last page may have fewer results than `max_results`.
 
-> **Store tokens**
+> [card] Store tokens
 >
 > Save `next_token` if you need to resume pagination later.
 
-> **Don't poll with pagination**
+> [card] Don't poll with pagination
 >
 > For new data, use `since_id` instead of paginating repeatedly.
 
@@ -188,10 +188,10 @@ This applies within and across pages.
 
 ## Next steps
 
-> **[Rate limits](https://docs.x.com/x-api/fundamentals/rate-limits.md)**
+> [card] [Rate limits](https://docs.x.com/x-api/fundamentals/rate-limits.md)
 >
 > Understand request limits when paginating.
 
-> **[SDKs](https://docs.x.com/tools-and-libraries.md)**
+> [card] [SDKs](https://docs.x.com/tools-and-libraries.md)
 >
 > Libraries with built-in pagination.

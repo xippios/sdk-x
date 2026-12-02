@@ -14,15 +14,15 @@ The Usage endpoint lets you monitor your API usage, including the number of Post
 
 ## Overview
 
-> **Post usage**
+> [card] Post usage
 >
 > Track Posts consumed
 
-> **Daily breakdown**
+> [card] Daily breakdown
 >
 > View usage by day
 
-> **App-level**
+> [card] App-level
 >
 > Monitor usage across your App
 
@@ -39,24 +39,44 @@ The Usage endpoint lets you monitor your API usage, including the number of Post
 
 ## Response data
 
-The response includes daily Post consumption counts:
+By default, `GET /2/usage/tweets` returns your Project's current billing-cycle Post usage (`project_usage`), monthly cap (`project_cap`), cap reset day (`cap_reset_day`), and `project_id`. Pass `usage.fields=daily_project_usage,daily_client_app_usage` (and optional `days`, from `1` to `90`, default `7`) to include daily breakdowns:
 
 ```json title="Example response" lines wrap icon="https://mintcdn.com/x-preview/Vn2KEkZaPF9LiPi3/icons/xds/icon-brackets.svg?fit=max&auto=format&n=Vn2KEkZaPF9LiPi3&q=85&s=ed2428e77bab43e57800e1a590e982fa" theme={null}
 {
   "data": {
-    "daily_project_usage": [
+    "cap_reset_day": 10,
+    "project_cap": "10000000",
+    "project_id": "1234567890",
+    "project_usage": "30840",
+    "daily_project_usage": {
+      "project_id": "1234567890",
+      "usage": [
+        {
+          "date": "2026-01-14T00:00:00.000Z",
+          "usage": "15420"
+        },
+        {
+          "date": "2026-01-15T00:00:00.000Z",
+          "usage": "15420"
+        }
+      ]
+    },
+    "daily_client_app_usage": [
       {
-        "date": "2024-01-15",
+        "client_app_id": "12345678",
+        "usage_result_count": 2,
         "usage": [
           {
-            "app_id": "12345678",
-            "tweets_consumed": 15420
+            "date": "2026-01-14T00:00:00.000Z",
+            "usage": "15420"
+          },
+          {
+            "date": "2026-01-15T00:00:00.000Z",
+            "usage": "15420"
           }
         ]
       }
-    ],
-    "project_id": "1234567890",
-    "project_cap": 10000000
+    ]
   }
 }
 ```
@@ -65,18 +85,21 @@ The response includes daily Post consumption counts:
 
 | Field | Description |
 | :- | :- |
-| `daily_project_usage` | Array of daily usage data |
-| `date` | Date in YYYY-MM-DD format |
-| `app_id` | Your App's ID |
-| `tweets_consumed` | Posts consumed that day |
-| `project_cap` | Your monthly Post limit |
+| `project_id` | Your Project's ID |
+| `project_usage` | Total deduplicated Posts consumed by the Project in the current billing cycle |
+| `project_cap` | Your Project's monthly Post cap |
+| `cap_reset_day` | Day of the month when your monthly Post cap resets |
+| `daily_project_usage` | Daily UTC deduplicated Post usage for the Project (`project_id` and `usage` array of `{ date, usage }`). Requires `usage.fields=daily_project_usage`. |
+| `daily_client_app_usage` | Daily UTC deduplicated Post usage per App (`client_app_id`, `usage_result_count`, and `usage` array of `{ date, usage }`). Requires `usage.fields=daily_client_app_usage`. |
+| `date` | UTC day of the usage entry in ISO 8601 format (`YYYY-MM-DDT00:00:00.000Z`) |
+| `usage` | Number of deduplicated Posts consumed on that UTC day (string) |
 
 ***
 
 ## Example request
 
 ```bash theme={null}
-curl "https://api.x.com/2/usage/tweets" \
+curl "https://api.x.com/2/usage/tweets?days=7&usage.fields=daily_project_usage,daily_client_app_usage" \
   -H "Authorization: Bearer $BEARER_TOKEN"
 ```
 
@@ -105,10 +128,10 @@ curl "https://api.x.com/2/usage/tweets" \
 > * A [Project and App](https://docs.x.com/resources/fundamentals/developer-apps.md) in the Developer Console
 > * Your App's [Bearer Token](https://docs.x.com/resources/fundamentals/authentication)
 
-> **[API Reference](https://docs.x.com/x-api/usage/post-usage.md)**
+> [card] [API Reference](https://docs.x.com/x-api/usage/get-usage.md)
 >
 > Full endpoint documentation
 
-> **[Developer Console](https://developer.x.com/en/portal/dashboard)**
+> [card] [Developer Console](https://developer.x.com/en/portal/dashboard)
 >
 > View usage in the dashboard
