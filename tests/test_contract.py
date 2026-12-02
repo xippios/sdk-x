@@ -89,9 +89,11 @@ async def test_a_tool_refuses_an_argument_it_does_not_declare(
 
 @pytest.mark.anyio
 async def test_a_tool_flags_its_error_answer(respx_mock: respx.MockRouter) -> None:
-    flagged, text = await call("x_get_conversation_posts", {"conversation_id": "@USDA"})
+    flagged, text = await call("x_get_user_posts", {"id": "@USDA"})
     assert flagged
-    assert text == "error: InvalidRequestError: conversation_id: '@USDA' does not match [0-9]{1,19}"
+    assert text == (
+        "error: InvalidRequestError: id: '@USDA' does not match [0-9]{1,19}. Nothing was sent."
+    )
     flagged, text = await call("x_count_posts", {"query": "from:USDA", "granularity": "week"})
     assert flagged
     assert text.startswith("error: InvalidRequestError: granularity: ")

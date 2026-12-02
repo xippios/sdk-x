@@ -629,8 +629,9 @@ async def test_usage(replay_fixture: ReplayFixture) -> None:
 async def test_values_outside_the_documents_bounds_are_refused_before_the_call(
     call: object,
 ) -> None:
-    """Refused with ``InvalidRequestError``; no route is mounted, so a request would fail."""
-    with pytest.raises(InvalidRequestError):
+    """Refused with ``InvalidRequestError``, whose last sentence says that nothing was sent
+    (conventions §5); no route is mounted, so a request would fail."""
+    with pytest.raises(InvalidRequestError, match=r"\. Nothing was sent\.$"):
         await call()  # type: ignore[operator]
 
 
