@@ -21,9 +21,9 @@ expansion (``CLAUDE.md``, Recording fixtures). Price: 0.005 USD a Post returned,
 import re
 from collections.abc import Sequence
 
-from xippios.core import parse
+from xippios.core import Answer
 
-from xippios.x._client import SOURCE, client
+from xippios.x._client import client
 from xippios.x.api._query import chosen, listed
 from xippios.x.models import GetPostsByIdsResponse, PostExpansion, PostField, UserField
 
@@ -38,7 +38,7 @@ async def get_posts_by_ids(
     post_fields: Sequence[PostField] | None = None,
     expansions: Sequence[PostExpansion] | None = None,
     user_fields: Sequence[UserField] | None = None,
-) -> GetPostsByIdsResponse:
+) -> Answer[GetPostsByIdsResponse]:
     """``getPostsByIds``: look up to 100 X posts by id, one answer.
 
     Args:
@@ -52,8 +52,9 @@ async def get_posts_by_ids(
             ``PostExpansion.AUTHOR_ID``), e.g. ``[UserField.CREATED_AT]``.
 
     Returns:
-        The answer: the Posts found in ``data``, the expanded objects in ``includes``, a
-        ``Problem`` for each id not found in ``errors``, ``meta.result_count``.
+        The ``Answer``: in ``payload`` the page, the Posts found in ``data``, the expanded
+        objects in ``includes``, a ``Problem`` for each id not found in ``errors`` and
+        ``meta.result_count``; in ``retrieved_at`` when it arrived.
 
     Raises:
         InvalidRequestError: A value outside the document's bounds, refused before the
@@ -68,5 +69,6 @@ async def get_posts_by_ids(
         params["expansions"] = chosen("expansions", expansions, PostExpansion)
     if user_fields is not None:
         params["user.fields"] = chosen("user.fields", user_fields, UserField)
-    raw = await client.get_json("/tweets", params=params)
-    return parse(GetPostsByIdsResponse, raw, source=SOURCE, endpoint="getPostsByIds")
+    return await client.get_answer(
+        "/tweets", params=params, parse=GetPostsByIdsResponse, endpoint="getPostsByIds"
+    )

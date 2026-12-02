@@ -3,8 +3,10 @@
 ``/add-endpoint`` adds them. A module and its function carry the OpenAPI document's
 ``operationId`` in snake case (``getUsersByUsernames`` is ``get_users_by_usernames`` in
 ``get_users_by_usernames.py``); the verbatim id stays in the first line of each wrapper's
-docstring and in the ``endpoint=`` it passes. Each returns one answer, one page, as the
-document's response model; paging is the caller's: a task returns one page and its token.
+docstring and in the ``endpoint=`` it passes. Each sends one request, reads it with
+``get_answer`` and returns core's ``Answer``: one page as the document's response model in
+``payload``, and in ``retrieved_at`` when it arrived, which a task gives its ``ResultMeta``
+(conventions §4). Paging is the caller's: a task returns one page and its token.
 ``_query`` turns the parameters into the text X takes and refuses values outside the
 document's bounds.
 """

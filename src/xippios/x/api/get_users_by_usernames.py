@@ -22,9 +22,9 @@ over 15 characters is refused before the call; X answers it with HTTP 400
 import re
 from collections.abc import Sequence
 
-from xippios.core import parse
+from xippios.core import Answer
 
-from xippios.x._client import SOURCE, client
+from xippios.x._client import client
 from xippios.x.api._query import chosen, listed
 from xippios.x.models import GetUsersByUsernamesResponse, PostField, UserExpansion, UserField
 
@@ -39,7 +39,7 @@ async def get_users_by_usernames(
     user_fields: Sequence[UserField] | None = None,
     expansions: Sequence[UserExpansion] | None = None,
     post_fields: Sequence[PostField] | None = None,
-) -> GetUsersByUsernamesResponse:
+) -> Answer[GetUsersByUsernamesResponse]:
     """``getUsersByUsernames``: look up to 100 X users by username, one answer.
 
     Args:
@@ -53,8 +53,9 @@ async def get_users_by_usernames(
             ``[PostField.CREATED_AT, PostField.LANG]``.
 
     Returns:
-        The answer: the Users found in ``data``, the expanded Posts in ``includes``, a
-        ``Problem`` for each username not found in ``errors``.
+        The ``Answer``: in ``payload`` the page, the Users found in ``data``, the expanded
+        Posts in ``includes`` and a ``Problem`` for each username not found in ``errors``;
+        in ``retrieved_at`` when it arrived.
 
     Raises:
         InvalidRequestError: A value outside the document's bounds, refused before the
@@ -69,5 +70,9 @@ async def get_users_by_usernames(
         params["expansions"] = chosen("expansions", expansions, UserExpansion)
     if post_fields is not None:
         params["post.fields"] = chosen("post.fields", post_fields, PostField)
-    raw = await client.get_json("/users/by", params=params)
-    return parse(GetUsersByUsernamesResponse, raw, source=SOURCE, endpoint="getUsersByUsernames")
+    return await client.get_answer(
+        "/users/by",
+        params=params,
+        parse=GetUsersByUsernamesResponse,
+        endpoint="getUsersByUsernames",
+    )
