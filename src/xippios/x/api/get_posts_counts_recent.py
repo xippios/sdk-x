@@ -11,14 +11,13 @@ when omitted); the answer ``GetPostsCountsRecentResponse``: ``data`` (``start``,
 ``getPostsCountsAll``: no task needs them yet. Paging is the caller's: a task returns
 one page and its token.
 
-Recorded on 2026-10-29 (``usda_by_day``): eight buckets by day, oldest first, the last
-ending shortly before the time of the request and the first starting seven days before
-that end, so both are partial days; no ``next_token``; X answers ``tweet_count`` and
-``total_tweet_count``, which the models read as the document's ``post_count`` and
-``total_post_count``, the total the sum of the buckets. ``granularity=week`` is refused
-before the call; X answers it with HTTP 400 (``granularity_week``). Price: 0.005 USD a
-request, every request, since counts are not deduplicated (``pages/pricing.md``); X
-reported ``x-rate-limit-limit: 300``, as ``pages/rate-limits.md`` lists.
+By day a page holds eight buckets, the first and the last of them part of a day, and no
+``next_token``; X answers ``tweet_count`` and ``total_tweet_count``, which the models read as the
+document's ``post_count`` and ``total_post_count`` (``docs/upstream/OBSERVED.md``, "Recent counts
+by day are eight buckets" and "The post counts answer in the names of the guides").
+``granularity=week`` is refused before the call, as X refuses it. Price: 0.005 USD a request,
+every request, since counts are not deduplicated (``pages/pricing.md``). Limit: 300 requests in
+15 minutes for an app (``pages/rate-limits.md``).
 """
 
 from datetime import datetime
@@ -64,7 +63,7 @@ async def get_posts_counts_recent(
         InvalidRequestError: A value outside the document's bounds, both tokens, refused
             before the call, or X's HTTP 400.
         AuthError: X refused the key in ``X_API_KEY`` (HTTP 401).
-        RateLimitError: The operation's 15-minute window is spent, ``retry_after`` set.
+        RateLimitError: A rate limit of X is spent, ``retry_after`` set.
     """
     params = {"query": text("query", query, max_length=4096)}
     if start_time is not None:

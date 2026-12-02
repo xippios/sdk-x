@@ -70,19 +70,19 @@ Track your usage in the [Developer Console](https://console.x.com):
 
 ## Managing costs
 
-> **Set budgets**
+> [card] Set budgets
 >
 > Configure spending limits in the Developer Console.
 
-> **Monitor alerts**
+> [card] Monitor alerts
 >
 > Get notified before hitting budget thresholds.
 
-> **Use caching**
+> [card] Use caching
 >
 > Cache responses to avoid re-fetching the same posts.
 
-> **Optimize queries**
+> [card] Optimize queries
 >
 > Use precise filters to retrieve only needed posts.
 
@@ -109,7 +109,7 @@ For high-volume needs with custom pricing:
 * Custom rate limits
 * Complete data access
 
-> **[Contact Enterprise Sales](https://docs.x.com/enterprise/forms/enterprise-api-interest.md)**
+> [card] [Contact Enterprise Sales](https://docs.x.com/enterprise/forms/enterprise-api-interest.md)
 >
 > Discuss custom solutions for your needs.
 
@@ -117,19 +117,19 @@ For high-volume needs with custom pricing:
 
 ## FAQs
 
-> **What happens if I run out of credits?**
+> [accordion] What happens if I run out of credits?
 >
 > API requests will fail until you purchase more credits. Set up balance alerts to avoid interruption.
 
-> **Are there monthly minimums?**
+> [accordion] Are there monthly minimums?
 >
 > No. Pay only for what you use. You can have months with zero usage and zero cost.
 
-> **How is streaming billed?**
+> [accordion] How is streaming billed?
 >
 > Each unique post delivered through filtered stream counts toward usage, subject to daily deduplication.
 
-> **Do failed requests count?**
+> [accordion] Do failed requests count?
 >
 > No. Only successful responses that return data are billed.
 
@@ -137,10 +137,10 @@ For high-volume needs with custom pricing:
 
 ## Next steps
 
-> **[Developer Console](https://console.x.com)**
+> [card] [Developer Console](https://console.x.com)
 >
 > View pricing and purchase credits.
 
-> **[Rate limits](https://docs.x.com/x-api/fundamentals/rate-limits.md)**
+> [card] [Rate limits](https://docs.x.com/x-api/fundamentals/rate-limits.md)
 >
 > Understand request limits (separate from billing).

@@ -2,18 +2,17 @@
 
 Reference: ``docs/upstream/openapi/openapi.json``, ``paths./2/lists/{id}/members.get``:
 ``id`` (``ListId``, ``^[0-9]{1,19}$``), ``max_results`` (1 to 100, 100 when omitted),
-``pagination_token`` ("A 64-bit signed integer.", a string the document does not bound,
-sent as given), ``user.fields``, ``expansions`` (the ``UserExpansionsParameter``) and
+``pagination_token`` ("A 64-bit signed integer.", a string the document does not bound, sent as
+given unless it is empty), ``user.fields``, ``expansions`` (the ``UserExpansionsParameter``) and
 ``post.fields``; the answer ``GetListsMembersResponse``: ``data`` (``User``), ``includes``,
 ``errors``, ``meta`` (``result_count``, ``next_token``, ``previous_token``). Paging is the
 caller's: a task returns one page and its token.
 
-Recorded on 2026-10-29 from a List @XDevelopers owns (``xdevelopers_list_ten``): its eight
-members for ``max_results=10``, ``meta.result_count`` 8 and no ``next_token``; without
-``post.fields`` X answers a member's metrics in the guides' spelling (``tweet_count``),
-which ``UserPublicMetrics`` reads as ``post_count``. Price: 0.010 USD a User returned,
-0.005 USD a Post in ``includes`` (``pages/pricing.md``); X reported
-``x-rate-limit-limit: 900``, as ``pages/rate-limits.md`` lists.
+Without ``post.fields`` X answers a member's metrics in the guides' spelling (``tweet_count``),
+which ``UserPublicMetrics`` reads as ``post_count`` (``docs/upstream/OBSERVED.md``, "The names in
+an answer follow the request"). Price: 0.010 USD a User returned, 0.005 USD a Post in
+``includes`` (``pages/pricing.md``). Limit: 900 requests in 15 minutes for an app
+(``pages/rate-limits.md``).
 """
 
 import re
@@ -22,7 +21,7 @@ from collections.abc import Sequence
 from xippios.core import Answer
 
 from xippios.x._client import client
-from xippios.x.api._query import bounded, chosen, matching
+from xippios.x.api._query import bounded, chosen, matching, text
 from xippios.x.models import GetListsMembersResponse, PostField, UserExpansion, UserField
 
 __all__ = ["get_lists_members"]
@@ -63,13 +62,13 @@ async def get_lists_members(
         InvalidRequestError: A value outside the document's bounds, refused before the
             call, or X's HTTP 400.
         AuthError: X refused the key in ``X_API_KEY`` (HTTP 401).
-        RateLimitError: The operation's 15-minute window is spent, ``retry_after`` set.
+        RateLimitError: A rate limit of X is spent, ``retry_after`` set.
     """
     params: dict[str, str] = {}
     if max_results is not None:
         params["max_results"] = bounded("max_results", max_results, low=1, high=100)
     if pagination_token is not None:
-        params["pagination_token"] = pagination_token
+        params["pagination_token"] = text("pagination_token", pagination_token)
     if user_fields is not None:
         params["user.fields"] = chosen("user.fields", user_fields, UserField)
     if expansions is not None:

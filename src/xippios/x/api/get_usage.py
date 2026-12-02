@@ -4,14 +4,12 @@ Reference: ``docs/upstream/openapi/openapi.json``, ``paths./2/usage/tweets.get``
 (an integer from 1 to 90, 7 when omitted) and ``usage.fields`` (``UsageFieldsParameter``,
 at least one, none twice, comma-separated); the answer ``GetUsageResponse``: ``data``
 (``Usage``: ``cap_reset_day``, ``daily_client_app_usage``, ``daily_project_usage``,
-``project_cap``, ``project_id``, ``project_usage``) and ``errors``. ``pages/usage.md``
-describes the endpoint ("Get Post usage data") with an example whose shape differs from
-the document's; the wrapper follows the document, which the recording confirms
-(``seven_days``). The usage is the project's, the one the Bearer Token's app belongs to,
-not a user's.
+``project_cap``, ``project_id``, ``project_usage``) and ``errors``. The usage is the project's,
+the one the Bearer Token's app belongs to, not a user's. Without ``usage.fields`` X leaves the
+usage by day out (``pages/usage.md``).
 
-Price: ``pages/pricing.md`` (snapshot of 2026-10-29) states none for this operation. Rate
-limit: 50 requests per 15 minutes per app (``pages/rate-limits.md``).
+Price: ``pages/pricing.md`` states none for this operation. Limit: 50 requests in 15 minutes for
+an app (``pages/rate-limits.md``).
 """
 
 from collections.abc import Sequence
@@ -46,7 +44,7 @@ async def get_usage(
         InvalidRequestError: A value outside the document's bounds, refused before the
             call, or X's HTTP 400.
         AuthError: X refused the key in ``X_API_KEY`` (HTTP 401).
-        RateLimitError: The operation's 15-minute window is spent, ``retry_after`` set.
+        RateLimitError: A rate limit of X is spent, ``retry_after`` set.
     """
     params: dict[str, str] = {}
     if days is not None:

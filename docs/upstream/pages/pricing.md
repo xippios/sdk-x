@@ -14,19 +14,19 @@ The X API uses **pay-per-usage** pricing. No subscriptions—pay only for what y
 
 ## How it works
 
-> **Credit-based**
+> [card] Credit-based
 >
 > Purchase credits upfront in the Developer Console. Credits are deducted as you make API requests.
 
-> **Per-endpoint pricing**
+> [card] Per-endpoint pricing
 >
 > Different endpoints have different costs. View current rates in the Developer Console.
 
-> **No commitments**
+> [card] No commitments
 >
 > No contracts, subscriptions, or minimum spend. Start and stop anytime.
 
-> **Real-time tracking**
+> [card] Real-time tracking
 >
 > Monitor usage and costs live in the Developer Console.
 
@@ -116,6 +116,7 @@ Webhook events delivered through the [X Activity API](https://docs.x.com/x-api/a
 | `dm.sent` | Not billed |
 | `dm.read` | Not billed |
 | `dm.indicate_typing` | Not billed |
+| `trends.new` | \$0.005 |
 | `news.new` | \$0.005 |
 | `spaces.start` | \$0.005 |
 | `spaces.end` | \$0.005 |
@@ -289,10 +290,10 @@ This returns daily Post consumption counts, helping you:
 
 ## Next steps
 
-> **[Developer Console](https://console.x.com)**
+> [card] [Developer Console](https://console.x.com)
 >
 > Purchase credits and view current pricing.
 
-> **[Usage API](https://docs.x.com/x-api/usage/introduction.md)**
+> [card] [Usage API](https://docs.x.com/x-api/usage/introduction.md)
 >
 > Monitor usage programmatically.

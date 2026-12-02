@@ -10,13 +10,11 @@ and ``user.fields``; the answer ``GetUsersPostsResponse`` with ``meta`` (``resul
 ``media.fields``, ``poll.fields`` and ``place.fields`` are not wrapped: no task needs them
 yet. Paging is the caller's: a task returns one page and its token.
 
-Recorded on 2026-10-29: ten Posts of each of the three accounts with ``post.fields``,
-answered in the document's names (``*_ten``); @USDA's page held 9 Posts with a
-``next_token`` (fewer than ``max_results`` while more exist, as ``pages/pagination.md``
-says). An id without a User is answered with HTTP 200, a ``resource-not-found`` problem in
-``errors`` and no ``data`` (``unknown_id``), which the wrapper returns as the page. Price:
-0.005 USD a Post returned (``pages/pricing.md``); X reported ``x-rate-limit-limit: 10000``,
-as ``pages/rate-limits.md`` lists.
+A page can hold fewer Posts than ``max_results`` while more exist (``pages/pagination.md``). An
+id without a User is answered with HTTP 200, a ``resource-not-found`` problem in ``errors`` and no
+``data`` (``docs/upstream/OBSERVED.md``, "An unknown id in the path is a 200 without data"),
+which the wrapper returns as the page. Price: 0.005 USD a Post returned (``pages/pricing.md``).
+Limit: 10,000 requests in 15 minutes for an app (``pages/rate-limits.md``).
 """
 
 import re
@@ -71,7 +69,7 @@ async def get_users_posts(
         InvalidRequestError: A value outside the document's bounds, refused before the
             call, or X's HTTP 400.
         AuthError: X refused the key in ``X_API_KEY`` (HTTP 401).
-        RateLimitError: The operation's 15-minute window is spent, ``retry_after`` set.
+        RateLimitError: A rate limit of X is spent, ``retry_after`` set.
     """
     params: dict[str, str] = {}
     if max_results is not None:

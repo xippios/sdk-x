@@ -10,16 +10,14 @@ one of ``pagination_token``, ``next_token`` may be provided"), ``granularity`` (
 The document's ``since_id``, ``until_id`` and ``search_count.fields`` are not wrapped: no
 task needs them yet. Paging is the caller's: a task returns one page and its token.
 
-Recorded on 2026-10-29 (``usda_by_day``, ``usda_by_day_page_2``, ``usda_originals_by_day``):
-the first page holds the 31 days up to the request, its buckets oldest first, the newest
-ending shortly before the time of the request, and its ``next_token`` leads to the 31 days
-before; X answers ``tweet_count`` and ``total_tweet_count``, the guides' spelling
-(``pages/post-counts.md``), which the models read as the document's ``post_count`` and
-``total_post_count``; ``total_tweet_count`` is the sum of the page's buckets.
-``granularity=week`` is refused before the call; X answers it with HTTP 400
-(``granularity_week``). Price: 0.010 USD a request, every request, since counts are not
-deduplicated (``pages/pricing.md``); X reported ``x-rate-limit-limit: 300``, as
-``pages/rate-limits.md`` lists.
+The pages run back in time and the buckets of a page forward, the newest ending shortly before
+the request, and without ``start_time`` X chooses the range; X answers ``tweet_count`` and
+``total_tweet_count``, the page's sum, which the models read as the document's ``post_count`` and
+``total_post_count`` (``docs/upstream/OBSERVED.md``, "The buckets of a page of counts run oldest
+first", "Archive counts without a start time return the newest page" and "The post counts answer
+in the names of the guides"). ``granularity=week`` is refused before the call, as X refuses it.
+Price: 0.010 USD a request, every request, since counts are not deduplicated
+(``pages/pricing.md``). Limit: 300 requests in 15 minutes for an app (``pages/rate-limits.md``).
 """
 
 from datetime import datetime
@@ -67,7 +65,7 @@ async def get_posts_counts_all(
         InvalidRequestError: A value outside the document's bounds, both tokens, refused
             before the call, or X's HTTP 400.
         AuthError: X refused the key in ``X_API_KEY`` (HTTP 401).
-        RateLimitError: The operation's 15-minute window is spent, ``retry_after`` set.
+        RateLimitError: A rate limit of X is spent, ``retry_after`` set.
     """
     params = {"query": text("query", query, max_length=4096)}
     if start_time is not None:

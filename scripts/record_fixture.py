@@ -19,12 +19,12 @@ and the estimate before the request, and the rewrite between core's scrub and it
 (``step``).
 
 Spend. Before the request the recorder prints its estimate, an upper bound at the prices
-of ``docs/upstream/pages/pricing.md`` (snapshot of 2026-10-29): 0.005 USD a post and
-0.010 USD a user returned, a List's posts and members counted as posts and users, 0.010
-USD a ``GET /2/tweets/counts/all`` request and 0.005 USD a ``GET /2/tweets/counts/recent``
-request; ``GET /2/usage/tweets`` has no price on the page; a 4xx bills nothing, and a
-resource read earlier in the same UTC day is not billed again. Core sends a recording's
-request once, so a 5xx spends no second one.
+of ``docs/upstream/pages/pricing.md`` in the snapshot that ``docs/upstream/FETCHED.md`` dates:
+0.005 USD a post and 0.010 USD a user returned, a List's posts and members counted as posts and
+users, 0.010 USD a ``GET /2/tweets/counts/all`` request and 0.005 USD a ``GET
+/2/tweets/counts/recent`` request; ``GET /2/usage/tweets`` has no price on the page; a 4xx bills
+nothing, and a resource read earlier in the same UTC day is not billed again. Core sends a
+recording's request once, so a 5xx spends no second one.
 
 The accounts. Fixtures are recorded from @XDevelopers, @USDA and @FAO only (``ACCOUNTS``,
 https://github.com/xippios/sdk-x/pull/3). The recorder's guard covers what a request names,
@@ -54,7 +54,7 @@ its usernames, ids and query, and refuses before any request one that names anot
   are recorded as the List's are, every text rewritten, ids, times and metrics as sent
   (https://github.com/xippios/sdk-x/pull/8).
 - ``get_lists_posts`` and ``get_lists_members``: ``id`` is one of ``LISTS``, Lists owned
-  by one of the three, read from ``GET /2/users/{id}/owned_lists`` on 2026-10-29.
+  by one of the three, as ``GET /2/users/{id}/owned_lists`` gave them.
   ``--unknown`` admits one other List id, for the not-found case; the answer is refused if
   it returns posts or users.
 - ``get_usage``: no guard; its answer holds the project's usage numbers and ids, no X
@@ -67,7 +67,7 @@ describe other accounts. So the recorder also refuses, before any request, every
 - ``expansions``: ``most_recent_post_id`` alone, which brings a post of the requested user and
   no user object. ``referenced_posts`` is refused, since it brings the posts a post reposts,
   quotes or replies to, whoever wrote them (https://github.com/xippios/sdk-x/pull/4).
-  ``get_posts_by_ids/most_recent_three`` was re-recorded without it on 2026-10-29, and no
+  ``get_posts_by_ids/most_recent_three`` was recorded again without it, and no
   fixture carries another account's object but the two List fixtures, whose members and posts
   are other accounts' by nature (https://github.com/xippios/sdk-x/pull/7), and the
   conversation fixture, whose replies are other accounts' among them (above).
@@ -144,18 +144,18 @@ PRICE_POST = 0.005
 PRICE_USER = 0.010
 PRICE_COUNTS_ALL = 0.010
 PRICE_COUNTS_RECENT = 0.005
-"""USD at ``docs/upstream/pages/pricing.md`` (snapshot of 2026-10-29): Posts: Read and
-User: Read per resource returned, Counts: All and Counts: Recent per request."""
+"""USD at ``docs/upstream/pages/pricing.md``: Posts: Read and User: Read per resource returned,
+Counts: All and Counts: Recent per request."""
 UNPRICED = frozenset({"get_usage"})
 """Wrappers whose operation ``pages/pricing.md`` gives no price: ``GET /2/usage/tweets``."""
 
 LISTS = {"715919216927322112": "XDevelopers"}
 """The Lists fixtures are recorded from, by id, with the account that owns each.
 
-Read from ``GET /2/users/2244994945/owned_lists`` (@XDevelopers) on 2026-10-29: the first
-of the three accounts read, it owns three public Lists. That answer is not kept, since
-``owned_lists`` is not wrapped. A List's members are other accounts, whose free text the
-rewrite replaces.
+Read from ``GET /2/users/2244994945/owned_lists`` (@XDevelopers) on the day that the List
+fixtures were recorded: the first of the three accounts read, it owned three public Lists. That
+answer is not kept, since ``owned_lists`` is not wrapped. A List's members are other accounts,
+whose free text the rewrite replaces.
 """
 
 PLACEHOLDERS = {
@@ -633,13 +633,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     note = f" plus the expansions it does not count ({', '.join(uncounted)})" if uncounted else ""
     if args.wrapper in UNPRICED and not args.wrong_key:
         print(  # noqa: T201
-            f"estimate: no price; pages/pricing.md (2026-10-29) states none for GET "
+            f"estimate: no price; docs/upstream/pages/pricing.md states none for GET "
             f"/2{operation.path}"
         )
     else:
         print(  # noqa: T201
-            f"estimate: at most {cost:.3f} USD{note} (pages/pricing.md, 2026-10-29; a 4xx bills "
-            "nothing; a resource read earlier this UTC day is not billed again)"
+            f"estimate: at most {cost:.3f} USD{note} (docs/upstream/pages/pricing.md; a 4xx "
+            "bills nothing; a resource read earlier this UTC day is not billed again)"
         )
     key = os.environ.get(API_KEY_ENV, "")
     if not key and not args.wrong_key:

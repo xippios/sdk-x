@@ -9,14 +9,14 @@ or ``next_token``) and the ``next_token`` of the previous page's ``meta``
 (``result.data.meta.next_token``). A call sends its one request once: the client repeats
 none, since X bills a read (sdk-core ADR-0061, decision 10).
 
-Spend per call, at the prices of ``docs/upstream/pages/pricing.md`` (snapshot of
-2026-10-29), a post or user read again the same UTC day not billed again (a soft
-guarantee, the page says): ``get_users`` 0.010 USD a user found, up to 100 (1.00 USD),
+Spend per call, at the prices of ``docs/upstream/pages/pricing.md`` in the snapshot that
+``docs/upstream/FETCHED.md`` dates, a post or user read again the same UTC day not billed again
+(a soft guarantee, the page says): ``get_users`` 0.010 USD a user found, up to 100 (1.00 USD),
 and 0.005 USD more a user with ``expansions`` (up to 1.50 USD); ``get_user_posts``,
-``search_recent_posts`` and ``get_list_posts`` 0.005 USD a post returned, up to 100 (0.50
-USD), a List's posts counted as posts, the upper bound, since the page does not say under
-which resource they are billed; ``count_posts`` 0.010 USD a request, every request, since
-counts are not deduplicated; ``get_usage`` no price, the page states none.
+``search_recent_posts`` and ``get_list_posts`` 0.005 USD a post returned, up to 100 (0.50 USD),
+a List's posts counted as posts, the upper bound, since the page does not say under which
+resource they are billed; ``count_posts`` 0.010 USD a request, every request, since counts are
+not deduplicated; ``get_usage`` no price, the page states none.
 
 The fields each task asks for are fixed, the sets that the fixtures were recorded with
 (``USER_FIELDS`` and ``POST_FIELDS``), and no task takes ``expansions`` but ``get_users``,
@@ -146,12 +146,12 @@ second run of its task would send X a second request (sdk-core ADR-0061, decisio
 
 Measured on the recorded fixtures as core serialises them (compact JSON, ``None`` fields
 included): a post is about 960 bytes besides its ``text``, at most 280 characters, a user
-about 800 besides its free texts (a ``description`` of at most 160 characters, a ``name``
+about 840 besides its free texts (a ``description`` of at most 160 characters, a ``name``
 of 50, a ``location`` of 30), a count's bucket 77 bytes, the envelope about 600. So 100
 posts with 280-character ASCII texts take 100 x (960 + 280) + 600 = 124,600 bytes, under
-128,000 for the post tools; 100 users with the longest free texts 100 x (800 + 240) + 600
-= 104,600, under 160,000 for ``get_users``, which leaves room for non-ASCII text, and with
-``expansions`` each user brings a post besides, 100 x (1,040 + 1,240) + 600 = 228,600, so
+128,000 for the post tools; 100 users with the longest free texts 100 x (840 + 240) + 600
+= 108,600, under 160,000 for ``get_users``, which leaves room for non-ASCII text, and with
+``expansions`` each user brings a post besides, 100 x (1,080 + 1,240) + 600 = 232,600, so
 about 70 users with their posts fit. ``count_posts`` keeps the family's 64 KB: a page of
 31 days of hours, 744 buckets, takes 744 x 78 + 400 = 58,432 bytes, and only minutes over
 more than about 14 hours (about 840 buckets) pass it. ``get_usage``, at most 90 days,
@@ -222,8 +222,9 @@ def _when(name: str, value: datetime | None) -> str | None:
 def _absent(where: str, page: GetUsersPostsResponse | GetListsPostsResponse) -> None:
     """Raise ``NotFoundError`` for a page without ``data`` whose problems are all not-found.
 
-    ``where`` is the request's method and path, e.g. ``GET /2/users/61853389/tweets``, as
-    conventions §5 asks of an error's text; never its query.
+    X answers an unknown id so, with HTTP 200 (``docs/upstream/OBSERVED.md``, "An unknown id in
+    the path is a 200 without data"). ``where`` is the request's method and path, e.g. ``GET
+    /2/users/61853389/tweets``, as conventions §5 asks of an error's text; never its query.
     """
     if page.data or not page.errors:
         return
@@ -405,8 +406,7 @@ async def count_posts_async(
     """Count the X posts matching a query over the full archive, by day, hour or minute.
 
     One request (``GET /2/tweets/counts/all``) for one page of up to 31 days, the newest
-    first page by page (without ``start_time`` upstream chooses the range; the live run
-    of 2026-10-30 returned one page ending at the request time); within the page the
+    first page by page (without ``start_time`` X chooses the range); within the page the
     buckets in ``data`` run oldest first, each with ``start``, ``end`` and
     ``post_count``. ``data.meta`` holds ``total_post_count``, the page's sum, and the
     ``next_token`` of the days before. A page of hours holds up to 744 buckets, of

@@ -10,14 +10,12 @@ Reference: ``docs/upstream/openapi/openapi.json``, ``paths./2/lists/{id}/tweets.
 yet, and their objects stay as sent in ``includes``. Paging is the caller's: a task
 returns one page and its token.
 
-Recorded on 2026-10-29 from a List @XDevelopers owns (``xdevelopers_list_ten``): nine Posts
-for ``max_results=10``, newest first, with a ``next_token`` (fewer than ``max_results``
-while more exist, as ``pages/pagination.md`` says) and no ``newest_id`` or ``oldest_id``,
-which the document's ``meta`` does not have either. A List id X does not find is answered
-with HTTP 200, a ``resource-not-found`` problem in ``errors`` and no ``data``
-(``unknown_id``), which the wrapper returns as the page. Price: 0.005 USD a Post returned
-(``pages/pricing.md``); X reported ``x-rate-limit-limit: 900``, as ``pages/rate-limits.md``
-lists.
+Newest first. A page can hold fewer Posts than ``max_results`` while more exist
+(``pages/pagination.md``), and its ``meta`` has no ``newest_id`` and no ``oldest_id``. A List id
+X does not find is answered with HTTP 200, a ``resource-not-found`` problem in ``errors`` and no
+``data`` (``docs/upstream/OBSERVED.md``, "An unknown id in the path is a 200 without data"),
+which the wrapper returns as the page. Price: 0.005 USD a Post returned (``pages/pricing.md``).
+Limit: 900 requests in 15 minutes for an app (``pages/rate-limits.md``).
 """
 
 import re
@@ -67,7 +65,7 @@ async def get_lists_posts(
         InvalidRequestError: A value outside the document's bounds, refused before the
             call, or X's HTTP 400.
         AuthError: X refused the key in ``X_API_KEY`` (HTTP 401).
-        RateLimitError: The operation's 15-minute window is spent, ``retry_after`` set.
+        RateLimitError: A rate limit of X is spent, ``retry_after`` set.
     """
     params: dict[str, str] = {}
     if max_results is not None:

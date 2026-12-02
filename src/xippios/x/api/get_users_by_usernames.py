@@ -7,16 +7,14 @@ Reference: ``docs/upstream/openapi/openapi.json``, ``paths./2/users/by.get``: ``
 find is a ``Problem`` in ``errors`` beside the Users found, in an HTTP 200 (``partial_errors``;
 ``pages/response-codes-and-errors.md``, "Partial errors"), never an exception.
 
-Wire names, recorded on 2026-10-29: X takes the document's ``expansions=most_recent_post_id``
-and ``post.fields`` (HTTP 200, ``three_accounts``, ``xdevelopers_post_fields``). With
-``post.fields`` in the request it answers in the document's names (``most_recent_post_id``,
-``post_count``, ``includes.posts``); without it in the guides' (``most_recent_tweet_id``,
-``tweet_count``, ``includes.tweets``), which the models accept too (``models``). A username
-over 15 characters is refused before the call; X answers it with HTTP 400
-(``username_too_long``). A wrong key gets HTTP 401 (``wrong_key``), ``AuthError``. X reported
-``x-rate-limit-limit: 2000`` on this operation, where ``pages/rate-limits.md`` lists 300 per
-15 minutes per app. Price: 0.010 USD a User returned, 0.005 USD a Post in ``includes``
-(``pages/pricing.md``).
+X takes the document's names, ``expansions=most_recent_post_id`` and ``post.fields``, and answers
+in them where the request has ``post.fields``, else in the guides' (``most_recent_tweet_id``,
+``tweet_count``, ``includes.tweets``), which the models accept too
+(``docs/upstream/OBSERVED.md``, "The names in an answer follow the request"). A username over 15
+characters is refused before the call, as X refuses it. Price: 0.010 USD a User returned, 0.005
+USD a Post in ``includes`` (``pages/pricing.md``). Limit: 300 requests in 15 minutes for an app
+(``pages/rate-limits.md``), while X reports 2,000 (``docs/upstream/OBSERVED.md``, "The lookup by
+username has a higher limit than its page gives").
 """
 
 import re
@@ -61,7 +59,7 @@ async def get_users_by_usernames(
         InvalidRequestError: A value outside the document's bounds, refused before the
             call, or X's HTTP 400.
         AuthError: X refused the key in ``X_API_KEY`` (HTTP 401).
-        RateLimitError: The operation's 15-minute window is spent, ``retry_after`` set.
+        RateLimitError: A rate limit of X is spent, ``retry_after`` set.
     """
     params = {"usernames": listed("usernames", usernames, max_items=100, pattern=_USERNAME)}
     if user_fields is not None:

@@ -36,6 +36,7 @@ from xippios.x._client import (
 pytestmark = pytest.mark.anyio
 
 FIXTURES = Path(__file__).parent / "fixtures"
+UPSTREAM = Path(__file__).parents[1] / "docs" / "upstream"
 URL = "https://api.x.com/2/users/by?usernames=USDA"
 PROBLEM = "application/problem+json"
 SLACK = CLOCK_SLACK.total_seconds()
@@ -156,14 +157,107 @@ def test_the_problem_type_is_read_on_either_host() -> None:
     assert isinstance(classify(answer(422, body)), InvalidRequestError)
 
 
-def test_a_429_waits_until_x_rate_limit_reset() -> None:
-    """NOT RECORDED: the 429 that ``pages/rate-limits.md`` documents, its body under
-    "Handling rate limits" and its header ``x-rate-limit-reset`` (conventions §10, kind 2)."""
-    reset = int(time.time()) + 120
-    body = {"errors": [{"code": 88, "message": "Rate limit exceeded"}]}
-    error = classify(
-        answer(429, body, headers={"x-rate-limit-reset": str(reset)}, kind="application/json")
+def test_a_429_waits_its_retry_after() -> None:
+    """The wait is that of the limit which blocked, where the window of 15 minutes would give
+    another one.
+
+    NOT RECORDED: the 429 of ``pages/rate-limits.md``, its body the page's "Example 429
+    response" read from the snapshot, its headers the page's, ``retry-after`` at the body's
+    ``retry_after`` (conventions §10, kind 1).
+    """
+    page = (UPSTREAM / "pages" / "rate-limits.md").read_text(encoding="utf-8")
+    body = json.loads(
+        page.partition('title="Example 429 response"')[2].split("```")[0].partition("\n")[2]
     )
+    reset = str(int(time.time()) + 600)
+    error = classify(
+        answer(
+            429,
+            body,
+            headers={"retry-after": str(body["retry_after"]), "x-rate-limit-reset": reset},
+        )
+    )
+    assert isinstance(error, RateLimitError)
+    assert error.retry_after == 42.0
+    assert "the per-app limit of 450 requests per 15 minutes" in str(error)
+    assert str(error).endswith("(in 42 seconds). The limit resets in 42 s.")
+
+
+def test_a_429_of_a_day_waits_the_day_and_not_the_window() -> None:
+    """NOT RECORDED: the 429 of a limit of 24 hours that ``pages/rate-limits.md`` documents, with
+    its ``retry-after`` and without it, where the page's "Recovery strategy" falls back to "the
+    24-hour reset header", in the shape of the recorded 401 (conventions §10, kind 2)."""
+    now = int(time.time())
+    window = {"x-rate-limit-remaining": "899", "x-rate-limit-reset": str(now + 600)}
+    day = {"x-app-limit-24hour-remaining": "0", "x-app-limit-24hour-reset": str(now + 40_000)}
+    stated = classify(
+        answer(429, problem("rate-limit-exceeded", 429), headers={**window, "retry-after": "40000"})
+    )
+    assert isinstance(stated, RateLimitError)
+    assert stated.retry_after == 40_000.0
+    fallen_back = classify(
+        answer(429, problem("rate-limit-exceeded", 429), headers={**window, **day})
+    )
+    assert isinstance(fallen_back, RateLimitError)
+    assert fallen_back.retry_after is not None
+    assert 40_000 - SLACK <= fallen_back.retry_after <= 40_000 + SLACK
+
+
+@pytest.mark.parametrize(
+    ("limits", "wait"),
+    [
+        pytest.param(
+            {"x-app-limit-24hour": (0, 3_000), "x-user-limit-24hour": (0, 40_000)},
+            40_000,
+            id="two of a day",
+        ),
+        pytest.param(
+            {"x-app-limit-24hour": (0, 300), "x-rate-limit": (0, 600)},
+            600,
+            id="one of a day that resets before the window",
+        ),
+        pytest.param(
+            {"x-app-limit-24hour": (0, -60), "x-rate-limit": (899, 600)},
+            600,
+            id="one of a day whose reset is past",
+        ),
+    ],
+)
+def test_a_429_without_retry_after_waits_the_longest_of_the_spent_limits(
+    limits: dict[str, tuple[int, int]], wait: int
+) -> None:
+    """A limit is spent at ``-remaining`` 0, and a reset in the past yields to one to come.
+
+    NOT RECORDED: the 429 that ``pages/rate-limits.md`` documents, with the headers that it
+    documents for each limit but ``retry-after``, in the shape of the recorded 401 (conventions
+    §10, kind 2). The page shows no answer with two limits spent.
+    """
+    now = int(time.time())
+    headers = {
+        f"{name}-{part}": str(value)
+        for name, (remaining, reset) in limits.items()
+        for part, value in (("remaining", remaining), ("reset", now + reset))
+    }
+    error = classify(answer(429, problem("rate-limit-exceeded", 429), headers=headers))
+    assert isinstance(error, RateLimitError)
+    assert error.retry_after is not None
+    assert wait - SLACK <= error.retry_after <= wait + SLACK
+
+
+def test_a_429_without_retry_after_waits_until_x_rate_limit_reset() -> None:
+    """The window's reset, also where a limit of 24 hours has requests left.
+
+    NOT RECORDED: the 429 that ``pages/rate-limits.md`` documents, its body under "Handling rate
+    limits" and its headers but for ``retry-after`` (conventions §10, kind 2).
+    """
+    now = int(time.time())
+    body = {"errors": [{"code": 88, "message": "Rate limit exceeded"}]}
+    headers = {
+        "x-rate-limit-reset": str(now + 120),
+        "x-app-limit-24hour-remaining": "7",
+        "x-app-limit-24hour-reset": str(now + 40_000),
+    }
+    error = classify(answer(429, body, headers=headers, kind="application/json"))
     assert isinstance(error, RateLimitError)
     assert error.retry_after is not None
     assert 120 - SLACK <= error.retry_after <= 120 + SLACK
@@ -181,10 +275,10 @@ def test_a_429_past_its_reset_waits_nothing() -> None:
     assert error.retry_after == 0.0
 
 
-@pytest.mark.parametrize("headers", [{}, {"x-rate-limit-reset": "soon"}])
+@pytest.mark.parametrize("headers", [{}, {"retry-after": "soon", "x-rate-limit-reset": "soon"}])
 def test_a_429_without_a_readable_reset_waits_the_window(headers: dict[str, str]) -> None:
     """NOT RECORDED: the documented 429 with its ``rate-limit-exceeded`` problem, in the shape
-    of the recorded 401, without its documented header, and with one that is no time
+    of the recorded 401, without its documented headers, and with two that are no time
     (conventions §10, kind 2)."""
     error = classify(answer(429, problem("rate-limit-exceeded", 429), headers=headers))
     assert isinstance(error, RateLimitError)

@@ -10,19 +10,19 @@ The Post counts endpoints return the volume of Posts matching a query over time,
 
 ## Overview
 
-> **Volume analysis**
+> [card] Volume analysis
 >
 > Build trendlines and visualizations showing Post volume over time
 
-> **Query refinement**
+> [card] Query refinement
 >
 > Estimate result size before running full search queries
 
-> **Event detection**
+> [card] Event detection
 >
 > Identify when conversations peaked around events
 
-> **Efficient research**
+> [card] Efficient research
 >
 > Understand conversation scale without retrieving all Posts
 
@@ -74,11 +74,11 @@ Count Posts from the **last 7 days**. Available to all developers.
 }
 ```
 
-> **[Quickstart](https://docs.x.com/x-api/posts/counts/quickstart/recent-tweet-counts.md)**
+> [card] [Quickstart](https://docs.x.com/x-api/posts/counts/quickstart/recent-tweet-counts.md)
 >
 > Make your first recent counts request
 
-> **[API Reference](https://docs.x.com/x-api/posts/get-count-of-recent-posts.md)**
+> [card] [API Reference](https://docs.x.com/x-api/posts/get-count-of-recent-posts.md)
 >
 > Full endpoint documentation
 
@@ -106,11 +106,11 @@ Results paginate at 31 days per response:
 * **Hour granularity**: 744 hours (31 days) per page
 * **Minute granularity**: 44,640 minutes (31 days) per page
 
-> **[Quickstart](https://docs.x.com/x-api/posts/counts/quickstart/full-archive-tweet-counts.md)**
+> [card] [Quickstart](https://docs.x.com/x-api/posts/counts/quickstart/full-archive-tweet-counts.md)
 >
 > Make your first full-archive counts request
 
-> **[API Reference](https://docs.x.com/x-api/posts/get-count-of-all-posts.md)**
+> [card] [API Reference](https://docs.x.com/x-api/posts/get-count-of-all-posts.md)
 >
 > Full endpoint documentation
 
@@ -124,7 +124,7 @@ Post counts use the same query syntax as search endpoints:
 python lang:en -is:retweet
 ```
 
-> **[Build a query](https://docs.x.com/x-api/posts/counts/integrate/build-a-query.md)**
+> [card] [Build a query](https://docs.x.com/x-api/posts/counts/integrate/build-a-query.md)
 >
 > Learn query syntax and operators
 
@@ -150,18 +150,18 @@ python lang:en -is:retweet
 > * A [Project and App](https://docs.x.com/resources/fundamentals/developer-apps.md) in the Developer Console
 > * Your App's [Bearer Token](https://docs.x.com/resources/fundamentals/authentication)
 
-> **[Recent counts quickstart](https://docs.x.com/x-api/posts/counts/quickstart/recent-tweet-counts.md)**
+> [card] [Recent counts quickstart](https://docs.x.com/x-api/posts/counts/quickstart/recent-tweet-counts.md)
 >
 > Count Posts from the last 7 days
 
-> **[Full-archive quickstart](https://docs.x.com/x-api/posts/counts/quickstart/full-archive-tweet-counts.md)**
+> [card] [Full-archive quickstart](https://docs.x.com/x-api/posts/counts/quickstart/full-archive-tweet-counts.md)
 >
 > Count historical Posts
 
-> **[Integration guide](https://docs.x.com/x-api/posts/counts/integrate/overview.md)**
+> [card] [Integration guide](https://docs.x.com/x-api/posts/counts/integrate/overview.md)
 >
 > Key concepts and best practices
 
-> **[Sample code](https://github.com/xdevplatform/Twitter-API-v2-sample-code)**
+> [card] [Sample code](https://github.com/xdevplatform/Twitter-API-v2-sample-code)
 >
 > Working code examples

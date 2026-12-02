@@ -12,14 +12,18 @@ Then the value sets of ``models.py``, which are written by hand, each against th
 document of the snapshot (sdk-core ADR-0061, decision 12).
 """
 
+import inspect
 import json
+import re
 from collections.abc import Awaitable, Callable
 from datetime import UTC, date, datetime, timedelta, timezone
 from enum import StrEnum
 from pathlib import Path
+from typing import Any
 
 import httpx
 import pytest
+import respx
 from pydantic import BaseModel
 from xippios.core import Answer, AuthError, InvalidRequestError
 from xippios.core.testing import (
@@ -32,7 +36,7 @@ from xippios.core.testing import (
     sent_urls,
 )
 
-from xippios.x import api, models
+from xippios.x import api, models, tasks
 from xippios.x.api._query import instant
 from xippios.x.models import (
     ConnectionStatus,
@@ -89,6 +93,15 @@ RECENT = ["2114879022433800258", "2115806101480337475", "2115789000682180921"]
 
 def recorded(wrapper: str, case: str) -> dict[str, str]:
     return recorded_query(load_fixture(fixture_path(FIXTURES, wrapper, case)))
+
+
+def required(call: Callable[..., Any]) -> dict[str, Any]:
+    """The arguments that ``call`` is not called without, each at a valid value."""
+    return {
+        name: REQUIRED[name]
+        for name, parameter in inspect.signature(call).parameters.items()
+        if parameter.default is parameter.empty
+    }
 
 
 def without_token(query: dict[str, str]) -> dict[str, str]:
@@ -660,9 +673,8 @@ async def test_lists_members_sends_the_documents_names(replay_fixture: ReplayFix
 
 
 async def test_usage(replay_fixture: ReplayFixture) -> None:
-    """The project's usage over seven days in the document's shape, which the usage page's
-    example does not have: the daily usage of the project and of each client app, its
-    numbers digit strings on the wire, read as numbers."""
+    """The project's usage over seven days in the document's shape: the daily usage of the project
+    and of each client app, its numbers digit strings on the wire, read as numbers."""
     route = replay_fixture("get_usage", "seven_days")
     answer = (await api.get_usage(days=7, usage_fields=list(UsageField))).payload
     assert sent_query(route) == recorded("get_usage", "seven_days")
@@ -744,6 +756,63 @@ async def test_values_outside_the_documents_bounds_are_refused_before_the_call(
         await call()  # type: ignore[operator]
 
 
+REQUIRED: dict[str, Any] = {"usernames": ["USDA"], "ids": ["1"], "id": "1", "query": "from:USDA"}
+"""A valid value of each argument without which a wrapper or a task is not called."""
+CALLS: list[Callable[..., Any]] = [
+    *(getattr(api, name) for name in api.__all__),
+    *(getattr(tasks, f"{name}_async") for name in tasks.__all__),
+]
+
+
+def taking(test: Callable[[str, str], bool]) -> list[Any]:
+    """Each wrapper's and each task's arguments that ``test`` picks by name and annotation."""
+    return [
+        pytest.param(call, name, id=f"{call.__name__}-{name}")
+        for call in CALLS
+        for name, parameter in inspect.signature(call).parameters.items()
+        if test(name, str(parameter.annotation))
+    ]
+
+
+LISTS = taking(lambda _, kind: re.search(r"\b(Sequence|list)\[", kind) is not None)
+TOKENS = taking(lambda name, _: name.endswith("_token"))
+
+
+@pytest.mark.parametrize(("call", "name"), LISTS)
+async def test_an_argument_that_is_no_list_is_refused_before_the_call(
+    call: Callable[..., Any], name: str, respx_mock: respx.MockRouter
+) -> None:
+    """A value that is not iterable, a mapping, whose keys would be sent, and a generator,
+    which ``meta.request`` would find spent (https://github.com/xippios/sdk-x/issues/69)."""
+    sent = name.replace("_fields", ".fields")
+    for value in (5, {"USDA": 1}, (item for item in ["USDA"])):
+        with pytest.raises(InvalidRequestError) as raised:
+            await call(**{**required(call), name: value})
+        kind = type(value).__name__
+        assert str(raised.value) == (
+            f"{sent} is a list of values, not one {kind}. Nothing was sent."
+        )
+    assert not respx_mock.calls
+
+
+@pytest.mark.parametrize(("call", "name"), TOKENS)
+async def test_an_empty_paging_token_is_refused_before_the_call(
+    call: Callable[..., Any], name: str, respx_mock: respx.MockRouter
+) -> None:
+    """X would bill the first page again (https://github.com/xippios/sdk-x/issues/69)."""
+    with pytest.raises(InvalidRequestError) as raised:
+        await call(**{**required(call), name: ""})
+    assert str(raised.value) == f"{name} takes a non-empty string. Nothing was sent."
+    assert not respx_mock.calls
+
+
+def test_every_list_and_every_paging_token_is_held() -> None:
+    """The two tests above read the arguments from the signatures: 21 lists of the wrappers and
+    the two of ``get_users``, and the tokens of the six wrappers and the four tasks that page."""
+    assert len(LISTS) == 23
+    assert len(TOKENS) == 13
+
+
 def test_instant_is_rfc3339_in_utc() -> None:
     assert instant("start_time", START) == "2026-07-31T00:00:00Z"
     later = datetime(2026, 7, 31, 2, 0, tzinfo=timezone(timedelta(hours=2)))
@@ -753,11 +822,8 @@ def test_instant_is_rfc3339_in_utc() -> None:
 
 # The value sets of models.py against the document
 
-DOCUMENT = json.loads(
-    (Path(__file__).parents[1] / "docs" / "upstream" / "openapi" / "openapi.json").read_text(
-        encoding="utf-8"
-    )
-)
+UPSTREAM = Path(__file__).parents[1] / "docs" / "upstream"
+DOCUMENT = json.loads((UPSTREAM / "openapi" / "openapi.json").read_text(encoding="utf-8"))
 SCHEMAS = DOCUMENT["components"]["schemas"]
 
 
@@ -810,3 +876,30 @@ def test_every_value_set_is_compared() -> None:
     }
     assert held == {kind for kind, _ in VALUE_SETS}
     assert len(held) == 11
+
+
+def test_an_enumeration_names_the_document_it_comes_from() -> None:
+    """Each docstring, which the adapters publish, names the version of the document and the day
+    of its capture, as ``FETCHED.md`` records it (https://github.com/xippios/sdk-x/issues/54)."""
+    rows = (UPSTREAM / "FETCHED.md").read_text(encoding="utf-8").splitlines()
+    (row,) = [row.split(" | ") for row in rows if row.startswith("| openapi/openapi.json |")]
+    url, day = row[1], row[2].partition("T")[0]
+    named = f"version {DOCUMENT['info']['version']}, snapshot of {day} ({url})."
+    for kind in {kind for kind, _ in VALUE_SETS}:
+        assert named in " ".join((kind.__doc__ or "").split()), kind.__name__
+
+
+def test_a_model_has_every_field_of_its_schema() -> None:
+    """``models.py`` promises each field that the document gives an object: the answer to a value
+    of ``user.fields`` without one would be billed and then dropped, since a model ignores what
+    it does not name."""
+    compared = {
+        name: model
+        for name, model in vars(models).items()
+        if isinstance(model, type)
+        and issubclass(model, BaseModel)
+        and "properties" in SCHEMAS.get(name, {})
+    }
+    assert len(compared) == 27
+    for name, model in compared.items():
+        assert set(SCHEMAS[name]["properties"]) - set(model.model_fields) == set(), name
