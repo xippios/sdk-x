@@ -34,10 +34,12 @@ package computes across records is no release time (sdk-core ADR-0041, decision 
 conventions §4; https://github.com/xippios/sdk-x/pull/8). ``meta.vintage`` is
 ``None``, X having no release identifier.
 
-A 200 that carries ``errors`` is returned as the page (partial errors), except that a page
-without ``data`` whose every problem is ``resource-not-found`` (a user id or a List id X
-does not find, no username of a lookup found) raises ``NotFoundError`` with X's words
-(conventions §5).
+A 200 that carries ``errors`` is returned as the page. ``get_users`` asks for a list, so the
+page has one form however many of the usernames X finds, none included: the users in ``data``
+and a problem in ``errors`` for each username not found. ``get_user_posts`` and
+``get_list_posts`` name one user or one List in their path, so a page without ``data`` whose
+every problem is ``resource-not-found`` is X's answer that it has none, and raises
+``NotFoundError`` with X's words (conventions §5; https://github.com/xippios/sdk-x/issues/63).
 """
 
 from collections.abc import Mapping, Sequence
@@ -223,13 +225,13 @@ async def get_users_async(
     """Get X users by username: profile, creation date, public metrics and verified type.
 
     One request (``GET /2/users/by``) for up to 100 usernames. The users found are in
-    ``data``, each with ``id`` (the id the other tasks take), ``name``, ``username``,
+    ``data``, each with ``id`` (which ``get_user_posts`` takes), ``name``, ``username``,
     ``created_at``, ``description``, ``location``, ``protected``, ``public_metrics``
-    (followers, following, posts, lists, likes, media), ``verified_type`` and ``url``; a
-    username X does not find is a problem in ``errors`` beside them, and when none is
-    found the task raises ``NotFoundError``. Price: 0.010 USD a user found, and 0.005 USD
-    more a user with ``expansions``: at most 1.00 USD a call for 100 users, up to 1.50 USD
-    for 100 users with their posts.
+    (followers, following, posts, lists, likes, media), ``verified_type`` and ``url``.
+    Each username X does not find is a problem in ``errors``, named by its
+    ``resource_id``; when X finds none, the page holds the problems and no ``data``.
+    Price: 0.010 USD a user found, and 0.005 USD more a user with ``expansions``: at most
+    1.00 USD a call for 100 users, up to 1.50 USD for 100 users with their posts.
 
     Args:
         usernames: 1 to 100 handles without ``@``, each up to 15 letters, digits or
@@ -244,7 +246,6 @@ async def get_users_async(
     page = await api.get_users_by_usernames(
         usernames, user_fields=USER_FIELDS, expansions=expanded, post_fields=post_fields
     )
-    _absent("GET /2/users/by", page.data, page.errors)
     request = {
         "usernames": list(usernames),
         "user.fields": _values(USER_FIELDS),
