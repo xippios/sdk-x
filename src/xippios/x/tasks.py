@@ -18,9 +18,9 @@ since the page does not say under which resource they are billed; ``count_posts`
 USD a request, every request, since counts are not deduplicated; ``get_usage`` no price,
 the page states none.
 
-The fields each task asks for are fixed, the account probe's sets (``USER_FIELDS`` and
-``POST_FIELDS``), which the fixtures were recorded with; a task takes no expansion but
-``lookup_users``' ``most_recent_post`` (https://github.com/xippios/sdk-x/pull/8).
+The fields each task asks for are fixed, the sets that the fixtures were recorded with
+(``USER_FIELDS`` and ``POST_FIELDS``); a task takes no expansion but ``lookup_users``'
+``most_recent_post`` (https://github.com/xippios/sdk-x/pull/8).
 
 Release metadata, the same for every task: ``meta.source`` is the source slug ``"x"``,
 ``meta.endpoint`` the operation's id (``getUsersPosts``), ``meta.retrieved_at`` the time
@@ -154,8 +154,8 @@ USER_FIELDS = (
     UserField.VERIFIED_TYPE,
     UserField.URL,
 )
-"""The ``user.fields`` ``lookup_users`` asks for beyond ``id``, ``name`` and ``username``:
-the account probe's set (https://github.com/xippios/sdk-x/pull/8)."""
+"""The ``user.fields`` ``lookup_users`` asks for beyond ``id``, ``name`` and ``username``
+(https://github.com/xippios/sdk-x/pull/8)."""
 
 POST_FIELDS = (
     PostField.CREATED_AT,

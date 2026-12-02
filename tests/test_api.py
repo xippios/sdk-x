@@ -6,7 +6,7 @@ The fixtures were recorded on 2026-10-29 from @XDevelopers, @USDA and @FAO and f
 placeholder, and so do the ``name``, ``username`` and ``location`` of the List's members.
 Each test calls the wrapper with the parameters the fixture was recorded with and compares
 what was sent with ``sent_query``; a page is dumped with ``dump_upstream`` and read back to
-the same model, as the probe's cache will.
+the same model.
 """
 
 from datetime import UTC, date, datetime, timedelta, timezone
