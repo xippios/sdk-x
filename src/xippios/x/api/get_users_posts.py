@@ -48,7 +48,7 @@ async def get_users_posts(
     Args:
         id: ``id``, the User's id of up to 19 digits, e.g. ``"61853389"`` (@USDA).
         max_results: ``max_results``, Posts per page from 5 to 100, e.g. ``100``; X's
-            default when omitted.
+            default, which it does not document, when omitted.
         pagination_token: ``pagination_token``, the ``meta.next_token`` of the page before,
             e.g. ``"7140dibdnow9c7btwp0g7849820ht9hksst1xyioo1kxi"``.
         start_time: ``start_time``, the oldest creation time, a datetime with a zone on
