@@ -55,9 +55,10 @@ _RATE_LIMITED = frozenset({"rate-limit-exceeded"})
 _USAGE_CAPPED = frozenset({"usage-capped"})
 _SNIPPET = 300
 
-# How the headers of a limit of 24 hours start, the app's and the user's: each has -limit,
-# -remaining and -reset, as x-rate-limit has for the window (docs/upstream/pages/rate-limits.md).
-_DAY_LIMITS = ("x-app-limit-24hour", "x-user-limit-24hour")
+# How the headers of a limit start, the window's and those of 24 hours, the app's and the user's:
+# each has -limit, -remaining and -reset (docs/upstream/pages/rate-limits.md).
+_WINDOW = "x-rate-limit"
+_LIMITS = (_WINDOW, "x-app-limit-24hour", "x-user-limit-24hour")
 
 # X's paging cursors are data, not credentials: core's rule takes ``token`` as a whole word,
 # so without these ``meta.request``, a recorded fixture and replay would read them REDACTED.
@@ -119,20 +120,24 @@ def _wait(response: httpx.Response) -> float:
     """Seconds until the limit that blocked the request resets, never negative.
 
     In the order of ``pages/rate-limits.md``, "Recovery strategy": ``retry-after``, which counts
-    to the reset of whichever limit blocked; where it is missing, the reset of a 24-hour limit
-    with no request left, then ``x-rate-limit-reset``, the window's, each a Unix timestamp; and
-    ``RATE_LIMIT_WINDOW`` where no header can be read.
+    to the reset of whichever limit blocked; where it is missing, the latest reset, a Unix
+    timestamp, of the limits with no request left; ``x-rate-limit-reset``, the window's, where
+    none of them is still to come; and ``RATE_LIMIT_WINDOW`` where no header can be read.
     """
     headers = response.headers
     stated = parse_retry_after(headers.get("retry-after"))
     if stated is not None:
         return stated
-    spent = [name for name in _DAY_LIMITS if headers.get(f"{name}-remaining", "").strip() == "0"]
-    for name in (*spent, "x-rate-limit"):
-        reset = headers.get(f"{name}-reset", "").strip()
-        if reset.isascii() and reset.isdigit():
-            return max(0.0, float(reset) - time.time())
-    return RATE_LIMIT_WINDOW
+    now = time.time()
+    waits = {
+        name: max(0.0, float(reset) - now)
+        for name in _LIMITS
+        if (reset := headers.get(f"{name}-reset", "").strip()).isascii() and reset.isdigit()
+    }
+    spent = [waits[name] for name in waits if headers.get(f"{name}-remaining", "").strip() == "0"]
+    if not any(spent) and _WINDOW in waits:
+        return waits[_WINDOW]
+    return max(spent, default=RATE_LIMIT_WINDOW)
 
 
 def classify(response: httpx.Response) -> XippiosError | None:
@@ -153,7 +158,7 @@ def classify(response: httpx.Response) -> XippiosError | None:
       cycle, whose start the answer does not give.
     - A 429, or a ``rate-limit-exceeded`` problem at any 4xx: ``RateLimitError`` with
       ``retry_after`` the seconds until the limit resets, which can be one of 15 minutes or of
-      24 hours: X's ``retry-after``, else the reset of the limit that is spent, else
+      24 hours: X's ``retry-after``, else the latest reset of the limits that are spent, else
       ``RATE_LIMIT_WINDOW`` (900 s). The client waits none of it out: the error reaches the
       caller, who knows when to ask again (sdk-core ADR-0033).
     - A 400, or an ``invalid-request`` problem at any 4xx: ``InvalidRequestError`` with

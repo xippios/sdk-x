@@ -196,7 +196,7 @@ page. The text above keeps the names of its day, and these points of it change:
   `KeyAuth` with `location="bearer"` takes the place of `BearerAuth`. The header is the same.
 - **Decision 2, the wait of a 429.** X now documents a header `retry-after` on every 429, and
   limits of 24 hours beside the windows of 15 minutes (`docs/upstream/pages/rate-limits.md`). So
-  `classify` reads `retry-after` first, then the reset of a limit of 24 hours that is spent, then
+  `classify` reads `retry-after` first, then the latest reset of the limits that are spent, then
   `x-rate-limit-reset`, and the fallback of 900 s stands.
 - **Decision 3, the rewrite.** Core's recorder runs the source's rewrite as a step between its
   scrub and its write, and checks itself that no value it replaced is left (sdk-core's
