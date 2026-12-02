@@ -522,6 +522,22 @@ async def test_the_server_lists_the_six_tools_in_order() -> None:
         assert "Price: " in tool.description, "every tool names its spend"
 
 
+@pytest.mark.anyio
+async def test_a_tool_names_public_pages_and_no_file_of_the_repository() -> None:
+    """The wheel ships no page of the snapshot, so what an agent reads of a tool, its
+    description and its schema, names a page by its public URL, one that ``FETCHED.md``
+    records, and no file (https://github.com/xippios/sdk-x/issues/28)."""
+    url = re.compile(r"https://[\w./-]*[\w/]")
+    snapshot = Path(__file__).parents[1] / "docs" / "upstream" / "FETCHED.md"
+    named: set[str] = set()
+    for tool in await server.list_tools():
+        text = f"{tool.description} {json.dumps(tool.input_schema)}"
+        named.update(url.findall(text))
+        assert re.findall(r"[\w/-]+\.(?:md|json|py)\b|pages/|docs/", url.sub("", text)) == []
+    assert named
+    assert named <= set(url.findall(snapshot.read_text(encoding="utf-8")))
+
+
 def test_the_caps_hold_a_whole_page() -> None:
     """A page's list is its rows, cut past the byte bound to the row bound, which stays the
     family's 200; the bytes hold 100 posts or 100 users as core serialises them,
