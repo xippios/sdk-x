@@ -170,17 +170,19 @@ def test_get_users_with_the_most_recent_post(replay_fixture: ReplayFixture) -> N
     assert post.created_at is not None
 
 
-def test_get_users_finding_nobody_is_not_found(respx_mock: respx.MockRouter) -> None:
-    """No username found: no ``data``, only not-found problems, so ``NotFoundError`` with
-    X's words. The answer is ``partial_errors`` without its ``data``, built in memory."""
+def test_get_users_finding_nobody_returns_the_page(respx_mock: respx.MockRouter) -> None:
+    """No username found: X's page without ``data``, its ``errors`` naming each, as the page
+    does where X found some. The answer is ``partial_errors`` without its ``data``, built in
+    memory."""
     answer = body("get_users_by_usernames", "partial_errors")
     del answer["data"]
     respx_mock.get("https://api.x.com/2/users/by").mock(
         return_value=httpx.Response(200, json=answer)
     )
-    with pytest.raises(NotFoundError, match=r"usernames: \[xippiosnouser01\]") as raised:
-        tasks.get_users(["xippiosnouser01"])
-    assert str(raised.value).startswith("X found nothing (HTTP 200 from GET /2/users/by): ")
+    page = tasks.get_users(["xippiosnouser01"]).data
+    assert page.data is None
+    assert page.errors is not None
+    assert [problem.resource_id for problem in page.errors] == ["xippiosnouser01"]
 
 
 def test_get_users_refuses_before_the_call(respx_mock: respx.MockRouter) -> None:
