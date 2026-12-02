@@ -4,6 +4,127 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/) (pre-1.0: breaking changes bump the minor).
 
+## [0.3.0] - 2026-12-02
+
+### Added
+
+- A user has the fields `org_only` and `receives_your_chat`, and `UserField` the two values that
+  ask for them, as version 2.175 of X's OpenAPI document has them. The wrappers of `xippios.x.api`
+  take them in `user_fields`, while the tasks ask for the fields they asked for before.
+  (https://github.com/xippios/sdk-x/issues/63)
+
+### Changed
+
+- The argument `max_results` of `get_user_posts` says that X documents no default for it and why
+  the package's is 10: X bills each post returned, so a call without it costs at most 0.05 USD.
+  The default and the request are the same as before.
+  (sdk-core ADR-0060, https://github.com/xippios/sdk-core/issues/648,
+  https://github.com/xippios/sdk-x/issues/71)
+- The snapshot of X's documentation is of 2026-12-02, with version 2.175 of the OpenAPI document,
+  which the description of each enumeration names with that day. X's prices of what the package
+  reads are the same. (https://github.com/xippios/sdk-x/issues/54)
+- What X does but never documents stands in `docs/upstream/OBSERVED.md`, each note with its request
+  and its date, where it was spread over docstrings. The docstrings cite the note that they
+  follow. (https://github.com/xippios/sdk-x/issues/52)
+- A 429 of a rate limit carries in `retry_after` the seconds of X's header `retry-after`, which X
+  now documents for every 429 and which counts to the reset of whichever limit blocked. Where it
+  is missing, the wait is the longest of the limits that are spent, of 24 hours or of 15 minutes.
+  Only the window of 15 minutes was read, so a limit of a day got the wait of the window.
+  (https://github.com/xippios/sdk-x/issues/63)
+- Over MCP the text of each argument stands in the tool's input schema, as the `description`
+  of the argument, and the tool's own description ends before it, where it held them all.
+  (sdk-core ADR-0063, https://github.com/xippios/sdk-core/issues/485)
+- The MCP server's instructions are the package's own: each answer with data spends X credits,
+  `x_get_users` gives the user ids that `x_get_user_posts` takes, and a page goes on with the
+  `next_token` of the page before. They named `x_list_*` tools, which this server has not, and
+  the description of `x_get_users` now names the tool that takes its ids.
+  (https://github.com/xippios/sdk-x/issues/29)
+- `meta.retrieved_at` is the time at which the client received X's answer, where it was the
+  time at which the task built its result.
+  (https://github.com/xippios/sdk-core/issues/479, https://github.com/xippios/sdk-x/issues/63)
+- The README's `## Scope` states which of X's operations the package wraps and which it
+  leaves out, and names each documented choice that a caller cannot make with its public
+  issue. The README no longer promises `published_at` and `vintage`, which X states for no
+  page. (https://github.com/xippios/sdk-x/issues/28,
+  https://github.com/xippios/sdk-core/issues/611)
+- A refusal that the package makes of a call as given ends with `Nothing was sent.`, as in
+  `id: '@USDA' does not match [0-9]{1,19}. Nothing was sent.`, so a caller knows that it
+  spent nothing. So does the refusal of an argument by a tool's schema, as in
+  `expansions.0: Input should be 'most_recent_post_id'. Nothing was sent.`, while a route's
+  schema answers the detail `<argument>: <message>` alone, as before. The class of each
+  refusal, `InvalidRequestError`, is unchanged.
+  (sdk-core ADR-0045, https://github.com/xippios/sdk-core/issues/481,
+  https://github.com/xippios/sdk-x/issues/63)
+- The decision on X as a metered, content-bearing source is this package's own record, where it
+  was sdk-core's, and `CLAUDE.md` cites it. Its meaning came over unchanged, and its amendment of
+  2026-12-02 states what this release changes of it. (ADR-0001, sdk-core ADR-0027,
+  https://github.com/xippios/sdk-x/issues/58, https://github.com/xippios/sdk-x/issues/63)
+
+### Fixed
+
+- An argument that takes a list and gets none, as in `get_users(5)` or `expansions=5`, is
+  refused before the request with `InvalidRequestError`, as in `usernames is a list of values,
+  not one int. Nothing was sent.`, where a number raised a bare `TypeError`. A mapping, a set and a
+  generator are refused likewise, and so is an empty `pagination_token` of
+  `api.get_lists_members`, which was sent. (https://github.com/xippios/sdk-x/issues/69)
+- An item of `usernames` that is not a string, as in `get_users([1])`, is refused with
+  `InvalidRequestError` before the request, where it raised a bare `TypeError`. The tool and
+  the route refused it already. (https://github.com/xippios/sdk-x/pull/67)
+- The tools' descriptions and arguments and the router's OpenAPI document name a page of X's
+  documentation by its public URL, as that of X's search operators for the syntax of `query`,
+  where they named files of this repository, which the wheel does not ship.
+  (https://github.com/xippios/sdk-x/issues/28)
+
+### Removed
+
+- `xippios.x.errors` leaves. The module held no class, and every error that the package raises
+  is one of `xippios.core`. (https://github.com/xippios/sdk-x/issues/63)
+- `scripts/probe_accounts.py`, the account probe of the repository, leaves with its tests,
+  and nothing takes its place: whether a set of accounts still posts is measured by what is
+  built on the package, from its tasks. The wheel never held it.
+  (https://github.com/xippios/sdk-core/issues/474,
+  https://github.com/xippios/sdk-x/issues/63)
+
+### Breaking
+
+- A call sends its request once, since X bills a read. A 429, a 5xx and a failed connection
+  reach the caller at once, the 429 with the seconds to wait in `retry_after`, where the client
+  sent the request up to four times and waited out a 429 of up to 30 s.
+  (sdk-core ADR-0061, https://github.com/xippios/sdk-x/issues/63)
+- The package depends on `xippios-core~=0.5.0`, its extras likewise, is updated to
+  sdk-template v0.5.0 and applies conventions 1.31. The `meta` of an answer holds core's two
+  new fields, `names` and `notes`, which stay empty here, so the answer of a tool or a route
+  leaves them out.
+  (https://github.com/xippios/sdk-x/issues/60, https://github.com/xippios/sdk-x/issues/63)
+- The nine endpoint wrappers of `xippios.x.api` return core's `Answer`, X's page as its
+  `payload` beside its `retrieved_at`, where they returned the page itself. A caller of a
+  wrapper reads `.payload`, while the tasks, the tools and the routes answer as before.
+  (sdk-core ADR-0037, https://github.com/xippios/sdk-core/issues/479,
+  https://github.com/xippios/sdk-x/issues/63)
+- What identifies an answer stays positional, `usernames`, `id` and `query`, and every other
+  argument is keyword-only: `get_user_posts(id, 50)` becomes
+  `get_user_posts(id, max_results=50)`, and `get_usage(30)` becomes `get_usage(days=30)`. In
+  `count_posts` the paging token stands before the times, as in the other tasks. The tools
+  and the routes take their arguments by name, as before. (sdk-core ADR-0061,
+  https://github.com/xippios/sdk-x/issues/63)
+- `get_users` returns X's page where X finds none of the usernames, without `data` and with a
+  problem in `errors` for each, as it does where X finds some, where `lookup_users` raised
+  `NotFoundError`. `get_user_posts` and `get_list_posts` keep `NotFoundError` for the one
+  user or List that X lacks. (sdk-core ADR-0061, https://github.com/xippios/sdk-x/issues/63)
+- `get_users(usernames, expansions=["most_recent_post_id"])` takes the place of
+  `most_recent_post=True`: the argument carries X's name and X's value, and the request is
+  the same. X's two other values, `affiliation` and `pinned_post_id`, are refused before the
+  call. (sdk-core ADR-0061, https://github.com/xippios/sdk-x/issues/62,
+  https://github.com/xippios/sdk-x/issues/63)
+- `lookup_users` is now `get_users`, with its tool `x_get_users` and its route
+  `/x/get_users`, and no alias stands for the old name: `get_` is the family's verb for the
+  answer of one operation. (sdk-core ADR-0061, https://github.com/xippios/sdk-x/issues/63)
+- `get_conversation_posts(conversation_id)` leaves with its tool `x_get_conversation_posts`
+  and its route: it was one recent search whose query the package wrote.
+  `search_recent_posts("conversation_id:<id>")` sends the same request, its tool shows that
+  query, and it takes `start_time` and `end_time` besides. (sdk-core ADR-0060,
+  https://github.com/xippios/sdk-x/issues/63)
+
 ## [0.2.0] - 2026-11-21
 
 ### Added

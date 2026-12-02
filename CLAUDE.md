@@ -16,16 +16,16 @@ this file.
 | API base URL | `https://api.x.com/2`: the one server that the OpenAPI document names, with the `/2` that each of its paths starts with (`docs/upstream/openapi/openapi.json`) |
 | Documentation | https://docs.x.com/x-api/introduction, snapshotted in `docs/upstream/`; X API v2's OpenAPI document is kept beside it, its URL in `SPEC_URL` of `scripts/refresh_upstream.py` (`/refresh-upstream`) |
 | Credentials | `X_API_KEY` from the environment, sent as `Authorization: Bearer`: the app's Bearer Token, which X calls the App only Access Token (`docs/upstream/pages/application-only.md`), not the console's "API Key", the OAuth 1.0a consumer key |
-| Rate limit | 60 requests per minute, burst 1: a self-imposed pace, since X documents no per-minute limit for the operations wrapped (sdk-core ADR-0033, decision 1); enforced client-side in `_client.py`. X's own limits are windows of 15 minutes for each endpoint and app (`docs/upstream/pages/rate-limits.md`), which are spent and never rationed ahead: a spent one is answered at its 429, by `classify` in `_client.py` alone. No `QuotaPolicy`, since one policy for a client cannot track a window for each endpoint (sdk-core ADR-0033, decision 2; https://github.com/xippios/sdk-x/pull/3) |
+| Rate limit | 60 requests per minute, burst 1: a self-imposed pace, since X documents no per-minute limit for the operations wrapped (sdk-core ADR-0033, decision 1); enforced client-side in `_client.py`. X's own limits are a window of 15 minutes for each of these operations and app, and limits of 24 hours and of one second on others (`docs/upstream/pages/rate-limits.md`). They are spent and never rationed ahead: a spent one is answered at its 429, by `classify` in `_client.py` alone, with the wait until it resets. No `QuotaPolicy`, since one policy for a client cannot track the limits of each endpoint (sdk-core ADR-0033, decision 2; https://github.com/xippios/sdk-x/pull/3) |
 | Write tools | no, this package is read-only |
 
 The snapshot listed in `docs/upstream/FETCHED.md` is the reference for names, parameters and
-semantics; a wrapper is never written from memory of the API. What X answers beyond the
-snapshot stands in no line of this file: the docstring where the code reads it says it, or
-cites where it stands.
+semantics; a wrapper is never written from memory of the API. What X does but never documents
+stands in `docs/upstream/OBSERVED.md`, each note with its request and its date, and the
+docstring where the code reads it cites the note.
 
 Release 0.3.0 ships under ADR-0001 of this repository, X as a metered, content-bearing source
-(`docs/adr/0001-x-metered-content-source.md`), and sdk-core's conventions 1.30.
+(`docs/adr/0001-x-metered-content-source.md`), and sdk-core's conventions 1.31.
 
 ## Layout
 
@@ -86,7 +86,8 @@ the sections below say what the code does with them.
 - **One attempt.** `RetryPolicy(max_attempts=1)`: X bills a read, and a second attempt after
   an answer that was lost on its way could be billed again (sdk-core ADR-0061, decision 10).
   So a 429, a 5xx and a network error reach the caller at once, the 429 with the seconds
-  until its window resets in `retry_after`.
+  until the spent limit resets in `retry_after`, be it one of 15 minutes or of 24 hours, by
+  X's own header `retry-after` where it sends one.
 - **No cache.** The client keeps no response cache, since a page of X is billed and its age
   matters (sdk-core ADR-0061, decision 11).
 - **The cursors are data.** `next_token` and `pagination_token` are declared with core's
@@ -148,12 +149,15 @@ an existing file (sdk-core ADR-0066). Its docstring holds these rules in full:
   each value that it replaced, and core refuses the write where one is left anywhere in the
   fixture. The unrewritten body is never written, and an answer with nothing to rewrite stays
   byte for byte.
-- **The spend.** The script prints its estimate before the request, an upper bound.
-  `--wrong-key` sends an invalid key, for the 401, which bills nothing.
+- **The spend.** The script prints its estimate before the request, an upper bound but for a
+  user's posts without `max_results`, for which X documents no default and the script counts 10
+  (https://github.com/xippios/sdk-x/issues/72). `--wrong-key` sends an invalid key, for the
+  401, which bills nothing.
 
 The fixtures that were recorded before core's recorder dropped the headers that only identify
 a request carry X's, `x-transaction-id`, which detect-secrets reads as a secret: hence the
-audited entries of `.secrets.baseline`. A new fixture carries none and needs no entry for it.
+audited entries of `.secrets.baseline`, but for the one of an example in the OpenAPI document.
+A new fixture carries none and needs no entry for it.
 The two page-2 fixtures, `search_posts_recent/usda_ten_page_2` and
 `get_posts_counts_all/usda_by_day_page_2`, were recorded before the cursors were declared
 data, so their URL reads `next_token=REDACTED`: a test compares the rest of their query with

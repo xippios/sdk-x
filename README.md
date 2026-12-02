@@ -35,8 +35,8 @@ The package leaves out these reads of the four groups, and all of the other grou
 - the search of the whole archive (https://github.com/xippios/sdk-x/issues/39);
 - users, a single post and a List by id, and a single user by username
   (https://github.com/xippios/sdk-x/issues/40);
-- the mentions, followers, followed users, affiliates and List memberships of a user, the
-  quotes and reposts of a post and the followers of a List
+- the search of users, the mentions, followers, followed users, affiliates and List
+  memberships of a user, the quotes and reposts of a post and the followers of a List
   (https://github.com/xippios/sdk-x/issues/41);
 - the other groups, Spaces, News, Trends, Communities and Media among them, the streams,
   every write and every read in a user's context (https://github.com/xippios/sdk-x/issues/42).
