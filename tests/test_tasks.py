@@ -3,8 +3,8 @@
 Each task is called through its sync facade and sends exactly the recorded query of the
 fixture it replays, which ``sent_query`` compares; the fixtures are the wrappers', recorded
 on 2026-10-29 from @XDevelopers, @USDA and @FAO and from a List @XDevelopers owns, their
-free text rewritten: ``lookup_users`` replays ``get_users_by_usernames``'
-``partial_errors`` and, with ``most_recent_post``, ``xdevelopers_post_fields``;
+free text rewritten: ``get_users`` replays ``get_users_by_usernames``' ``partial_errors``
+and, with the expansion ``most_recent_post_id``, ``xdevelopers_post_fields``;
 ``get_user_posts`` ``get_users_posts/usda_ten`` and ``unknown_id``;
 ``search_recent_posts`` ``search_posts_recent/usda_ten``, ``usda_ten_page_2``,
 ``usda_conversation`` and ``unbalanced_parenthesis``; ``count_posts``
@@ -59,6 +59,7 @@ from xippios.x.models import (
     GetUsersPostsResponse,
     Granularity,
     SearchPostsRecentResponse,
+    UserExpansion,
 )
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -78,7 +79,7 @@ LIST_ID = "715919216927322112"
 CONVERSATION = "2115806101480337475"
 """@USDA's most recent post at recording, the post that started the recorded conversation."""
 TOOLS = [
-    "x_lookup_users",
+    "x_get_users",
     "x_get_user_posts",
     "x_search_recent_posts",
     "x_count_posts",
@@ -120,13 +121,13 @@ def call[T](task: Callable[[], Result[T]]) -> tuple[Result[T], datetime, datetim
     return result, before, datetime.now(UTC)
 
 
-# lookup_users
+# get_users
 
 
-def test_lookup_users_returns_the_found_and_the_problems(replay_fixture: ReplayFixture) -> None:
+def test_get_users_returns_the_found_and_the_problems(replay_fixture: ReplayFixture) -> None:
     """A username X does not find is a problem beside the users found, as X sends it."""
     route = replay_fixture("get_users_by_usernames", "partial_errors")
-    result, before, after = call(lambda: tasks.lookup_users(["XDevelopers", "xippiosnouser01"]))
+    result, before, after = call(lambda: tasks.get_users(["XDevelopers", "xippiosnouser01"]))
     assert sent_query(route) == recorded("get_users_by_usernames", "partial_errors")
     assert_meta(result.meta, "getUsersByUsernames", before, after)
     assert result.meta.request == {
@@ -146,11 +147,12 @@ def test_lookup_users_returns_the_found_and_the_problems(replay_fixture: ReplayF
     assert page.includes is None
 
 
-def test_lookup_users_with_the_most_recent_post(replay_fixture: ReplayFixture) -> None:
-    """``most_recent_post`` asks for the expansion and ``POST_FIELDS``, which X
-    answers in the document's names."""
+def test_get_users_with_the_most_recent_post(replay_fixture: ReplayFixture) -> None:
+    """The expansion goes out with ``POST_FIELDS``, which X answers in the document's names."""
     route = replay_fixture("get_users_by_usernames", "xdevelopers_post_fields")
-    result, before, after = call(lambda: tasks.lookup_users(["XDevelopers"], most_recent_post=True))
+    result, before, after = call(
+        lambda: tasks.get_users(["XDevelopers"], expansions=["most_recent_post_id"])
+    )
     assert sent_query(route) == recorded("get_users_by_usernames", "xdevelopers_post_fields")
     assert_meta(result.meta, "getUsersByUsernames", before, after)
     assert result.meta.request == {
@@ -168,7 +170,7 @@ def test_lookup_users_with_the_most_recent_post(replay_fixture: ReplayFixture) -
     assert post.created_at is not None
 
 
-def test_lookup_users_finding_nobody_is_not_found(respx_mock: respx.MockRouter) -> None:
+def test_get_users_finding_nobody_is_not_found(respx_mock: respx.MockRouter) -> None:
     """No username found: no ``data``, only not-found problems, so ``NotFoundError`` with
     X's words. The answer is ``partial_errors`` without its ``data``, built in memory."""
     answer = body("get_users_by_usernames", "partial_errors")
@@ -177,15 +179,49 @@ def test_lookup_users_finding_nobody_is_not_found(respx_mock: respx.MockRouter) 
         return_value=httpx.Response(200, json=answer)
     )
     with pytest.raises(NotFoundError, match=r"usernames: \[xippiosnouser01\]") as raised:
-        tasks.lookup_users(["xippiosnouser01"])
+        tasks.get_users(["xippiosnouser01"])
     assert str(raised.value).startswith("X found nothing (HTTP 200 from GET /2/users/by): ")
 
 
-def test_lookup_users_refuses_before_the_call(respx_mock: respx.MockRouter) -> None:
+def test_get_users_refuses_before_the_call(respx_mock: respx.MockRouter) -> None:
     for usernames in ([], ["@USDA"], [f"user{n}" for n in range(101)]):
         with pytest.raises(InvalidRequestError):
-            tasks.lookup_users(usernames)
+            tasks.get_users(usernames)
     assert not respx_mock.calls
+
+
+@pytest.mark.parametrize(
+    ("expansions", "problem"),
+    [
+        (["pinned_post_id"], "expansions: 'pinned_post_id' is not one of most_recent_post_id"),
+        (["affiliation"], "expansions: 'affiliation' is not one of most_recent_post_id"),
+        (["most_recent_post_id"] * 2, "expansions: 'most_recent_post_id' is given twice"),
+        ([], "expansions takes at least one value"),
+        (
+            "most_recent_post_id",
+            "expansions is a list of values, e.g. ['most_recent_post_id'], not one string",
+        ),
+    ],
+)
+def test_get_users_takes_one_expansion(
+    respx_mock: respx.MockRouter, expansions: Any, problem: str
+) -> None:
+    """X's two other values bring billed objects that no recording holds, so they stay out of
+    reach (https://github.com/xippios/sdk-x/issues/62), refused before the call."""
+    with pytest.raises(InvalidRequestError) as raised:
+        tasks.get_users(["XDevelopers"], expansions=expansions)
+    assert str(raised.value) == f"{problem}. Nothing was sent."
+    assert not respx_mock.calls
+
+
+@pytest.mark.anyio
+async def test_the_tool_names_the_expansion_it_takes() -> None:
+    """The schema that an agent reads holds the served value and no other of X's three, and
+    the value is one of the document's (sdk-core ADR-0061, decision 12)."""
+    (tool,) = [tool for tool in await server.list_tools() if tool.name == "x_get_users"]
+    (values, nothing) = tool.input_schema["properties"]["expansions"]["anyOf"]
+    assert values["items"]["const"] == UserExpansion.MOST_RECENT_POST_ID
+    assert nothing == {"type": "null"}
 
 
 # get_user_posts
@@ -452,14 +488,14 @@ def test_the_caps_hold_a_whole_page() -> None:
     caps = tasks.MCP_CAPS
     assert set(caps) == set(tasks.__all__) - {"get_usage"}
     assert {name: (cap.max_rows, cap.max_bytes) for name, cap in caps.items()} == {
-        "lookup_users": (200, 160_000),
+        "get_users": (200, 160_000),
         "get_user_posts": (200, 128_000),
         "search_recent_posts": (200, 128_000),
         "count_posts": (200, 65_536),
         "get_list_posts": (200, 128_000),
     }
     tokens = {
-        "lookup_users": "usernames",
+        "get_users": "usernames",
         "get_user_posts": "pagination_token",
         "search_recent_posts": "next_token",
         "count_posts": "start_time",
@@ -484,10 +520,10 @@ async def test_get_user_posts_tool_end_to_end(replay_fixture: ReplayFixture) -> 
 
 
 @pytest.mark.anyio
-async def test_lookup_users_tool_end_to_end(replay_fixture: ReplayFixture) -> None:
+async def test_get_users_tool_end_to_end(replay_fixture: ReplayFixture) -> None:
     route = replay_fixture("get_users_by_usernames", "partial_errors")
     payload = await mcp_call(
-        server, "x_lookup_users", {"usernames": ["XDevelopers", "xippiosnouser01"]}
+        server, "x_get_users", {"usernames": ["XDevelopers", "xippiosnouser01"]}
     )
     assert sent_query(route) == recorded("get_users_by_usernames", "partial_errors")
     assert [user["username"] for user in payload["data"]["data"]] == ["XDevelopers"]
@@ -641,14 +677,14 @@ def users_with_posts(text: str) -> Any:
 
 @pytest.mark.anyio
 async def test_a_lookup_cut_keeps_its_includes_whole(respx_mock: respx.MockRouter) -> None:
-    """100 users with their posts in Latin text pass ``lookup_users``' 160,000 bytes: the
+    """100 users with their posts in Latin text pass ``get_users``' 160,000 bytes: the
     users that fit come, and ``includes``, another field of the page, stays whole."""
     answer = users_with_posts("x")
     respx_mock.get("https://api.x.com/2/users/by").mock(
         return_value=httpx.Response(200, json=answer)
     )
     payload = await mcp_call(
-        server, "x_lookup_users", {"usernames": ["XDevelopers"], "most_recent_post": True}
+        server, "x_get_users", {"usernames": ["XDevelopers"], "expansions": ["most_recent_post_id"]}
     )
     shown = len(payload["data"]["data"])
     assert 0 < shown < 100
@@ -669,10 +705,12 @@ async def test_a_lookup_whose_includes_alone_pass_the_bound_is_a_preview(
             return_value=httpx.Response(200, json=answer)
         )
         payload = await mcp_call(
-            server, "x_lookup_users", {"usernames": ["XDevelopers"], "most_recent_post": True}
+            server,
+            "x_get_users",
+            {"usernames": ["XDevelopers"], "expansions": ["most_recent_post_id"]},
         )
         assert set(payload) == {"note", "preview"}
-        note = tasks.MCP_CAPS["lookup_users"].note
+        note = tasks.MCP_CAPS["get_users"].note
         assert payload["note"].endswith(f"over the cap of 160000; {note}")
 
 
@@ -720,11 +758,11 @@ async def test_an_argument_the_schema_refuses_is_an_error_answer(
 
 
 def test_the_router_routes_the_six_tasks() -> None:
-    """``GET`` for the tasks of scalar parameters, ``POST`` for ``lookup_users``' list
+    """``GET`` for the tasks of scalar parameters, ``POST`` for ``get_users``' list
     (sdk-core ADR-0007)."""
     routes = {route.path: route.methods for route in router.routes if isinstance(route, APIRoute)}
     assert routes == {
-        "/x/lookup_users": {"POST"},
+        "/x/get_users": {"POST"},
         "/x/get_user_posts": {"GET"},
         "/x/search_recent_posts": {"GET"},
         "/x/count_posts": {"GET"},
@@ -752,10 +790,10 @@ def test_count_posts_route_end_to_end(replay_fixture: ReplayFixture, http: TestC
     assert len(answer.json()["data"]["data"]) == 31
 
 
-def test_lookup_users_route_end_to_end(replay_fixture: ReplayFixture, http: TestClient) -> None:
+def test_get_users_route_end_to_end(replay_fixture: ReplayFixture, http: TestClient) -> None:
     replay_fixture("get_users_by_usernames", "xdevelopers_post_fields")
     answer = http.post(
-        "/x/lookup_users", json={"usernames": ["XDevelopers"], "most_recent_post": True}
+        "/x/get_users", json={"usernames": ["XDevelopers"], "expansions": ["most_recent_post_id"]}
     )
     assert answer.status_code == 200
     assert answer.json()["meta"]["request"]["expansions"] == ["most_recent_post_id"]
@@ -792,7 +830,7 @@ def live() -> ModuleType:
 def test_the_nightly_run_skips_all_but_the_lookup(
     live: ModuleType, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The scheduled run spends one billable call, ``test_lookup_users``'; the five others
+    """The scheduled run spends one billable call, ``test_get_users``'; the five others
     skip there, giving that reason alone, and run on ``workflow_dispatch`` and locally."""
     monkeypatch.setenv("GITHUB_EVENT_NAME", "schedule")
     with pytest.raises(pytest.skip.Exception, match=r"^the nightly run [^()]*locally$"):
@@ -805,7 +843,7 @@ def test_the_nightly_run_skips_all_but_the_lookup(
 
 
 def test_every_task_has_one_live_test(live: ModuleType) -> None:
-    """One smoke test per task, and only ``test_lookup_users`` runs nightly."""
+    """One smoke test per task, and only ``test_get_users`` runs nightly."""
     names = {name for name in dir(live) if name.startswith("test_")}
     assert {f"test_{task}" for task in tasks.__all__} <= names
     source = (Path(__file__).parent / "test_live.py").read_text(encoding="utf-8")

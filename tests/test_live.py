@@ -4,7 +4,7 @@
 
 Each keyed test spends X credits, at the prices of ``docs/upstream/pages/pricing.md`` (snapshot
 of 2026-10-29). The nightly run (``GITHUB_EVENT_NAME`` ``schedule``) spends one billable call,
-``test_lookup_users``' lookup of @XDevelopers, about 0.010 USD
+``test_get_users``' lookup of @XDevelopers, about 0.010 USD
 (https://github.com/xippios/sdk-x/pull/1); the other five skip there (``not_in_the_nightly_run``)
 and run on ``workflow_dispatch`` and locally (https://github.com/xippios/sdk-x/pull/8), together
 at most about 0.09 USD: five posts of @XDevelopers' (0.025), a recent search of ten posts at
@@ -34,7 +34,7 @@ def not_in_the_nightly_run() -> None:
     """Skip in the scheduled run, which spends one billable call; run otherwise."""
     if os.environ.get("GITHUB_EVENT_NAME") == "schedule":
         pytest.skip(
-            "the nightly run spends one billable call, test_lookup_users'; this test runs "
+            "the nightly run spends one billable call, test_get_users'; this test runs "
             "on workflow_dispatch and locally"
         )
 
@@ -54,9 +54,9 @@ async def test_upstream_answers() -> None:
     assert response.status_code < 500
 
 
-def test_lookup_users() -> None:
+def test_get_users() -> None:
     """The nightly call: one user, about 0.010 USD."""
-    result = tasks.lookup_users(["XDevelopers"])
+    result = tasks.get_users(["XDevelopers"])
     assert result.meta.endpoint == "getUsersByUsernames"
     assert result.data.data is not None
     assert [user.id for user in result.data.data] == [XDEVELOPERS]

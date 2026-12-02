@@ -113,7 +113,7 @@ async def test_a_tool_answer_with_data_is_not_flagged(replay_fixture: ReplayFixt
     [
         ("GET", "/x/count_posts", {"query": "from:USDA", "granularity": "week"}, "granularity: "),
         ("GET", "/x/get_user_posts", {"max_results": "10"}, "id: Field required"),
-        ("POST", "/x/lookup_users", ["USDA"], "body: "),
+        ("POST", "/x/get_users", ["USDA"], "body: "),
     ],
 )
 def test_a_route_answers_an_argument_its_schema_refuses_as_problem_details(
