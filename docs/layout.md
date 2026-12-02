@@ -34,16 +34,19 @@ tests/
   fixtures/        recorded exchanges, <wrapper>/<case>.json, X Content rewritten, never
                    hand-written
   test_api.py      the nine wrappers over their recordings, the refusals of their arguments, and
-                   the enumerations of models.py against the OpenAPI document
+                   the enumerations and the models of models.py against the OpenAPI document
   test_client.py   classify over the recorded refusals, and over answers that a test builds
                    where X's documentation states one that no recording holds; the one attempt
   test_contract.py what the package declares to a host, ENV_VARS and build(), and the name of its
                    entry point
+  test_observed.py  the notes of docs/upstream/OBSERVED.md: the day of each sample, the notes that
+                   the code cites, and that no dated note of what X answered stands elsewhere
   test_record_fixture.py  the recorder's guard, its estimate and its rewrite, and every recorded
                    fixture through the rewrite unchanged
   test_refresh_upstream.py  the snapshot script's declaration and hooks, offline, against the
                    committed files
 docs/
   upstream/        also pages/, the guides of docs.x.com in Markdown; terms/, the X Developer
-                   Agreement and the X Developer Policy; openapi/, X API v2's OpenAPI document
+                   Agreement and the X Developer Policy; openapi/, X API v2's OpenAPI document; and
+                   OBSERVED.md, written by hand, what X does but never documents
 ```

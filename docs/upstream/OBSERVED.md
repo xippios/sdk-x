@@ -1,0 +1,175 @@
+# What X API v2 does but never documents
+
+Notes, written by hand, on what X does that no file of this snapshot states, or that a file of
+it states otherwise (sdk-core's conventions §3, sdk-core ADR-0028). The OpenAPI document under
+`openapi/` is the reference for names, parameters and bounds, and the pages under `pages/` for
+prices, limits and errors. The names that an answer takes, its shape where X finds nothing, and
+the limits that X reports come from the wire, and the modules under `src/xippios/x/` cite the
+note that they follow by its heading. `scripts/refresh_upstream.py` neither writes nor checks
+this file, and the `FETCHED.md` that it writes lists the file in a row of its own.
+
+Each note ends with its probe: the date, the request, and the sample, a recording under
+`tests/fixtures/` whose `recorded_at` gives the time of its request. A request that kept no
+answer is described in words. The notes moved here on 2026-12-02 from the docstrings of the
+package and from the snapshot script, and no request of the API was sent to write them.
+
+## Names
+
+### The names in an answer follow the request
+
+The OpenAPI document writes `post` where X's guides write `tweet`, and an answer comes in either.
+A request with `post.fields` is answered in the document's names: `most_recent_post_id`,
+`includes.posts`, `edit_history_post_ids`, `repost_count`, and `post_count` in a user's metrics.
+A request without it is answered in the guides' names: `most_recent_tweet_id`, `includes.tweets`,
+`edit_history_tweet_ids` and `tweet_count`, an expansion in the document's name,
+`expansions=most_recent_post_id`, among its parameters or not. No page says which names a
+request gets.
+
+Probe: 2026-10-29, `GET /2/users/by` with `expansions=most_recent_post_id`, without `post.fields`
+and with it; samples `tests/fixtures/get_users_by_usernames/three_accounts.json` and
+`tests/fixtures/get_users_by_usernames/xdevelopers_post_fields.json`. The other operations agree,
+as `tests/fixtures/get_lists_members/xdevelopers_list_ten.json` without it and
+`tests/fixtures/get_users_posts/usda_ten.json` with it.
+
+### The post counts answer in the names of the guides
+
+The two counts operations take no `post.fields`, and X answers them with `tweet_count` in each
+bucket and `total_tweet_count` in `meta`, as the guide on post counts shows them. The OpenAPI
+document names them `post_count` and `total_post_count`.
+
+Probe: 2026-10-29, `GET /2/tweets/counts/all` and `GET /2/tweets/counts/recent` by day; samples
+`tests/fixtures/get_posts_counts_all/usda_by_day.json` and
+`tests/fixtures/get_posts_counts_recent/usda_by_day.json`.
+
+### The expansion of referenced posts is taken under its document name
+
+`expansions=referenced_posts`, the document's name, was answered with HTTP 200, with
+`referenced_posts` in a post and the posts themselves in `includes.posts`. The guide on fields
+writes `referenced_tweets.id` and `referenced_tweets`.
+
+Probe: 2026-10-29, `GET /2/tweets` with three ids, `post.fields` and
+`expansions=referenced_posts`. The answer is no fixture, since it brought another account's post:
+https://github.com/xippios/sdk-x/pull/4 recorded the same ids again the same day without the
+expansion, as `tests/fixtures/get_posts_by_ids/most_recent_three.json`.
+
+## Answers
+
+### An unknown id in the path is a 200 without data
+
+A user id or a List id that X does not have is answered with HTTP 200, a `resource-not-found`
+problem in `errors` and no `data`, its detail `Could not find user with id: [<id>].` or `Could not
+find list with id: [<id>].`. The page on errors documents a 404 for a resource that does not
+exist, and problems in a 200 only beside the `data` of the resources found.
+
+Probe: 2026-10-29, `GET /2/users/{id}/tweets` and `GET /2/lists/{id}/tweets` with the id
+9000000000000000000; samples `tests/fixtures/get_users_posts/unknown_id.json` and
+`tests/fixtures/get_lists_posts/unknown_id.json`.
+
+### A refused parameter is explained in errors and not in the detail
+
+The page on errors shows a refusal whose `detail` says what is wrong. In each HTTP 400 that was
+seen the `detail` is one sentence, `One or more parameters to your request was invalid.`, and
+`errors` explains it, each entry a `message` with the `parameters` as sent. The message names the
+rule, as in `does not match ^[A-Za-z0-9_]{1,15}$` or `is not one of [minute,hour,day]`, and for a
+query that X cannot parse it is the parser's, with the position. A key that X does not know is
+answered with HTTP 401, the type `about:blank` and no `errors`, a `status` beside the page's
+fields, and without the `x-rate-limit` headers that every other recorded answer carries.
+
+Probe: 2026-10-29, `GET /2/users/by` with a username of 21 characters and with a key that is none,
+`GET /2/tweets/counts/all` and `GET /2/tweets/counts/recent` with `granularity=week`, and
+`GET /2/tweets/search/recent` with the query `(from:USDA`; samples
+`tests/fixtures/get_users_by_usernames/username_too_long.json`,
+`tests/fixtures/get_users_by_usernames/wrong_key.json`,
+`tests/fixtures/get_posts_counts_all/granularity_week.json`,
+`tests/fixtures/get_posts_counts_recent/granularity_week.json` and
+`tests/fixtures/search_posts_recent/unbalanced_parenthesis.json`.
+
+### A search returns the earlier versions of an edited post
+
+An edited post has one id for each version, and each version carries the whole
+`edit_history_post_ids`. The recent search returns the earlier versions as posts of their own,
+beside the last one. The posts of a user hold the last version alone.
+
+Probe: 2026-10-29, `GET /2/tweets/search/recent` with the query `from:USDA`, whose page holds
+2115805884466995409 beside 2115806101480337475, and `GET /2/users/{id}/tweets` of the same
+account, whose page holds the second alone; samples
+`tests/fixtures/search_posts_recent/usda_ten.json` and `tests/fixtures/get_users_posts/usda_ten.json`.
+
+### A page of counts runs forward and ends at the request
+
+The pages of the archive counts run back in time, 31 days each, as the guide on post counts says.
+Within a page the buckets run oldest first. The first page ends some ten seconds before the
+request, so its last bucket is part of a day, and `next_token` leads to the 31 days before its
+first bucket. `total_tweet_count` is the sum of the page and not of the query.
+
+Probe: 2026-10-29, `GET /2/tweets/counts/all` with `granularity=day` and
+`start_time=2026-07-31T00:00:00Z`; samples `tests/fixtures/get_posts_counts_all/usda_by_day.json`,
+requested at 15:44:24 UTC, whose last bucket ends at 15:44:13,
+`tests/fixtures/get_posts_counts_all/usda_by_day_page_2.json` and
+`tests/fixtures/get_posts_counts_all/usda_originals_by_day.json`.
+
+### Archive counts without a start time return the newest page
+
+Without `start_time` X chooses the range of the archive counts, and no page says which. The one
+request seen returned one page that ended at the time of the request.
+
+Probe: 2026-10-30, `GET /2/tweets/counts/all` with the query `from:XDevelopers` and
+`granularity=hour`, the request of `test_count_posts` in `tests/test_live.py`. The live run kept
+no answer.
+
+### Recent counts by day are eight buckets
+
+The seven days of the recent counts are counted back from the request to the second, so by day
+they are eight buckets, oldest first, the first and the last of them part of a day. There is no
+`next_token`.
+
+Probe: 2026-10-29, `GET /2/tweets/counts/recent` with `granularity=day` and no time; sample
+`tests/fixtures/get_posts_counts_recent/usda_by_day.json`, whose buckets run from 20:21:54 UTC on
+2026-10-22 to the same time of day on 2026-10-29.
+
+## Limits
+
+### The lookup by username has a higher limit than its page gives
+
+X reported `x-rate-limit-limit: 2000` on `GET /2/users/by`, where the page on rate limits lists
+300 in 15 minutes for an app. On the eight other operations that the package wraps the header and
+the page agreed.
+
+Probe: 2026-10-29, `GET /2/users/by`; samples
+`tests/fixtures/get_users_by_usernames/three_accounts.json` and the three other answers beside it
+that carry the header.
+
+## The documentation
+
+### The scope lists of the OpenAPI document come in a new order on each request
+
+X serves the OAuth 2.0 scope lists of the document's `security` requirements in another order on
+each request, and nothing else differs. A write run of the snapshot script writes the body as it
+was fetched, so a refresh shows reordered lists, and `--check` compares the document with the
+lists sorted.
+
+Probe: 2026-10-29, two fetches of `https://api.x.com/2/openapi.json`; again on 2026-12-02, the
+capture that `docs/upstream/FETCHED.md` records and the `--check` 35 seconds after it, whose
+bodies differed in that order alone.
+
+### The Last-Modified of a documentation page is not its last change
+
+docs.x.com sends no ETag, and a Last-Modified that moves while a page stands. `--check` names one
+that moved and counts it as no difference. The time is taken, as an inference, for that at which
+a cache rendered the page. The API sends neither header for the OpenAPI document.
+
+Probe: 2026-10-29, the page that `pages/oauth-2-0.md` keeps, which at 14:38 UTC carried the
+Last-Modified 14:20:07 UTC beside an Age of 44,585 seconds; again on 2026-12-02, the capture that
+`docs/upstream/FETCHED.md` records, where that page, `pages/application-only.md` and
+`terms/developer-agreement.md` have the bytes of the capture of 2026-10-30 and a Last-Modified of
+the new day.
+
+### The licence of the OpenAPI document leads to a missing page
+
+The document's `info.license` and `info.termsOfService` give
+`https://developer.x.com/en/developer-terms/agreement-and-policy.html`. It redirects with HTTP 307
+to `https://docs.x.com/developer-terms/agreement-and-policy.html`, which answered 404. The two
+documents that it names, the X Developer Agreement and the X Developer Policy, are the pages kept
+under `terms/`.
+
+Probe: 2026-10-29, the two addresses, requested by hand. No answer was kept.

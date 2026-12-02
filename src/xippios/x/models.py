@@ -15,16 +15,13 @@ that no wrapper here requests yet (``entities``, ``context_annotations``, the ``
 values under upstream's keys, so a page dumped with ``dump_upstream`` reads back whole.
 
 Two spellings. The document writes ``post`` where X's guides write ``tweet``, and the wire
-answers in either (recorded 2026-10-29, ``tests/fixtures/``): a request that carries
-``post.fields`` is answered in the document's names (``most_recent_post_id``,
-``includes.posts``, ``edit_history_post_ids``, ``repost_count``), one without it in the
-guides' (``most_recent_tweet_id``, ``includes.tweets``, ``edit_history_tweet_ids``,
-``tweet_count`` of a user's metrics; ``tweet_count`` and ``total_tweet_count`` of the
-post counts, which take no ``post.fields``). Each such field carries the document's name
-and accepts the guides' spelling through ``validation_alias`` (``AliasChoices``), the
-document's first, so the fields keep one name whichever the wire sent and
-``dump_upstream`` writes the document's. The guides' spellings are those of
-``pages/fields.md``, ``pages/post-counts.md`` and the document's own older operations
+answers in either: in the document's names where the request carries ``post.fields``, else in
+the guides', in which the post counts always come (``docs/upstream/OBSERVED.md``, "The names in
+an answer follow the request" and "The post counts answer in the names of the guides"). Each
+such field carries the document's name and accepts the guides' spelling through
+``validation_alias`` (``AliasChoices``), the document's first, so the fields keep one name
+whichever the wire sent and ``dump_upstream`` writes the document's. The guides' spellings are
+those of ``pages/fields.md``, ``pages/post-counts.md`` and the document's own older operations
 (``note_tweet``, ``pinned_tweet_id``, ``referenced_tweets``).
 """
 

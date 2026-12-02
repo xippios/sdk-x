@@ -132,7 +132,7 @@ exactly tasks.__all__, and tasks_write.__all__ where the package has write tasks
 | `GET /2/lists/{id}/tweets` (`getListsPosts`) | `get_list_posts(id, max_results, pagination_token)` | `x_get_list_posts` | alpha; 0.005 USD a post |
 | `GET /2/usage/tweets` (`getUsage`) | `get_usage(days)` | `x_get_usage` | alpha; no price stated |
 
-Prices are those of X's pricing page in the snapshot of 2026-10-29
+Prices are those of X's pricing page in the snapshot that `docs/upstream/FETCHED.md` dates
 (`docs/upstream/pages/pricing.md`); a post or user read again the same UTC day is not billed
 again, a counts request always is.
 
@@ -192,6 +192,7 @@ reopens. It hands over nothing, and the called workflow reads its switch itself:
 - sdk-core: [docs/review-checklist.md](https://github.com/xippios/sdk-core/blob/main/docs/review-checklist.md) — what the review of a pull request checks, in order.
 - sdk-x: [docs/adr.md](https://github.com/xippios/sdk-x/blob/main/docs/adr.md) — the index of this package's own decisions, generated from the records in `docs/adr/`.
 - sdk-x: [docs/upstream/FETCHED.md](https://github.com/xippios/sdk-x/blob/main/docs/upstream/FETCHED.md) — the snapshot of the upstream documentation, the reference for names, parameters and semantics.
+- sdk-x: [docs/upstream/OBSERVED.md](https://github.com/xippios/sdk-x/blob/main/docs/upstream/OBSERVED.md) — what X does but never documents, each note with its request and its date.
 
 ## Licence
 

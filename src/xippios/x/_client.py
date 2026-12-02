@@ -93,7 +93,11 @@ def _problem_type(payload: dict[str, object]) -> str | None:
 
 
 def _details(payload: dict[str, object]) -> str:
-    """Upstream's words: ``title``, ``detail`` and each ``errors`` entry's message or detail."""
+    """Upstream's words: ``title``, ``detail`` and each ``errors`` entry's message or detail.
+
+    The entries say what is wrong (``docs/upstream/OBSERVED.md``, "A refused parameter is
+    explained in errors and not in the detail").
+    """
     parts = [
         str(payload[name])
         for name in ("title", "detail")
@@ -140,8 +144,9 @@ def classify(response: httpx.Response) -> XippiosError | None:
     "message"}]}`` (its ``Error``; the 429 of ``pages/rate-limits.md``, ``code: 88``);
     the problem types are those of ``pages/response-codes-and-errors.md``, compared by
     the URI's last segment. A 2xx is never an error here: a 200 that carries ``errors``
-    beside or instead of ``data`` is a partial answer the wrappers return as the page
-    (the page's "Partial errors").
+    beside ``data`` (the page's "Partial errors") or instead of it
+    (``docs/upstream/OBSERVED.md``, "An unknown id in the path is a 200 without data") is
+    returned as the page by the wrappers.
 
     - A ``usage-capped`` problem, at any 4xx status: ``RateLimitError`` with
       ``retry_after`` ``BILLING_CYCLE``, since the cap holds until the next billing

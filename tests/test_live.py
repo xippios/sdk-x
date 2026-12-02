@@ -1,7 +1,7 @@
 """Live smoke tests, one per task, skipped unless XIPPIOS_LIVE_TESTS=1 (conventions §10).
 
 Each test calls its task once, one request, and spends X credits, at the prices of
-``docs/upstream/pages/pricing.md`` (snapshot of 2026-10-29). The nightly run
+``docs/upstream/pages/pricing.md`` in the snapshot that ``FETCHED.md`` dates. The nightly run
 (``GITHUB_EVENT_NAME`` ``schedule``) spends one billable call, ``test_get_users``' lookup of
 @XDevelopers, about 0.010 USD (https://github.com/xippios/sdk-x/pull/1); the other five skip
 there (``not_in_the_nightly_run``) and run on ``workflow_dispatch`` and locally

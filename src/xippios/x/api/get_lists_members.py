@@ -8,12 +8,11 @@ given unless it is empty), ``user.fields``, ``expansions`` (the ``UserExpansions
 ``errors``, ``meta`` (``result_count``, ``next_token``, ``previous_token``). Paging is the
 caller's: a task returns one page and its token.
 
-Recorded on 2026-10-29 from a List @XDevelopers owns (``xdevelopers_list_ten``): its eight
-members for ``max_results=10``, ``meta.result_count`` 8 and no ``next_token``; without
-``post.fields`` X answers a member's metrics in the guides' spelling (``tweet_count``),
-which ``UserPublicMetrics`` reads as ``post_count``. Price: 0.010 USD a User returned,
-0.005 USD a Post in ``includes`` (``pages/pricing.md``); X reported
-``x-rate-limit-limit: 900``, as ``pages/rate-limits.md`` lists.
+Without ``post.fields`` X answers a member's metrics in the guides' spelling (``tweet_count``),
+which ``UserPublicMetrics`` reads as ``post_count`` (``docs/upstream/OBSERVED.md``, "The names in
+an answer follow the request"). Price: 0.010 USD a User returned, 0.005 USD a Post in
+``includes`` (``pages/pricing.md``). Limit: 900 requests in 15 minutes for an app
+(``pages/rate-limits.md``).
 """
 
 import re

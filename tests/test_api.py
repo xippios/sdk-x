@@ -673,9 +673,8 @@ async def test_lists_members_sends_the_documents_names(replay_fixture: ReplayFix
 
 
 async def test_usage(replay_fixture: ReplayFixture) -> None:
-    """The project's usage over seven days in the document's shape, which the usage page's
-    example does not have: the daily usage of the project and of each client app, its
-    numbers digit strings on the wire, read as numbers."""
+    """The project's usage over seven days in the document's shape: the daily usage of the project
+    and of each client app, its numbers digit strings on the wire, read as numbers."""
     route = replay_fixture("get_usage", "seven_days")
     answer = (await api.get_usage(days=7, usage_fields=list(UsageField))).payload
     assert sent_query(route) == recorded("get_usage", "seven_days")

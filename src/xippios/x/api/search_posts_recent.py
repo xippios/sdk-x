@@ -14,17 +14,14 @@ provided." The answer ``SearchPostsRecentResponse``: ``data``, ``includes``, ``e
 are not wrapped: no task needs them yet, and their objects stay as sent in ``includes``.
 Paging is the caller's: a task returns one page and its token.
 
-Recorded on 2026-10-29 (``usda_ten``, ``usda_ten_page_2``, ``unbalanced_parenthesis``): ten
-@USDA Posts a page, newest first without ``sort_order``, ``meta.newest_id`` and
-``meta.oldest_id`` the first and last of ``data``, and a ``next_token`` that leads to the
-ten before; answered in the document's names with ``post.fields``
-(``edit_history_post_ids``, ``repost_count``). Unlike ``getUsersPosts``, the search returns
-an edited Post's earlier versions as Posts of their own, each with the whole
-``edit_history_post_ids`` (``2115805884466995409`` beside ``2115806101480337475``). A query
-X cannot parse is answered with HTTP 400 and its parser's words
-(``unbalanced_parenthesis``), ``InvalidRequestError``. Price: 0.005 USD a Post returned
-(``pages/pricing.md``); X reported ``x-rate-limit-limit: 450``, as ``pages/rate-limits.md``
-lists.
+Newest first without ``sort_order`` (``pages/pagination.md``), ``meta.newest_id`` and
+``meta.oldest_id`` the first and the last of ``data``. Unlike ``getUsersPosts``, the search
+returns an edited Post's earlier versions as Posts of their own, each with the whole
+``edit_history_post_ids``, and a query X cannot parse is answered with HTTP 400 and its parser's
+words, ``InvalidRequestError`` (``docs/upstream/OBSERVED.md``, "A search returns the earlier
+versions of an edited post" and "A refused parameter is explained in errors and not in the
+detail"). Price: 0.005 USD a Post returned (``pages/pricing.md``). Limit: 450 requests in 15
+minutes for an app (``pages/rate-limits.md``).
 """
 
 import re
