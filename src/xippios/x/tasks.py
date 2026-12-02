@@ -20,7 +20,11 @@ counts are not deduplicated; ``get_usage`` no price, the page states none.
 The fields each task asks for are fixed, the sets that the fixtures were recorded with
 (``USER_FIELDS`` and ``POST_FIELDS``), and no task takes ``expansions`` but ``get_users``,
 whose one value is ``most_recent_post_id`` (https://github.com/xippios/sdk-x/pull/8,
-https://github.com/xippios/sdk-x/issues/62).
+https://github.com/xippios/sdk-x/issues/62). What identifies the answer is positional, and
+every other argument is keyword-only, the paging token before the times (sdk-core ADR-0061,
+decision 5). A default is X's own where the document states one, but for the page of a List's
+posts, 10 where X's is 100: X bills each post, so a call that names no size would cost ten
+times as much (ADR-0001, decision 4; https://github.com/xippios/sdk-core/issues/646).
 
 Release metadata, the same for every task: ``meta.source`` is the source slug ``"x"``,
 ``meta.endpoint`` the operation's id (``getUsersPosts``), ``meta.retrieved_at`` the time
@@ -260,6 +264,7 @@ get_users = sync(get_users_async)
 
 async def get_user_posts_async(
     id: str,
+    *,
     max_results: int = 10,
     pagination_token: str | None = None,
     start_time: datetime | None = None,
@@ -312,6 +317,7 @@ get_user_posts = sync(get_user_posts_async)
 
 async def search_recent_posts_async(
     query: str,
+    *,
     max_results: int = 10,
     next_token: str | None = None,
     start_time: datetime | None = None,
@@ -368,10 +374,11 @@ search_recent_posts = sync(search_recent_posts_async)
 
 async def count_posts_async(
     query: str,
+    *,
     granularity: Granularity = Granularity.HOUR,
+    next_token: str | None = None,
     start_time: datetime | None = None,
     end_time: datetime | None = None,
-    next_token: str | None = None,
 ) -> Result[GetPostsCountsAllResponse]:
     """Count the X posts matching a query over the full archive, by day, hour or minute.
 
@@ -392,27 +399,27 @@ async def count_posts_async(
             only); longer is refused before the call.
         granularity: The bucket, ``"hour"`` (upstream's default, and this task's),
             ``"day"`` or ``"minute"``.
-        start_time: The oldest time counted, a datetime with a zone, e.g.
-            ``"2026-07-31T00:00:00Z"``; ``None`` leaves the range to upstream.
-        end_time: The newest time counted, likewise, e.g. ``"2026-10-29T00:00:00Z"``.
         next_token: The page to return: pass the ``next_token`` from the previous page's
             ``meta`` (``data.meta.next_token``); ``None``, the default, returns the first
             page. ``meta.request`` keeps it as sent.
+        start_time: The oldest time counted, a datetime with a zone, e.g.
+            ``"2026-07-31T00:00:00Z"``; ``None`` leaves the range to upstream.
+        end_time: The newest time counted, likewise, e.g. ``"2026-10-29T00:00:00Z"``.
     """
     sent = _query(query, COUNTS_QUERY_LIMIT)
     page = await api.get_posts_counts_all(
         sent,
+        granularity=granularity,
+        next_token=next_token,
         start_time=start_time,
         end_time=end_time,
-        next_token=next_token,
-        granularity=granularity,
     )
     request = {
         "query": sent,
         "granularity": Granularity(granularity).value,
+        "next_token": next_token,
         "start_time": _when("start_time", start_time),
         "end_time": _when("end_time", end_time),
-        "next_token": next_token,
     }
     return Result(data=page, meta=_meta("getPostsCountsAll", request))
 
@@ -422,6 +429,7 @@ count_posts = sync(count_posts_async)
 
 async def get_list_posts_async(
     id: str,
+    *,
     max_results: int = 10,
     pagination_token: str | None = None,
 ) -> Result[GetListsPostsResponse]:
@@ -439,8 +447,9 @@ async def get_list_posts_async(
     Args:
         id: The List's id, up to 19 digits, e.g. ``"715919216927322112"`` (a List of
             @XDevelopers').
-        max_results: Posts on the page, from 1 to 100, e.g. ``10`` (the default) or
-            ``50``.
+        max_results: Posts on the page, from 1 to 100, e.g. ``50``. The default is
+            ``10``, where X's own is 100, since X bills each post returned: a call
+            without it costs at most 0.05 USD and not 0.50 USD.
         pagination_token: The page to return: pass the ``next_token`` from the previous
             page's ``meta`` (``data.meta.next_token``); ``None``, the default, returns the
             newest page. ``meta.request`` keeps it as sent.
@@ -461,7 +470,7 @@ async def get_list_posts_async(
 get_list_posts = sync(get_list_posts_async)
 
 
-async def get_usage_async(days: int = 7) -> Result[GetUsageResponse]:
+async def get_usage_async(*, days: int = 7) -> Result[GetUsageResponse]:
     """Get the Post usage of the X project the key's app belongs to, by day.
 
     One request (``GET /2/usage/tweets``) with every usage field. ``data`` holds
