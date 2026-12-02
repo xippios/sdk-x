@@ -6,20 +6,20 @@ on 2026-10-29 from @XDevelopers, @USDA and @FAO and from a List @XDevelopers own
 free text rewritten: ``lookup_users`` replays ``get_users_by_usernames``'
 ``partial_errors`` and, with ``most_recent_post``, ``xdevelopers_post_fields``;
 ``get_user_posts`` ``get_users_posts/usda_ten`` and ``unknown_id``;
-``search_recent_posts`` ``search_posts_recent/usda_ten``, ``usda_ten_page_2`` and
-``unbalanced_parenthesis``; ``count_posts`` ``get_posts_counts_all/usda_by_day`` and
-``usda_by_day_page_2``; ``get_list_posts`` ``get_lists_posts/xdevelopers_list_ten`` and
-``unknown_id``; ``get_conversation_posts`` ``search_posts_recent/usda_conversation``;
-``get_usage`` ``get_usage/seven_days``. The two page-2 fixtures were recorded while
-core's rule still took ``next_token`` for a credential, so their recorded query reads it
-``REDACTED``: a test compares the rest of the query with them and the token with the one
-it passed, until a recording writes them again. Answers no recording gave are built in
-memory from recorded ones and named as such: a lookup that finds no username, and for the
-MCP result caps pages of 100 posts with 280-character texts, in Latin and in a script of
-three bytes a character, with and without a problem in ``errors``, lookups of 100 users,
-and 930 and 744 count buckets.
+``search_recent_posts`` ``search_posts_recent/usda_ten``, ``usda_ten_page_2``,
+``usda_conversation`` and ``unbalanced_parenthesis``; ``count_posts``
+``get_posts_counts_all/usda_by_day`` and ``usda_by_day_page_2``; ``get_list_posts``
+``get_lists_posts/xdevelopers_list_ten`` and ``unknown_id``; ``get_usage``
+``get_usage/seven_days``. The two page-2 fixtures were recorded while core's rule still
+took ``next_token`` for a credential, so their recorded query reads it ``REDACTED``: a test
+compares the rest of the query with them and the token with the one it passed, until a
+recording writes them again. Answers no recording gave are built in memory from recorded
+ones and named as such: a lookup that finds no username, and for the MCP result caps pages
+of 100 posts with 280-character texts, in Latin and in a script of three bytes a character,
+with and without a problem in ``errors``, lookups of 100 users, and 930 and 744 count
+buckets.
 
-Then the adapters: the MCP server through core's in-process client (its seven tools, its
+Then the adapters: the MCP server through core's in-process client (its six tools, its
 caps, a whole page and a cut one, the error answers) and the HTTP router (its routes, an
 answer, a refusal as a problem); then the live tests' nightly rule.
 """
@@ -83,7 +83,6 @@ TOOLS = [
     "x_search_recent_posts",
     "x_count_posts",
     "x_get_list_posts",
-    "x_get_conversation_posts",
     "x_get_usage",
 ]
 
@@ -294,6 +293,26 @@ def test_search_recent_posts_refused_query(replay_fixture: ReplayFixture) -> Non
         tasks.search_recent_posts("(from:USDA", max_results=10)
 
 
+def test_search_recent_posts_of_a_conversation(replay_fixture: ReplayFixture) -> None:
+    """``conversation_id:<id>``, the query that the docstring shows, finds the post that
+    started the conversation and its replies, every one with its ``conversation_id``."""
+    assert "conversation_id:" in (tasks.search_recent_posts.__doc__ or "")
+    route = replay_fixture("search_posts_recent", "usda_conversation")
+    query = f"conversation_id:{CONVERSATION}"
+    result, before, after = call(lambda: tasks.search_recent_posts(query))
+    assert sent_query(route) == recorded("search_posts_recent", "usda_conversation")
+    assert_meta(result.meta, "searchPostsRecent", before, after)
+    assert result.meta.request == {
+        "query": query,
+        "max_results": 10,
+        "post.fields": POST_FIELDS,
+    }
+    page = result.data
+    assert page.data is not None
+    assert {post.conversation_id for post in page.data} == {CONVERSATION}
+    assert CONVERSATION in {post.id for post in page.data}
+
+
 # count_posts
 
 
@@ -379,38 +398,6 @@ def test_get_list_posts_unknown_id_is_not_found(replay_fixture: ReplayFixture) -
         tasks.get_list_posts("9000000000000000000", max_results=10)
 
 
-# get_conversation_posts
-
-
-def test_get_conversation_posts(replay_fixture: ReplayFixture) -> None:
-    """The task builds the query; the page holds the replies and the post that started
-    the conversation, every one with its ``conversation_id``."""
-    route = replay_fixture("search_posts_recent", "usda_conversation")
-    result, before, after = call(lambda: tasks.get_conversation_posts(CONVERSATION))
-    assert sent_query(route) == recorded("search_posts_recent", "usda_conversation")
-    assert_meta(result.meta, "searchPostsRecent", before, after)
-    assert result.meta.request == {
-        "query": f"conversation_id:{CONVERSATION}",
-        "max_results": 10,
-        "post.fields": POST_FIELDS,
-    }
-    page = result.data
-    assert page.data is not None
-    assert {post.conversation_id for post in page.data} == {CONVERSATION}
-    assert CONVERSATION in {post.id for post in page.data}
-    assert page.data[0].created_at == datetime(2026, 10, 29, 21, 9, 36, tzinfo=UTC)
-
-
-@pytest.mark.parametrize("conversation_id", ["", "@USDA", "1" * 20, "2115806101480337475 OR x"])
-def test_get_conversation_posts_refuses_an_id_that_is_none(
-    respx_mock: respx.MockRouter, conversation_id: str
-) -> None:
-    """The id is the document's post id pattern, ``^[0-9]{1,19}$``, checked before the call."""
-    with pytest.raises(InvalidRequestError, match="conversation_id"):
-        tasks.get_conversation_posts(conversation_id)
-    assert not respx_mock.calls
-
-
 # get_usage
 
 
@@ -446,7 +433,7 @@ def test_get_usage_refuses_days_outside_the_bounds(respx_mock: respx.MockRouter)
 
 
 @pytest.mark.anyio
-async def test_the_server_lists_the_seven_tools_in_order() -> None:
+async def test_the_server_lists_the_six_tools_in_order() -> None:
     """``tasks.__all__`` in its order, read-only, each described by its task's docstring."""
     tools = await server.list_tools()
     assert [tool.name for tool in tools] == TOOLS
@@ -470,7 +457,6 @@ def test_the_caps_hold_a_whole_page() -> None:
         "search_recent_posts": (200, 128_000),
         "count_posts": (200, 65_536),
         "get_list_posts": (200, 128_000),
-        "get_conversation_posts": (200, 128_000),
     }
     tokens = {
         "lookup_users": "usernames",
@@ -478,7 +464,6 @@ def test_the_caps_hold_a_whole_page() -> None:
         "search_recent_posts": "next_token",
         "count_posts": "start_time",
         "get_list_posts": "pagination_token",
-        "get_conversation_posts": "next_token",
     }
     for name, cap in caps.items():
         assert cap.note is not None
@@ -734,7 +719,7 @@ async def test_an_argument_the_schema_refuses_is_an_error_answer(
 # The HTTP router
 
 
-def test_the_router_routes_the_seven_tasks() -> None:
+def test_the_router_routes_the_six_tasks() -> None:
     """``GET`` for the tasks of scalar parameters, ``POST`` for ``lookup_users``' list
     (sdk-core ADR-0007)."""
     routes = {route.path: route.methods for route in router.routes if isinstance(route, APIRoute)}
@@ -744,7 +729,6 @@ def test_the_router_routes_the_seven_tasks() -> None:
         "/x/search_recent_posts": {"GET"},
         "/x/count_posts": {"GET"},
         "/x/get_list_posts": {"GET"},
-        "/x/get_conversation_posts": {"GET"},
         "/x/get_usage": {"GET"},
     }
 
@@ -786,7 +770,7 @@ def test_the_routes_answer_errors_as_problems(
     assert missing.status_code == 404
     assert missing.headers["content-type"].startswith("application/problem+json")
     assert "Could not find user with id" in missing.json()["detail"]
-    refused = http.get("/x/get_conversation_posts", params={"conversation_id": "not-an-id"})
+    refused = http.get("/x/get_list_posts", params={"id": "not-an-id"})
     assert refused.status_code == 422
 
 
@@ -808,7 +792,7 @@ def live() -> ModuleType:
 def test_the_nightly_run_skips_all_but_the_lookup(
     live: ModuleType, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The scheduled run spends one billable call, ``test_lookup_users``'; the six others
+    """The scheduled run spends one billable call, ``test_lookup_users``'; the five others
     skip there, giving that reason alone, and run on ``workflow_dispatch`` and locally."""
     monkeypatch.setenv("GITHUB_EVENT_NAME", "schedule")
     with pytest.raises(pytest.skip.Exception, match=r"^the nightly run [^()]*locally$"):

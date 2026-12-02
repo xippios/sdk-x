@@ -5,12 +5,12 @@
 Each keyed test spends X credits, at the prices of ``docs/upstream/pages/pricing.md`` (snapshot
 of 2026-10-29). The nightly run (``GITHUB_EVENT_NAME`` ``schedule``) spends one billable call,
 ``test_lookup_users``' lookup of @XDevelopers, about 0.010 USD
-(https://github.com/xippios/sdk-x/pull/1); the other six skip there (``not_in_the_nightly_run``)
+(https://github.com/xippios/sdk-x/pull/1); the other five skip there (``not_in_the_nightly_run``)
 and run on ``workflow_dispatch`` and locally (https://github.com/xippios/sdk-x/pull/8), together
-at most about 0.14 USD: five posts of @XDevelopers' (0.025), a recent search of ten posts at
-most (0.050), one full-archive count (0.010), one post of a List (0.005), a conversation's page
-of ten posts at most (0.050) and the usage (no price). They assert shapes and counts, never a
-payload, which ``--tb=short`` keeps out of a public log only in part.
+at most about 0.09 USD: five posts of @XDevelopers' (0.025), a recent search of ten posts at
+most (0.050), one full-archive count (0.010), one post of a List (0.005) and the usage (no
+price). They assert shapes and counts, never a payload, which ``--tb=short`` keeps out of a
+public log only in part.
 """
 
 import os
@@ -28,9 +28,6 @@ XDEVELOPERS = "2244994945"
 """@XDevelopers' user id, as ``get_users_by_usernames/three_accounts`` records it."""
 LIST_ID = "715919216927322112"
 """A List @XDevelopers owns, the List fixtures' (``scripts/record_fixture.py``, ``LISTS``)."""
-CONVERSATION = "2115806101480337475"
-"""A post of @USDA's of 2026-10-29 that started a conversation; once its replies are older
-than seven days, the search answers an empty page, which the test accepts."""
 
 
 def not_in_the_nightly_run() -> None:
@@ -103,14 +100,6 @@ def test_get_list_posts() -> None:
     result = tasks.get_list_posts(LIST_ID, max_results=1)
     assert result.meta.endpoint == "getListsPosts"
     assert len(result.data.data or []) <= 1
-
-
-def test_get_conversation_posts() -> None:
-    not_in_the_nightly_run()
-    result = tasks.get_conversation_posts(CONVERSATION)
-    assert result.meta.endpoint == "searchPostsRecent"
-    assert result.data.meta is not None
-    assert {post.conversation_id for post in result.data.data or []} <= {CONVERSATION}
 
 
 def test_get_usage() -> None:
