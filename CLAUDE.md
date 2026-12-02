@@ -21,7 +21,8 @@ this file.
 
 The snapshot listed in `docs/upstream/FETCHED.md` is the reference for names, parameters and
 semantics; a wrapper is never written from memory of the API. What X answers beyond the
-snapshot is named where the code reads it, in a docstring, and in no line of this file.
+snapshot stands in no line of this file: the docstring where the code reads it says it, or
+cites where it stands.
 
 Release 0.3.0 ships under ADR-0001 of this repository, X as a metered, content-bearing source
 (`docs/adr/0001-x-metered-content-source.md`), and sdk-core's conventions 1.30.
