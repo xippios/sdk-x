@@ -33,7 +33,16 @@ import json
 from pathlib import Path
 from typing import Any
 
-from xippios.core.refresh import Page, Response, Snapshot, Statement, changed, parse_json, run
+from xippios.core.refresh import (
+    NotFetched,
+    Page,
+    Response,
+    Snapshot,
+    Statement,
+    changed,
+    parse_json,
+    run,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 DOCS = "https://docs.x.com"
@@ -47,6 +56,10 @@ contract; the API serves the document itself at this URL.
 """
 SPEC_TITLE = "X API v2"
 """``info.title`` of the document; another stops the run."""
+LICENCE_URL = "https://developer.x.com/en/developer-terms/agreement-and-policy.html"
+"""The address that the document gives its licence and its terms of service."""
+TERMS_URL = "https://x.com/en/tos"
+"""X's Terms of Service, which the site footer of the documentation links."""
 
 
 def _markdown(path: str, file: str, title: str, *, terms: bool = False) -> Page:
@@ -138,10 +151,8 @@ ATTRIBUTION: tuple[Statement, ...] = (
         "X Developer Agreement and Policy",
         SPEC_URL,
         "the name of the OpenAPI document's `info.license`, whose url `info.termsOfService` "
-        "gives as well; developer.x.com redirects it (307) to "
-        f"{DOCS}/developer-terms/agreement-and-policy.html, which answered 404 when checked "
-        "on 2026-10-29",
-        "https://developer.x.com/en/developer-terms/agreement-and-policy.html",
+        "gives as well; `OBSERVED.md` says where it leads",
+        LICENCE_URL,
     ),
     Statement(
         "X Developers",
@@ -154,10 +165,37 @@ ATTRIBUTION: tuple[Statement, ...] = (
         DOCS_URL,
         "a link in the site footer of the docs.x.com pages, under Legal, beside Privacy "
         "Policy, Cookies and Developer Terms; the footer prints no copyright line",
-        "https://x.com/en/tos",
+        TERMS_URL,
     ),
 )
 """Every copyright line, licence or terms of use the documentation states, as printed."""
+
+NOT_FETCHED: tuple[NotFetched, ...] = (
+    NotFetched(
+        TERMS_URL,
+        "X's Terms of Service, which the site footer links: the terms of the service for its "
+        "users, no API documentation; cited under Attribution",
+    ),
+    NotFetched(
+        LICENCE_URL,
+        "the address that the OpenAPI document gives its licence and its terms: it leads to a "
+        "missing page (`OBSERVED.md`), and the two documents that it names are kept under "
+        "`terms/`",
+    ),
+    NotFetched(
+        f"{DOCS}/llms.txt",
+        "the index for agents that each page names at its top: the list of every page of the "
+        "documentation, no API documentation itself",
+    ),
+    NotFetched(
+        f"{DOCS}/developer-terms/restricted-use-cases",
+        "the API Restricted Use Rules, which the X Developer Agreement incorporates: rules on the "
+        "uses of X Content, no API documentation",
+    ),
+)
+"""The pages beside the API's own that the documentation links and the snapshot deliberately does
+not request. How far a kept page's other links take a row is open
+(https://github.com/xippios/sdk-core/issues/638)."""
 
 VOCABULARY = ('"copyright"', "withheld due to a copyright claim")
 """Words of the API that the statement search would read as statements, which ``CAPTURE``
@@ -174,22 +212,20 @@ kept.
 The OpenAPI document is the one the API serves at {SPEC_URL}, kept byte for byte as fetched;
 its `info` names the X Developer Agreement and Policy as its licence and terms, the two
 documents kept whole under `terms/`. X serves the OAuth 2.0 scope lists of the document's
-`security` requirements in a new order on each request (two fetches on 2026-10-29 differed in
-nothing else). A write run writes the body as fetched, in that request's order, so a refresh's
-diff shows reordered scope lists. `--check` compares the document as text with those lists
-sorted and nothing else changed: where the file or the fetched body is not exactly the document
-written with `json.dumps(indent=2, ensure_ascii=False)`, as X serves it, it compares their
-bytes, so a difference in key order, whitespace, escapes or numbers still counts.
+`security` requirements in a new order on each request (`OBSERVED.md`). A write run writes the
+body as fetched, in that request's order, so a refresh's diff shows reordered scope lists.
+`--check` compares the document as text with those lists sorted and nothing else changed: where
+the file or the fetched body is not exactly the document written with
+`json.dumps(indent=2, ensure_ascii=False)`, as X serves it, it compares their bytes, so a
+difference in key order, whitespace, escapes or numbers still counts.
 
 Two wordings of the OpenAPI document state no copyright, and the check reads past them: a
 `withheld` object has a boolean field `copyright`, described as "Indicates whether this content
 is withheld due to a copyright claim."
 
-docs.x.com sends no ETag, and a Last-Modified that does not look like a page's last change: on
-2026-10-29 the OAuth 2.0 overview reported Last-Modified 14:20:07 UTC beside an Age of 44,585 s
-at 14:38 UTC. Taken, as an inference, for the time a cache rendered the page, it can move
-without the page changing, which `--check` names and counts as no difference. The API sends
-neither validator for the OpenAPI document.
+docs.x.com sends no ETag, and a Last-Modified that moves while a page stands (`OBSERVED.md`),
+which `--check` names and counts as no difference. The API sends neither validator for the
+OpenAPI document.
 """
 """``FETCHED.md``'s "How this is captured": what is converted, cut or left out, and why."""
 
@@ -251,6 +287,7 @@ SNAPSHOT = Snapshot(
     slug="x",
     pages=PAGES,
     attribution=ATTRIBUTION,
+    not_fetched=NOT_FETCHED,
     vocabulary=VOCABULARY,
     capture=CAPTURE,
     out=ROOT / "docs/upstream",

@@ -23,9 +23,7 @@ The documentation states these, as printed:
 - `X Developer Agreement and Policy`, a link to
   https://developer.x.com/en/developer-terms/agreement-and-policy.html, printed at
   https://api.x.com/2/openapi.json: the name of the OpenAPI document's `info.license`,
-  whose url `info.termsOfService` gives as well; developer.x.com redirects it (307) to
-  https://docs.x.com/developer-terms/agreement-and-policy.html, which answered 404 when
-  checked on 2026-10-29
+  whose url `info.termsOfService` gives as well; `OBSERVED.md` says where it leads
 - `X Developers`, a link to https://developer.x.com/, printed at
   https://api.x.com/2/openapi.json: the name of the OpenAPI document's `info.contact`,
   whom to ask
@@ -56,22 +54,20 @@ The OpenAPI document is the one the API serves at https://api.x.com/2/openapi.js
 byte for byte as fetched; its `info` names the X Developer Agreement and Policy as its
 licence and terms, the two documents kept whole under `terms/`. X serves the OAuth 2.0
 scope lists of the document's `security` requirements in a new order on each request
-(two fetches on 2026-10-29 differed in nothing else). A write run writes the body as
-fetched, in that request's order, so a refresh's diff shows reordered scope lists.
-`--check` compares the document as text with those lists sorted and nothing else
-changed: where the file or the fetched body is not exactly the document written with
-`json.dumps(indent=2, ensure_ascii=False)`, as X serves it, it compares their bytes, so
-a difference in key order, whitespace, escapes or numbers still counts.
+(`OBSERVED.md`). A write run writes the body as fetched, in that request's order, so a
+refresh's diff shows reordered scope lists. `--check` compares the document as text with
+those lists sorted and nothing else changed: where the file or the fetched body is not
+exactly the document written with `json.dumps(indent=2, ensure_ascii=False)`, as X
+serves it, it compares their bytes, so a difference in key order, whitespace, escapes or
+numbers still counts.
 
 Two wordings of the OpenAPI document state no copyright, and the check reads past them:
 a `withheld` object has a boolean field `copyright`, described as "Indicates whether
 this content is withheld due to a copyright claim."
 
-docs.x.com sends no ETag, and a Last-Modified that does not look like a page's last
-change: on 2026-10-29 the OAuth 2.0 overview reported Last-Modified 14:20:07 UTC beside
-an Age of 44,585 s at 14:38 UTC. Taken, as an inference, for the time a cache rendered
-the page, it can move without the page changing, which `--check` names and counts as no
-difference. The API sends neither validator for the OpenAPI document.
+docs.x.com sends no ETag, and a Last-Modified that moves while a page stands
+(`OBSERVED.md`), which `--check` names and counts as no difference. The API sends
+neither validator for the OpenAPI document.
 
 Fetched is the UTC time the run started, in ISO 8601 with an explicit Z, the same for
 every row. Bytes and sha256 are those of the body as fetched: a converted page's row
@@ -113,6 +109,10 @@ A page an anonymous client cannot read is requested once and listed under Not fe
 
 | URL | HTTP | Redirects to | Reason |
 | --- | --- | --- | --- |
+| https://x.com/en/tos | (not requested) | - | X's Terms of Service, which the site footer links: the terms of the service for its users, no API documentation; cited under Attribution |
+| https://developer.x.com/en/developer-terms/agreement-and-policy.html | (not requested) | - | the address that the OpenAPI document gives its licence and its terms: it leads to a missing page (`OBSERVED.md`), and the two documents that it names are kept under `terms/` |
+| https://docs.x.com/llms.txt | (not requested) | - | the index for agents that each page names at its top: the list of every page of the documentation, no API documentation itself |
+| https://docs.x.com/developer-terms/restricted-use-cases | (not requested) | - | the API Restricted Use Rules, which the X Developer Agreement incorporates: rules on the uses of X Content, no API documentation |
 
 Regenerate: `uv run scripts/refresh_upstream.py`
 
