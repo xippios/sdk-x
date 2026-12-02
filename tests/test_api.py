@@ -823,11 +823,8 @@ def test_instant_is_rfc3339_in_utc() -> None:
 
 # The value sets of models.py against the document
 
-DOCUMENT = json.loads(
-    (Path(__file__).parents[1] / "docs" / "upstream" / "openapi" / "openapi.json").read_text(
-        encoding="utf-8"
-    )
-)
+UPSTREAM = Path(__file__).parents[1] / "docs" / "upstream"
+DOCUMENT = json.loads((UPSTREAM / "openapi" / "openapi.json").read_text(encoding="utf-8"))
 SCHEMAS = DOCUMENT["components"]["schemas"]
 
 
@@ -880,3 +877,30 @@ def test_every_value_set_is_compared() -> None:
     }
     assert held == {kind for kind, _ in VALUE_SETS}
     assert len(held) == 11
+
+
+def test_an_enumeration_names_the_document_it_comes_from() -> None:
+    """Each docstring, which the adapters publish, names the version of the document and the day
+    of its capture, as ``FETCHED.md`` records it (https://github.com/xippios/sdk-x/issues/54)."""
+    rows = (UPSTREAM / "FETCHED.md").read_text(encoding="utf-8").splitlines()
+    (row,) = [row.split(" | ") for row in rows if row.startswith("| openapi/openapi.json |")]
+    url, day = row[1], row[2].partition("T")[0]
+    named = f"version {DOCUMENT['info']['version']}, snapshot of {day} ({url})."
+    for kind in {kind for kind, _ in VALUE_SETS}:
+        assert named in " ".join((kind.__doc__ or "").split()), kind.__name__
+
+
+def test_a_model_has_every_field_of_its_schema() -> None:
+    """``models.py`` promises each field that the document gives an object: the answer to a value
+    of ``user.fields`` without one would be billed and then dropped, since a model ignores what
+    it does not name."""
+    compared = {
+        name: model
+        for name, model in vars(models).items()
+        if isinstance(model, type)
+        and issubclass(model, BaseModel)
+        and "properties" in SCHEMAS.get(name, {})
+    }
+    assert len(compared) == 27
+    for name, model in compared.items():
+        assert set(SCHEMAS[name]["properties"]) - set(model.model_fields) == set(), name
