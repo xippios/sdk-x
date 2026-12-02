@@ -334,9 +334,10 @@ async def search_recent_posts_async(
     a post returned, at most 0.50 USD a call.
 
     Args:
-        query: X's search syntax (``pages/search-operators.md``), at most 512
-            characters (``pages/rate-limits.md``),
-            e.g. ``"from:USDA"``, ``"from:USDA -is:retweet -is:reply"`` or
+        query: X's search syntax
+            (https://docs.x.com/x-api/posts/search/integrate/operators.md), at most 512
+            characters (https://docs.x.com/x-api/fundamentals/rate-limits.md), e.g.
+            ``"from:USDA"``, ``"from:USDA -is:retweet -is:reply"`` or
             ``"wheat from:USDA"``, or ``"conversation_id:2115806101480337475"`` for a
             conversation, the post that started it and the replies, by the
             ``conversation_id`` of any post of it; longer is refused before the call.
@@ -393,9 +394,10 @@ async def count_posts_async(
     a request, every request, since counts are not deduplicated.
 
     Args:
-        query: X's search syntax (``pages/search-operators.md``), at most 1,024
-            characters (``pages/post-counts.md``),
-            e.g. ``"from:USDA"`` or ``"from:USDA -is:retweet -is:reply"`` (original posts
+        query: X's search syntax
+            (https://docs.x.com/x-api/posts/search/integrate/operators.md), at most 1,024
+            characters (https://docs.x.com/x-api/posts/counts/introduction.md), e.g.
+            ``"from:USDA"`` or ``"from:USDA -is:retweet -is:reply"`` (original posts
             only); longer is refused before the call.
         granularity: The bucket, ``"hour"`` (upstream's default, and this task's),
             ``"day"`` or ``"minute"``.
@@ -441,8 +443,8 @@ async def get_list_posts_async(
     ``next_token`` of the next page, absent on the last. X may return fewer posts than
     ``max_results`` while more exist. A List id X does not find raises
     ``NotFoundError``. Price: 0.005 USD a post returned, at most 0.50 USD a call
-    (``pages/pricing.md`` lists List reads at 0.005 USD a resource without saying how a
-    List's posts are billed; counted as posts).
+    (https://docs.x.com/x-api/getting-started/pricing.md lists List reads at 0.005 USD a
+    resource without saying how a List's posts are billed; counted as posts).
 
     Args:
         id: The List's id, up to 19 digits, e.g. ``"715919216927322112"`` (a List of
@@ -478,7 +480,8 @@ async def get_usage_async(*, days: int = 7) -> Result[GetUsageResponse]:
     cap, ``cap_reset_day``, the day of the month the cycle resets, ``project_id``, and
     the usage by day of the project (``daily_project_usage``) and of each of its client
     apps (``daily_client_app_usage``). It counts posts only, not users or counts
-    requests. Price: ``pages/pricing.md`` states none for this request.
+    requests. Price: https://docs.x.com/x-api/getting-started/pricing.md states none for
+    this request.
 
     Args:
         days: The days of usage by day, from 1 to 90, e.g. ``7`` (the default) or ``30``.
