@@ -19,12 +19,14 @@ of 100 posts with 280-character texts, in Latin and in a script of three bytes a
 with and without a problem in ``errors``, lookups of 100 users, and 930 and 744 count
 buckets.
 
-Then the adapters: the MCP server through core's in-process client (its six tools, its
-caps, a whole page and a cut one, the error answers) and the HTTP router (its routes, an
-answer, a refusal as a problem); then the live tests' nightly rule.
+Before them stands the order of the arguments, after them the adapters: the MCP server
+through core's in-process client (its six tools, its caps, a whole page and a cut one, the
+error answers) and the HTTP router (its routes, an answer, a refusal as a problem); then the
+live tests' nightly rule.
 """
 
 import importlib.util
+import inspect
 import json
 import re
 from collections.abc import Callable
@@ -119,6 +121,44 @@ def call[T](task: Callable[[], Result[T]]) -> tuple[Result[T], datetime, datetim
     before = datetime.now(UTC)
     result = task()
     return result, before, datetime.now(UTC)
+
+
+# The arguments
+
+
+SIGNATURES = {
+    "get_users": (["usernames"], ["expansions"]),
+    "get_user_posts": (["id"], ["max_results", "pagination_token", "start_time", "end_time"]),
+    "search_recent_posts": (["query"], ["max_results", "next_token", "start_time", "end_time"]),
+    "count_posts": (["query"], ["granularity", "next_token", "start_time", "end_time"]),
+    "get_list_posts": (["id"], ["max_results", "pagination_token"]),
+    "get_usage": ([], ["days"]),
+}
+"""The positional and the keyword-only arguments of each task, in their order."""
+
+
+def test_what_identifies_the_answer_is_positional_and_the_rest_keyword_only() -> None:
+    """One order in every task: what identifies the answer first and by position, then the
+    others by name, the paging token before the times (sdk-core ADR-0061, decision 5)."""
+    taken = {}
+    for name in tasks.__all__:
+        parameters = inspect.signature(getattr(tasks, name)).parameters.values()
+        taken[name] = (
+            [p.name for p in parameters if p.kind is p.POSITIONAL_OR_KEYWORD],
+            [p.name for p in parameters if p.kind is p.KEYWORD_ONLY],
+        )
+    assert taken == SIGNATURES
+
+
+@pytest.mark.parametrize("name", tasks.__all__)
+def test_an_optional_argument_by_position_is_refused(
+    respx_mock: respx.MockRouter, name: str
+) -> None:
+    """The sync facade refuses one argument more than the task takes by position."""
+    positional, _ = SIGNATURES[name]
+    with pytest.raises(TypeError, match="positional argument"):
+        getattr(tasks, name)(*positional, "one more")
+    assert not respx_mock.calls
 
 
 # get_users
@@ -463,7 +503,7 @@ def test_get_usage(replay_fixture: ReplayFixture) -> None:
 def test_get_usage_refuses_days_outside_the_bounds(respx_mock: respx.MockRouter) -> None:
     for days in (0, 91):
         with pytest.raises(InvalidRequestError, match="days"):
-            tasks.get_usage(days)
+            tasks.get_usage(days=days)
     assert not respx_mock.calls
 
 
