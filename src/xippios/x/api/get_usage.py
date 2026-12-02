@@ -16,9 +16,9 @@ limit: 50 requests per 15 minutes per app (``pages/rate-limits.md``).
 
 from collections.abc import Sequence
 
-from xippios.core import parse
+from xippios.core import Answer
 
-from xippios.x._client import SOURCE, client
+from xippios.x._client import client
 from xippios.x.api._query import bounded, chosen
 from xippios.x.models import GetUsageResponse, UsageField
 
@@ -29,7 +29,7 @@ async def get_usage(
     *,
     days: int | None = None,
     usage_fields: Sequence[UsageField] | None = None,
-) -> GetUsageResponse:
+) -> Answer[GetUsageResponse]:
     """``getUsage``: the Post usage of the app's X project, by day.
 
     Args:
@@ -39,7 +39,8 @@ async def get_usage(
             ``[UsageField.PROJECT_USAGE, UsageField.DAILY_PROJECT_USAGE]``.
 
     Returns:
-        The answer: the project's usage in ``data``, problems in ``errors``.
+        The ``Answer``: in ``payload`` the project's usage in ``data`` and problems in
+        ``errors``; in ``retrieved_at`` when it arrived.
 
     Raises:
         InvalidRequestError: A value outside the document's bounds, refused before the
@@ -52,5 +53,6 @@ async def get_usage(
         params["days"] = bounded("days", days, low=1, high=90)
     if usage_fields is not None:
         params["usage.fields"] = chosen("usage.fields", usage_fields, UsageField)
-    raw = await client.get_json("/usage/tweets", params=params)
-    return parse(GetUsageResponse, raw, source=SOURCE, endpoint="getUsage")
+    return await client.get_answer(
+        "/usage/tweets", params=params, parse=GetUsageResponse, endpoint="getUsage"
+    )

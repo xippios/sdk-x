@@ -23,9 +23,9 @@ reported ``x-rate-limit-limit: 300``, as ``pages/rate-limits.md`` lists.
 
 from datetime import datetime
 
-from xippios.core import parse
+from xippios.core import Answer
 
-from xippios.x._client import SOURCE, client
+from xippios.x._client import client
 from xippios.x.api._query import at_most_one, chosen, instant, text
 from xippios.x.models import GetPostsCountsRecentResponse, Granularity
 
@@ -40,7 +40,7 @@ async def get_posts_counts_recent(
     next_token: str | None = None,
     pagination_token: str | None = None,
     granularity: Granularity | None = None,
-) -> GetPostsCountsRecentResponse:
+) -> Answer[GetPostsCountsRecentResponse]:
     """``getPostsCountsRecent``: counts of X posts of the last seven days matching a query.
 
     Args:
@@ -57,8 +57,8 @@ async def get_posts_counts_recent(
             default) or ``Granularity.MINUTE``.
 
     Returns:
-        One page: the buckets in ``data``, oldest first, and ``meta.total_post_count``
-        across them.
+        The ``Answer``: in ``payload`` one page, the buckets in ``data``, oldest first,
+        and ``meta.total_post_count`` across them; in ``retrieved_at`` when it arrived.
 
     Raises:
         InvalidRequestError: A value outside the document's bounds, both tokens, refused
@@ -78,5 +78,9 @@ async def get_posts_counts_recent(
         params["pagination_token"] = text("pagination_token", pagination_token)
     if granularity is not None:
         params["granularity"] = chosen("granularity", [granularity], Granularity)
-    raw = await client.get_json("/tweets/counts/recent", params=params)
-    return parse(GetPostsCountsRecentResponse, raw, source=SOURCE, endpoint="getPostsCountsRecent")
+    return await client.get_answer(
+        "/tweets/counts/recent",
+        params=params,
+        parse=GetPostsCountsRecentResponse,
+        endpoint="getPostsCountsRecent",
+    )

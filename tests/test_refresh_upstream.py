@@ -1,22 +1,26 @@
-"""``scripts/refresh_upstream.py``'s ``FETCHED.md`` and its writing, offline.
+"""``scripts/refresh_upstream.py``'s own part, offline: its ``Snapshot`` and its two hooks.
 
-Nothing here sends a request: ``render_fetched``, ``write_snapshot`` and ``compare`` take
-what a capture run fetched, here one row made up for the test alone, written under
-``tmp_path``, never to ``docs/upstream/``. ``OBSERVED.md`` is the one file under
-``docs/upstream/`` written by hand (conventions §3, sdk-core ADR-0028, decision 5), which
-the table lists in a row of its own where it exists.
+The fetch, the attribution check, ``FETCHED.md``, the write and ``--check`` are the frame's
+(``xippios.core.refresh``, sdk-core ADR-0062), and core's tests hold them. The tests here run
+the declaration over the committed files, as ``--check`` runs it over X's answers, and hold what
+``reduce`` refuses and what ``canonical`` reads past. Nothing here sends a request or writes
+under ``docs/upstream/``.
 """
 
+import dataclasses
 import importlib.util
+import json
 from pathlib import Path
 from types import ModuleType
 
+import httpx
 import pytest
+import respx
+from xippios.core.refresh import Page, Response, run
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts" / "refresh_upstream.py"
-FETCHED = "2026-11-20T09:00:00Z"
-HAND = "written by hand: what upstream does but never documents; not fetched or checked"
+UPSTREAM = ROOT / "docs" / "upstream"
 
 
 @pytest.fixture(scope="module")
@@ -29,72 +33,110 @@ def script() -> ModuleType:
     return module
 
 
-def a_row(script: ModuleType) -> object:
-    """A row of a page kept byte for byte, as a capture run makes one."""
-    response = script.Response(
-        url="https://docs.x.com/x-api/fundamentals/pagination.md",
+def document_page(script: ModuleType) -> Page:
+    """The page of the OpenAPI document."""
+    pages: tuple[Page, ...] = script.SNAPSHOT.pages
+    (page,) = [page for page in pages if page.url == script.SPEC_URL]
+    return page
+
+
+def test_the_snapshot_keeps_the_committed_files(script: ModuleType) -> None:
+    """15 pages, the HTML introduction alone without a file: every file under
+    ``docs/upstream/`` that is not ``FETCHED.md`` or, written by hand, ``OBSERVED.md``."""
+    pages = script.SNAPSHOT.pages
+    assert len(pages) == 15
+    assert [page.url for page in pages if page.file is None] == [script.DOCS_URL]
+    committed = {
+        path.relative_to(UPSTREAM).as_posix() for path in UPSTREAM.rglob("*") if path.is_file()
+    }
+    kept = {page.file for page in pages if page.file is not None}
+    assert kept == committed - {"FETCHED.md", "OBSERVED.md"}
+    assert script.SNAPSHOT.out == UPSTREAM
+
+
+def test_a_check_over_the_committed_files_finds_none_changed(
+    script: ModuleType, respx_mock: respx.MockRouter, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Each page holds its title and the statements recorded from it and states no other, one
+    request each and none with a key: a title, a statement or a word of ``VOCABULARY`` that the
+    script has wrong stops the run here.
+
+    NOT RECORDED: the committed files, read verbatim from the snapshot (conventions §10, kind
+    1), and the HTML introduction, which the snapshot keeps no copy of, composed of the link
+    that ``FETCHED.md`` records from its footer (kind 2).
+    """
+    (terms,) = [item for item in script.ATTRIBUTION if item.source == script.DOCS_URL]
+    footer = f'<html><footer><a href="{terms.link}">{terms.text}</a></footer></html>'
+    for page in script.SNAPSHOT.pages:
+        if page.file is None:
+            answer = httpx.Response(200, html=footer)
+        else:
+            kind = "application/json" if page.url == script.SPEC_URL else "text/markdown"
+            content = (UPSTREAM / page.file).read_bytes()
+            answer = httpx.Response(200, content=content, headers={"content-type": kind})
+        respx_mock.get(page.url).mock(return_value=answer)
+    run(dataclasses.replace(script.SNAPSHOT, pause=0), ["--check"])
+    printed = capsys.readouterr()
+    lines = (printed.out + printed.err).splitlines()
+    differ = {line.split("differs: ")[1] for line in lines if "differs: " in line}
+    assert differ <= {"FETCHED.md"}, "a row's measures and note are the capture's own"
+    assert lines[-1].startswith("15 requests sent")
+    assert not any("authorization" in call.request.headers for call in respx_mock.calls)
+
+
+@pytest.mark.parametrize(
+    ("body", "said"),
+    [
+        (b'{"openapi": "3.0.0", "info": {"title": "X Ads API"}}', "its info.title is not"),
+        (b'{"title": "X API v2"}', "it is not an OpenAPI 3 document"),
+        (b"[]", "it is not an OpenAPI 3 document"),
+        (b"<html></html>", "not usable JSON"),
+    ],
+)
+def test_another_document_at_the_documents_address_stops_the_run(
+    script: ModuleType, body: bytes, said: str
+) -> None:
+    """The body is an input of the test, not an answer from X."""
+    page = document_page(script)
+    answer = Response(
+        url=page.url,
         status=200,
-        body=b"# Pagination\n",
+        body=body,
+        content_type="application/json",
         etag=None,
         last_modified=None,
         redirects=(),
     )
-    page = script.Page(response.url, "pages/pagination.md", note="a note", title="Pagination")
-    return script.Row(page, response, response.body)
+    with pytest.raises(SystemExit, match=said):
+        script.SNAPSHOT.reduce(page, answer)
 
 
-def render(script: ModuleType, *, observed: bool) -> str:
-    text: str = script.render_fetched([a_row(script)], FETCHED, observed)
-    return text
+def test_the_check_reads_past_the_order_of_the_scope_lists_alone(script: ModuleType) -> None:
+    """X serves the scope lists of the document's security requirements in a new order on each
+    request: the committed document with each list turned round compares the same, and with
+    another change, or in another form, it does not. The other pages compare as written."""
+    page = document_page(script)
+    assert page.file is not None
+    committed = (UPSTREAM / page.file).read_bytes()
+    canonical = script.SNAPSHOT.canonical
 
+    def written(document: object) -> bytes:
+        return json.dumps(document, indent=2, ensure_ascii=False).encode("utf-8")
 
-def test_fetched_md_lists_observed_md_in_a_row_of_its_own(script: ModuleType) -> None:
-    """Once ``OBSERVED.md`` exists, the table lists it as written by hand."""
-    text = render(script, observed=True)
-    row = f"| {script.OBSERVED} | - | - | - | - | - | - | - | {HAND} |"
-    assert row in text.splitlines()
-    assert f"edited by hand but `{script.OBSERVED}`, where it exists" in " ".join(text.split())
-
-
-def test_fetched_md_has_no_row_of_observed_md_while_there_is_none(script: ModuleType) -> None:
-    text = render(script, observed=False)
-    assert f"| {script.OBSERVED} |" not in text
-
-
-def test_fetched_md_cites_the_standing_record_of_sdk_core(script: ModuleType) -> None:
-    """The two sentences the script writes cite sdk-core ADR-0028, which restates
-    sdk-core ADR-0003 at core 0.4.0, by the repository's name."""
-    text = " ".join(render(script, observed=False).split())
-    assert text.count("(sdk-core ADR-0028)") == 2
-    assert "ADR-0003" not in text
-
-
-def test_a_snapshot_leaves_observed_md_as_written_and_check_reads_it(
-    script: ModuleType, tmp_path: Path
-) -> None:
-    """The run writes its files and ``FETCHED.md`` and never touches the notes, and
-    ``--check`` renders the table with their row where the file exists."""
-    notes = tmp_path / script.OBSERVED
-    notes.write_text("# What X does but never documents\n", encoding="utf-8")
-    (tmp_path / "FETCHED.md").write_text("old\n", encoding="utf-8")
-    script.write_snapshot(tmp_path, [a_row(script)], render(script, observed=True))
-    assert notes.read_text(encoding="utf-8") == "# What X does but never documents\n"
-    assert (tmp_path / "pages/pagination.md").read_bytes() == b"# Pagination\n"
-    assert script.compare(tmp_path, [a_row(script)]) == []
-    notes.unlink()
-    assert script.compare(tmp_path, [a_row(script)]) == ["FETCHED.md"], "the row of a file gone"
-
-
-def test_no_page_is_kept_as_observed_md(
-    script: ModuleType, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """A page recorded as ``OBSERVED.md`` stops the run before any request."""
-    page = script.Page("https://docs.x.com/x-api/notes.md", script.OBSERVED)
-    monkeypatch.setattr(script, "PAGES", (page,))
-
-    def no_request(url: str, expect: int = 200) -> None:
-        raise AssertionError(f"a request was sent to {url}")
-
-    monkeypatch.setattr(script, "fetch", no_request)
-    with pytest.raises(SystemExit, match="written by hand"):
-        script.main(["--out", "unused"])
+    document = json.loads(committed)
+    assert written(document) == committed, "the form that X serves"
+    turned = 0
+    for path in document["paths"].values():
+        for operation in path.values():
+            for requirement in operation.get("security", []) if isinstance(operation, dict) else ():
+                for scopes in requirement.values():
+                    turned += scopes != scopes[::-1]
+                    scopes.reverse()
+    assert turned > 100
+    assert written(document) != committed
+    assert canonical(page, written(document)) == canonical(page, committed)
+    document["info"]["version"] = "0"
+    assert canonical(page, written(document)) != canonical(page, committed)
+    compact = json.dumps(json.loads(committed)).encode("utf-8")
+    assert canonical(page, compact) == compact
+    assert canonical(script.SNAPSHOT.pages[0], committed) == committed

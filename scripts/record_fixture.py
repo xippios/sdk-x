@@ -10,15 +10,21 @@ Run from the clone or a worktree, the key in the environment through direnv::
 the query parameters under the names the wire takes (``user.fields``, ``expansions``),
 sent in the order given; ``id`` of ``get_users_posts``, ``get_lists_posts`` and
 ``get_lists_members`` fills the path. ``--wrong-key`` sends ``Bearer not-a-valid-key``
-through a throwaway client instead of the key, to record the 401, which bills nothing.
+instead of the key, to record the 401, which bills nothing.
+
+The request, the scrub, the checks and the write are core's ``record``
+(``xippios.core.testing``, sdk-core ADR-0066), through the package's own client. The script
+adds what X's terms and prices ask of this source: the guard on the accounts and the fields
+and the estimate before the request, and the rewrite between core's scrub and its write
+(``step``).
 
 Spend. Before the request the recorder prints its estimate, an upper bound at the prices
 of ``docs/upstream/pages/pricing.md`` (snapshot of 2026-10-29): 0.005 USD a post and
 0.010 USD a user returned, a List's posts and members counted as posts and users, 0.010
 USD a ``GET /2/tweets/counts/all`` request and 0.005 USD a ``GET /2/tweets/counts/recent``
 request; ``GET /2/usage/tweets`` has no price on the page; a 4xx bills nothing, and a
-resource read earlier in the same UTC day is not billed again. It records through a client
-that never retries (``RetryPolicy(max_attempts=1)``), so a 5xx spends no second request.
+resource read earlier in the same UTC day is not billed again. Core sends a recording's
+request once, so a 5xx spends no second one.
 
 The accounts. Fixtures are recorded from @XDevelopers, @USDA and @FAO only (``ACCOUNTS``,
 https://github.com/xippios/sdk-x/pull/3). The recorder's guard covers what a request names,
@@ -82,11 +88,10 @@ parties beyond what it permits, and the Developer Policy permits Post, Direct Me
 User IDs (``docs/upstream/terms/``). So the recorder rewrites ``text``, ``description``,
 and the ``name``, ``username`` and ``location`` of every user other than the recorded
 accounts (@XDevelopers, @USDA, @FAO), by key on the ``Fixture`` before the write; counts
-stay as sent (https://github.com/xippios/sdk-x/pull/4). The ``Fixture`` is the one core's
-``fixture_from_response`` returns, without the headers that only identify a request, X's
-``x-transaction-id`` among them, and is rewritten before the one write, which core's
-``write_fixture`` makes (sdk-core ADR-0042, decision 4), the keys found at any depth of a
-JSON response body, ``includes``, ``entities`` and ``errors`` alike:
+stay as sent (https://github.com/xippios/sdk-x/pull/4). The ``Fixture`` is the one that core
+scrubbed, without the headers that only identify a request, X's ``x-transaction-id`` among
+them. The keys are found at any depth of a JSON response body, ``includes``, ``entities`` and
+``errors`` alike:
 
 - every ``text`` (a post's, a ``note_tweet``'s or ``note_post``'s) becomes ``[text
   rewritten]``;
@@ -95,47 +100,36 @@ JSON response body, ``includes``, ``entities`` and ``errors`` alike:
   in any letter case: ``username`` becomes ``[username rewritten]``, ``name`` ``[name
   rewritten]`` and ``location`` ``[location rewritten]``.
 
-Only text values are rewritten, so every placeholder is a string where a string was. Ids,
-times, metrics, ``lang``, booleans, enum values, the three accounts' names, handles,
-locations and URLs stay as sent; so does a body with nothing to rewrite, a counts answer
-or an error, byte for byte. The rewritten body is written compact, as X sends it. Before
-the write the recorder verifies, against the unrewritten body it holds in memory, that no
-rewritten value survives anywhere in the fixture (a substring of a decoded string of the
-body, of the URL or of a header value; the placeholders and ``REDACTED`` masked first);
-a survivor refuses the write, the message naming the key's path, never the value. The
-unrewritten body is never written.
+Only text values are rewritten, so every placeholder is a string where a string was, and a
+value that is its placeholder already stays. Ids, times, metrics, ``lang``, booleans, enum
+values, the three accounts' names, handles, locations and URLs stay as sent; so does a body
+with nothing to rewrite, a counts answer or an error, byte for byte. The rewritten body is
+written compact, as X sends it. The step returns each value that it replaced, without the
+white space around it, and core refuses the write where one is left in the URL, a header or
+the body, a decoded string of it included, the message naming the place and never the value
+(ADR-0066, decision 2). A value that only a placeholder holds, the word "rewritten" say, is
+refused too. The unrewritten body is never written.
 
-The key is read from ``X_API_KEY`` inside the script only, handed to the client and to
-core's ``Scrub(secrets=[key])``, whose verify refuses an exchange that still holds it,
-and never printed. Only the status, the method and path, the counts of what the answer
-holds and the ``x-rate-limit-*`` headers are printed.
+The key is read from ``X_API_KEY`` inside the script only, for core's
+``Scrub(secrets=[key])``, whose verify refuses an exchange that still holds it, and never
+printed. Only the status, the method and path, the counts of what the answer holds and the
+``x-rate-limit-*`` headers are printed.
 """
 
 import argparse
-import contextlib
-import dataclasses
 import json
 import os
 import re
 import sys
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-import httpx
-from xippios.core import AsyncClient, BearerAuth, RetryPolicy, sync
-from xippios.core.testing import (
-    REDACTED,
-    Fixture,
-    Scrub,
-    fixture_from_response,
-    fixture_path,
-    fixture_text,
-    write_fixture,
-)
+from xippios.core import KeyAuth
+from xippios.core.testing import Fixture, Scrub, fixture_path, fixture_text, record
 
-from xippios.x._client import API_KEY_ENV, SOURCE, config
+from xippios.x._client import API_KEY_ENV, SOURCE, auth, client
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = ROOT / "tests" / "fixtures"
@@ -222,8 +216,8 @@ _ID = re.compile(r"[0-9]{1,19}")
 class Operation:
     """One wrapped operation: its path relative to ``BASE_URL`` and the parameters taken.
 
-    ``params`` are the OpenAPI document's names, the ones the wrappers send: X takes them
-    (``post.fields``, recorded 2026-10-29; ``CLAUDE.md``, Paths, names and errors).
+    ``params`` are the OpenAPI document's names, the ones that the wrappers send
+    (``CLAUDE.md``, Paths, names and errors).
     """
 
     operation_id: str
@@ -522,83 +516,43 @@ def estimate(wrapper: str, params: dict[str, str], *, wrong_key: bool) -> tuple[
     return cost, uncounted
 
 
-def _rewrite(node: Any, path: str, originals: list[tuple[str, str]]) -> Any:
-    """``node`` with the rewrite applied, the rewritten values appended to ``originals``."""
+def _rewrite(node: Any, replaced: list[str]) -> Any:
+    """``node`` with the rewrite applied, each value that it replaced appended to ``replaced``."""
     if isinstance(node, list):
-        return [_rewrite(item, f"{path}[{index}]", originals) for index, item in enumerate(node)]
+        return [_rewrite(item, replaced) for item in node]
     if not isinstance(node, dict):
         return node
     other = isinstance(node.get("username"), str) and node["username"].lower() not in _ACCOUNTS
     result: dict[str, Any] = {}
     for key, value in node.items():
-        where = f"{path}.{key}"
-        rewrite = key in ("text", "description") or (other and key in _OF_OTHER_USERS)
-        if rewrite and isinstance(value, str):
-            originals.append((where, value))
-            result[key] = PLACEHOLDERS[key]
-        else:
-            result[key] = _rewrite(value, where, originals)
+        rewritten = key in ("text", "description") or (other and key in _OF_OTHER_USERS)
+        if not (rewritten and isinstance(value, str)):
+            result[key] = _rewrite(value, replaced)
+            continue
+        result[key] = PLACEHOLDERS[key]
+        if value != PLACEHOLDERS[key]:
+            replaced.append(value.strip())
     return result
 
 
-def rewrite(fixture: Fixture) -> tuple[Fixture, list[tuple[str, str]]]:
-    """The rewrite on ``fixture``: the rewritten fixture and each value rewritten with its path.
+def rewrite(fixture: Fixture) -> tuple[Fixture, list[str]]:
+    """The rewrite on ``fixture``: the rewritten fixture and each value that it replaced.
 
-    A body that is not JSON, or holds nothing to rewrite, is kept as sent, byte for byte.
+    The values are given without the white space around them, which a copy elsewhere in the
+    answer need not have. A body that is not JSON, or holds nothing to rewrite, is kept as
+    sent, byte for byte.
     """
-    body = fixture.response.body
-    if fixture.response.body_base64:
-        return fixture, []
     try:
-        decoded = json.loads(body)
+        decoded = json.loads(fixture.response.body)
     except ValueError:
         return fixture, []
-    originals: list[tuple[str, str]] = []
-    rewritten = _rewrite(decoded, "body", originals)
-    if not originals:
+    replaced: list[str] = []
+    rewritten = _rewrite(decoded, replaced)
+    if rewritten == decoded:
         return fixture, []
     text = json.dumps(rewritten, ensure_ascii=False, separators=(",", ":"))
     response = fixture.response.model_copy(update={"body": text})
-    return fixture.model_copy(update={"response": response}), originals
-
-
-def _strings(node: Any) -> Iterator[str]:
-    """Every key and string value of a decoded JSON document."""
-    if isinstance(node, str):
-        yield node
-    elif isinstance(node, dict):
-        for key, value in node.items():
-            yield str(key)
-            yield from _strings(value)
-    elif isinstance(node, list):
-        for item in node:
-            yield from _strings(item)
-
-
-def _masked(text: str) -> str:
-    for placeholder in (*PLACEHOLDERS.values(), REDACTED):
-        text = text.replace(placeholder, "\0")
-    return text
-
-
-def survivors(fixture: Fixture, originals: Sequence[tuple[str, str]]) -> list[str]:
-    """Paths of rewritten values still found in ``fixture``; never a value.
-
-    Searched: every decoded string of the response body (so a value behind a JSON escape
-    is found), the body's raw text, the request URL and every header value, each with
-    the placeholders and ``REDACTED`` masked first.
-    """
-    places = [fixture.request.url, fixture.response.body]
-    places += [value for _, value in fixture.response.headers]
-    with contextlib.suppress(ValueError):
-        places += list(_strings(json.loads(fixture.response.body)))
-    masked = [_masked(text) for text in places]
-    found = []
-    for where, value in originals:
-        needle = value.strip()
-        if needle and needle not in PLACEHOLDERS.values() and any(needle in t for t in masked):
-            found.append(where)
-    return found
+    return fixture.model_copy(update={"response": response}), replaced
 
 
 def unknown_answered(wrapper: str, fixture: Fixture) -> str | None:
@@ -611,24 +565,36 @@ def unknown_answered(wrapper: str, fixture: Fixture) -> str | None:
     if wrapper == "get_users_by_usernames":
         users = data if isinstance(data, list) else []
         if any(not _three(user) for user in users):
-            return "the unknown username belongs to an account; nothing is written"
+            return "the unknown username belongs to an account"
     if wrapper == "get_users_posts" and data:
-        return "the unknown id has posts; nothing is written"
+        return "the unknown id has posts"
     if wrapper in _LIST_WRAPPERS and data:
-        return "the unknown List id names a List with posts or members; nothing is written"
+        return "the unknown List id names a List with posts or members"
     return None
 
 
-async def exchange_async(client: AsyncClient, path: str, params: dict[str, str]) -> httpx.Response:
-    """One GET through ``client``; an error status is returned, not raised."""
-    return await client.request("GET", path, params=params, raise_on_error=False)
+def step(wrapper: str, *, unknown: bool) -> Callable[[Fixture], tuple[Fixture, list[str]]]:
+    """The step that core's ``record`` runs on the scrubbed fixture, before its write.
 
+    It rewrites (``rewrite``) and gives core each value that it replaced, which core then
+    looks for in what it would write. It refuses, with ``ValueError``, an answer to
+    ``--unknown`` that found someone and a fixture over ``MAX_FIXTURE_BYTES``.
+    """
 
-exchange = sync(exchange_async)
+    def run(fixture: Fixture) -> tuple[Fixture, list[str]]:
+        found = unknown_answered(wrapper, fixture) if unknown else None
+        if found:
+            raise ValueError(found)
+        rewritten, replaced = rewrite(fixture)
+        if len(fixture_text(rewritten).encode("utf-8")) > MAX_FIXTURE_BYTES:
+            raise ValueError("the fixture is over 256 KiB; narrow the request")
+        return rewritten, replaced
+
+    return run
 
 
 def _summary(fixture: Fixture) -> str:
-    """Counts of what the answer holds, and the rate-limit headers; never content."""
+    """Counts of what the fixture holds, and the rate-limit headers; never content."""
     parts = [f"HTTP {fixture.response.status}"]
     try:
         body = json.loads(fixture.response.body)
@@ -645,11 +611,12 @@ def _summary(fixture: Fixture) -> str:
     parts += [
         f"{name}: {headers[name]}" for name in sorted(headers) if name.startswith("x-rate-limit")
     ]
-    return ", ".join(parts)
+    marked = sum(fixture.response.body.count(text) for text in PLACEHOLDERS.values())
+    return ", ".join([*parts, f"{marked} values rewritten"])
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """Refuse or record, scrub and rewrite in memory, verify, write; the exit status."""
+    """Refuse before the request, or print the estimate and record; the exit status."""
     args = parse_args(argv)
     refused = refusal(args.wrapper, args.params, unknown=args.unknown)
     if refused:
@@ -674,41 +641,29 @@ def main(argv: Sequence[str] | None = None) -> int:
             f"estimate: at most {cost:.3f} USD{note} (pages/pricing.md, 2026-10-29; a 4xx bills "
             "nothing; a resource read earlier this UTC day is not billed again)"
         )
-    once = dataclasses.replace(config, retry=RetryPolicy(max_attempts=1))
     key = os.environ.get(API_KEY_ENV, "")
-    if args.wrong_key:
-        auth = BearerAuth(API_KEY_ENV, key=WRONG_KEY, source=SOURCE)
-    elif not key:
+    if not key and not args.wrong_key:
         print(f"not recorded: {API_KEY_ENV} is not set")  # noqa: T201
         return 1
-    else:
-        auth = BearerAuth(API_KEY_ENV, source=SOURCE)
-    client = AsyncClient(once, auth=auth)
-    response = exchange(client, request_path, params)
-    print(f"GET {response.request.url.path}")  # noqa: T201
+    wrong = KeyAuth(API_KEY_ENV, location="bearer", key=WRONG_KEY, source=SOURCE)
     try:
-        scrubbed = fixture_from_response(response, scrub=Scrub(secrets=[key] if key else []))
-    except ValueError as refused_by_scrub:  # names where, never a value
-        print(f"not written {path.relative_to(ROOT)}: {refused_by_scrub}")  # noqa: T201
-        return 1
-    print(_summary(scrubbed))  # noqa: T201
-    if args.unknown:
-        found = unknown_answered(args.wrapper, scrubbed)
-        if found:
-            print(f"not written {path.relative_to(ROOT)}: {found}")  # noqa: T201
-            return 1
-    fixture, originals = rewrite(scrubbed)
-    left = survivors(fixture, originals)
-    if left:
+        fixture = record(
+            client,
+            request_path,
+            path,
+            params=params,
+            scrub=Scrub(secrets=[key] if key else []),
+            auth=wrong if args.wrong_key else auth,
+            rewrite=step(args.wrapper, unknown=args.unknown),
+        )
+    except ValueError as refused_after_the_request:  # names the place, never a value
         print(  # noqa: T201
-            f"not written {path.relative_to(ROOT)}: rewritten values survive at " + ", ".join(left)
+            f"not written {path.relative_to(ROOT)}, though the request was sent: "
+            f"{refused_after_the_request}"
         )
         return 1
-    if len(fixture_text(fixture).encode("utf-8")) > MAX_FIXTURE_BYTES:
-        print(f"not written {path.relative_to(ROOT)}: over 256 KiB; narrow the request")  # noqa: T201
-        return 1
-    write_fixture(fixture, path)
-    print(f"written {path.relative_to(ROOT)}: {len(originals)} values rewritten")  # noqa: T201
+    print(f"GET /2{request_path}: {_summary(fixture)}")  # noqa: T201
+    print(f"written {path.relative_to(ROOT)}")  # noqa: T201
     return 0
 
 

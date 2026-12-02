@@ -6,13 +6,14 @@ import time
 import httpx
 from xippios.core import (
     AsyncClient,
-    BearerAuth,
     ClientConfig,
     EnvVar,
     InvalidRequestError,
+    KeyAuth,
     NotFoundError,
     RateLimit,
     RateLimitError,
+    RetryPolicy,
     XippiosError,
     request_description,
 )
@@ -56,8 +57,8 @@ _SNIPPET = 300
 
 # X's paging cursors are data, not credentials: core's rule takes ``token`` as a whole word,
 # so without these ``meta.request``, a recorded fixture and replay would read them REDACTED.
-register_data_name("next_token")
-register_data_name("pagination_token")
+register_data_name("next_token", source=SOURCE)
+register_data_name("pagination_token", source=SOURCE)
 
 
 def _payload(response: httpx.Response) -> dict[str, object]:
@@ -135,14 +136,14 @@ def classify(response: httpx.Response) -> XippiosError | None:
       cycle, whose start the answer does not give.
     - A 429, or a ``rate-limit-exceeded`` problem at any 4xx: ``RateLimitError`` with
       ``retry_after`` the seconds until ``x-rate-limit-reset`` (a Unix timestamp; never
-      negative), else ``RATE_LIMIT_WINDOW`` (900 s). Retries wait it out up to the
-      policy's ``backoff_max``; beyond that the error reaches the caller (sdk-core ADR-0033).
+      negative), else ``RATE_LIMIT_WINDOW`` (900 s). The client waits none of it out: the
+      error reaches the caller, who knows when to ask again (sdk-core ADR-0033).
     - A 400, or an ``invalid-request`` problem at any 4xx: ``InvalidRequestError`` with
       upstream's words, since the caller has to change the request (sdk-core ADR-0007).
     - A 404, or a ``resource-not-found`` problem at any 4xx: ``NotFoundError``.
     - Everything else falls through to core's mapping: a 401 or 403 becomes
       ``AuthError`` (the keyless and the wrong-key 401 answer ``Unauthorized``), a 5xx
-      ``UpstreamError``, retried.
+      ``UpstreamError``.
     """
     status = response.status_code
     if status < 400:
@@ -182,6 +183,9 @@ config = ClientConfig(
     version=__version__,
     base_url=BASE_URL,
     rate_limit=RATE_LIMIT,
+    # X bills a read, so each is sent once: a second attempt after an answer that was lost on
+    # its way could be billed again (sdk-core ADR-0061, decision 10).
+    retry=RetryPolicy(max_attempts=1),
     classify=classify,
 )
 
@@ -189,7 +193,7 @@ config = ClientConfig(
 # answered by classify alone (https://github.com/xippios/sdk-x/pull/3).
 
 # The key is read from the environment on the first request, never at import.
-auth = BearerAuth(API_KEY_ENV, source=SOURCE)
+auth = KeyAuth(API_KEY_ENV, location="bearer", source=SOURCE)
 client = AsyncClient(config, auth=auth)
 
 __all__ = [

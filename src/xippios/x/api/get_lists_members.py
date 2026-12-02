@@ -19,9 +19,9 @@ which ``UserPublicMetrics`` reads as ``post_count``. Price: 0.010 USD a User ret
 import re
 from collections.abc import Sequence
 
-from xippios.core import parse
+from xippios.core import Answer
 
-from xippios.x._client import SOURCE, client
+from xippios.x._client import client
 from xippios.x.api._query import bounded, chosen, matching
 from xippios.x.models import GetListsMembersResponse, PostField, UserExpansion, UserField
 
@@ -38,7 +38,7 @@ async def get_lists_members(
     user_fields: Sequence[UserField] | None = None,
     expansions: Sequence[UserExpansion] | None = None,
     post_fields: Sequence[PostField] | None = None,
-) -> GetListsMembersResponse:
+) -> Answer[GetListsMembersResponse]:
     """``getListsMembers``: one page of the X users who are members of a List.
 
     Args:
@@ -56,7 +56,8 @@ async def get_lists_members(
             ``[PostField.CREATED_AT, PostField.LANG]``.
 
     Returns:
-        One page: the members in ``data``, ``meta.next_token`` for the next page.
+        The ``Answer``: in ``payload`` one page, the members in ``data`` and
+        ``meta.next_token`` for the next page; in ``retrieved_at`` when it arrived.
 
     Raises:
         InvalidRequestError: A value outside the document's bounds, refused before the
@@ -76,5 +77,6 @@ async def get_lists_members(
     if post_fields is not None:
         params["post.fields"] = chosen("post.fields", post_fields, PostField)
     path = f"/lists/{matching('id', id, _LIST_ID)}/members"
-    raw = await client.get_json(path, params=params)
-    return parse(GetListsMembersResponse, raw, source=SOURCE, endpoint="getListsMembers")
+    return await client.get_answer(
+        path, params=params, parse=GetListsMembersResponse, endpoint="getListsMembers"
+    )

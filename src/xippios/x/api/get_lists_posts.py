@@ -23,9 +23,9 @@ lists.
 import re
 from collections.abc import Sequence
 
-from xippios.core import parse
+from xippios.core import Answer
 
-from xippios.x._client import SOURCE, client
+from xippios.x._client import client
 from xippios.x.api._query import bounded, chosen, matching, text
 from xippios.x.models import GetListsPostsResponse, PostExpansion, PostField, UserField
 
@@ -42,7 +42,7 @@ async def get_lists_posts(
     post_fields: Sequence[PostField] | None = None,
     expansions: Sequence[PostExpansion] | None = None,
     user_fields: Sequence[UserField] | None = None,
-) -> GetListsPostsResponse:
+) -> Answer[GetListsPostsResponse]:
     """``getListsPosts``: one page of the posts of an X List's members, newest first.
 
     Args:
@@ -60,7 +60,8 @@ async def get_lists_posts(
             ``[UserField.CREATED_AT]``.
 
     Returns:
-        One page: the Posts in ``data``, ``meta.next_token`` for the next page.
+        The ``Answer``: in ``payload`` one page, the Posts in ``data`` and
+        ``meta.next_token`` for the next page; in ``retrieved_at`` when it arrived.
 
     Raises:
         InvalidRequestError: A value outside the document's bounds, refused before the
@@ -80,5 +81,6 @@ async def get_lists_posts(
     if user_fields is not None:
         params["user.fields"] = chosen("user.fields", user_fields, UserField)
     path = f"/lists/{matching('id', id, _LIST_ID)}/tweets"
-    raw = await client.get_json(path, params=params)
-    return parse(GetListsPostsResponse, raw, source=SOURCE, endpoint="getListsPosts")
+    return await client.get_answer(
+        path, params=params, parse=GetListsPostsResponse, endpoint="getListsPosts"
+    )

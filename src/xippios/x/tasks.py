@@ -6,7 +6,8 @@ is ranked, stored, projected or collected across pages, and the nouns are the Op
 document's, posts, users and Lists (https://github.com/xippios/sdk-x/pull/8). Paging
 is the caller's, through the token parameter the operation names (``pagination_token``
 or ``next_token``) and the ``next_token`` of the previous page's ``meta``
-(``result.data.meta.next_token``).
+(``result.data.meta.next_token``). A call sends its one request once: the client repeats
+none, since X bills a read (sdk-core ADR-0061, decision 10).
 
 Spend per call, at the prices of ``docs/upstream/pages/pricing.md`` (snapshot of
 2026-10-29), a post or user read again the same UTC day not billed again (a soft
@@ -28,7 +29,7 @@ times as much (ADR-0001, decision 4; https://github.com/xippios/sdk-core/issues/
 
 Release metadata, the same for every task: ``meta.source`` is the source slug ``"x"``,
 ``meta.endpoint`` the operation's id (``getUsersPosts``), ``meta.retrieved_at`` the time
-the answer arrived (the client caches nothing), ``meta.request`` the parameters sent,
+the answer arrived, the wrapper's ``Answer.retrieved_at``, ``meta.request`` the parameters sent,
 under the names X takes (``user.fields``, ``max_results``), a paging token as sent, since
 ``_client.py`` declares X's cursors data, and ``meta.total`` ``None``: X reports no count
 of the records matching a request, only ``result_count``, the items of this page
@@ -50,7 +51,7 @@ from collections.abc import Mapping, Sequence
 from datetime import datetime
 from typing import Any, Literal
 
-from xippios.core import NotFoundError, Result, ResultCap, ResultMeta, sync
+from xippios.core import Answer, NotFoundError, Result, ResultCap, ResultMeta, sync
 
 from xippios.x import api
 from xippios.x._client import SOURCE
@@ -63,7 +64,6 @@ from xippios.x.models import (
     GetUsersPostsResponse,
     Granularity,
     PostField,
-    Problem,
     SearchPostsRecentResponse,
     UsageField,
     UserExpansion,
@@ -84,6 +84,18 @@ __all__ = [  # noqa: RUF022
 # A task named here is Python-only: no tool, no route; the adapters skip it (sdk-core ADR-0040
 # decision 4).
 BULK_TASKS: frozenset[str] = frozenset()
+
+MCP_INSTRUCTIONS = (
+    "X API v2 via xippios. Tools are read-only. Each call sends one request to X, and an "
+    "answer with data spends the key's prepaid X credits: a tool's description gives its "
+    "price, so ask for no more than the question needs. x_get_users turns usernames into the "
+    "user ids that x_get_user_posts takes. Posts and counts come one page a call: where "
+    "data.meta holds a next_token, the same call with that token, as pagination_token in "
+    "x_get_user_posts and x_get_list_posts and as next_token in x_search_recent_posts and "
+    "x_count_posts, returns the next page and spends again."
+)
+"""The server's instructions, which an agent reads before it picks a tool: the spend, the order
+of the tools and the paging (https://github.com/xippios/sdk-x/issues/29)."""
 
 MCP_CAPS: Mapping[str, ResultCap] = {
     "get_users": ResultCap(
@@ -191,25 +203,32 @@ def _values(fields: Sequence[Any]) -> list[str]:
     return [str(field) for field in fields]
 
 
-def _meta(endpoint: str, request: dict[str, Any]) -> ResultMeta:
-    """The meta every task gives: no ``published_at``, no ``vintage``, no ``total``."""
-    return ResultMeta(source=SOURCE, endpoint=endpoint, request=request)
+def _result[T](answer: Answer[T], endpoint: str, request: dict[str, Any]) -> Result[T]:
+    """The page with the meta every task gives.
+
+    It holds the time the page arrived, and no ``published_at``, no ``vintage`` and no
+    ``total``.
+    """
+    meta = ResultMeta(
+        source=SOURCE, endpoint=endpoint, retrieved_at=answer.retrieved_at, request=request
+    )
+    return Result(data=answer.payload, meta=meta)
 
 
 def _when(name: str, value: datetime | None) -> str | None:
     return None if value is None else instant(name, value)
 
 
-def _absent(where: str, data: object, errors: Sequence[Problem] | None) -> None:
+def _absent(where: str, page: GetUsersPostsResponse | GetListsPostsResponse) -> None:
     """Raise ``NotFoundError`` for a page without ``data`` whose problems are all not-found.
 
     ``where`` is the request's method and path, e.g. ``GET /2/users/61853389/tweets``, as
     conventions §5 asks of an error's text; never its query.
     """
-    if data or not errors:
+    if page.data or not page.errors:
         return
-    if all(problem.type.rstrip("/").rsplit("/", 1)[-1] == _NOT_FOUND for problem in errors):
-        said = "; ".join(problem.detail for problem in errors)
+    if all(problem.type.rstrip("/").rsplit("/", 1)[-1] == _NOT_FOUND for problem in page.errors):
+        said = "; ".join(problem.detail for problem in page.errors)
         raise NotFoundError(f"X found nothing (HTTP 200 from {where}): {said}", source=SOURCE)
 
 
@@ -230,9 +249,10 @@ async def get_users_async(
     """Get X users by username: profile, creation date, public metrics and verified type.
 
     One request (``GET /2/users/by``) for up to 100 usernames. The users found are in
-    ``data``, each with ``id`` (which ``get_user_posts`` takes), ``name``, ``username``,
-    ``created_at``, ``description``, ``location``, ``protected``, ``public_metrics``
-    (followers, following, posts, lists, likes, media), ``verified_type`` and ``url``.
+    ``data``, each with ``id`` (which ``get_user_posts``, over MCP the tool
+    ``x_get_user_posts``, takes), ``name``, ``username``, ``created_at``, ``description``,
+    ``location``, ``protected``, ``public_metrics`` (followers, following, posts, lists,
+    likes, media), ``verified_type`` and ``url``.
     Each username X does not find is a problem in ``errors``, named by its
     ``resource_id``; when X finds none, the page holds the problems and no ``data``.
     Price: 0.010 USD a user found, and 0.005 USD more a user with ``expansions``: at most
@@ -248,7 +268,7 @@ async def get_users_async(
     """
     expanded = None if expansions is None else _expansions(expansions)
     post_fields = None if expanded is None else POST_FIELDS
-    page = await api.get_users_by_usernames(
+    answer = await api.get_users_by_usernames(
         usernames, user_fields=USER_FIELDS, expansions=expanded, post_fields=post_fields
     )
     request = {
@@ -257,7 +277,7 @@ async def get_users_async(
         "expansions": None if expanded is None else _values(expanded),
         "post.fields": None if post_fields is None else _values(post_fields),
     }
-    return Result(data=page, meta=_meta("getUsersByUsernames", request))
+    return _result(answer, "getUsersByUsernames", request)
 
 
 get_users = sync(get_users_async)
@@ -293,7 +313,7 @@ async def get_user_posts_async(
             2010-11-06, e.g. ``"2026-10-01T00:00:00Z"``; ``None`` sets no bound.
         end_time: The newest creation time, likewise, e.g. ``"2026-10-29T00:00:00Z"``.
     """
-    page = await api.get_users_posts(
+    answer = await api.get_users_posts(
         id,
         max_results=max_results,
         pagination_token=pagination_token,
@@ -301,7 +321,7 @@ async def get_user_posts_async(
         end_time=end_time,
         post_fields=POST_FIELDS,
     )
-    _absent(f"GET /2/users/{id}/tweets", page.data, page.errors)
+    _absent(f"GET /2/users/{id}/tweets", answer.payload)
     request = {
         "id": id,
         "max_results": max_results,
@@ -310,7 +330,7 @@ async def get_user_posts_async(
         "end_time": _when("end_time", end_time),
         "post.fields": _values(POST_FIELDS),
     }
-    return Result(data=page, meta=_meta("getUsersPosts", request))
+    return _result(answer, "getUsersPosts", request)
 
 
 get_user_posts = sync(get_user_posts_async)
@@ -352,7 +372,7 @@ async def search_recent_posts_async(
         end_time: The newest creation time, likewise, e.g. ``"2026-10-29T12:00:00Z"``.
     """
     sent = _query(query, SEARCH_QUERY_LIMIT)
-    page = await api.search_posts_recent(
+    answer = await api.search_posts_recent(
         sent,
         max_results=max_results,
         next_token=next_token,
@@ -368,7 +388,7 @@ async def search_recent_posts_async(
         "end_time": _when("end_time", end_time),
         "post.fields": _values(POST_FIELDS),
     }
-    return Result(data=page, meta=_meta("searchPostsRecent", request))
+    return _result(answer, "searchPostsRecent", request)
 
 
 search_recent_posts = sync(search_recent_posts_async)
@@ -410,7 +430,7 @@ async def count_posts_async(
         end_time: The newest time counted, likewise, e.g. ``"2026-10-29T00:00:00Z"``.
     """
     sent = _query(query, COUNTS_QUERY_LIMIT)
-    page = await api.get_posts_counts_all(
+    answer = await api.get_posts_counts_all(
         sent,
         granularity=granularity,
         next_token=next_token,
@@ -424,7 +444,7 @@ async def count_posts_async(
         "start_time": _when("start_time", start_time),
         "end_time": _when("end_time", end_time),
     }
-    return Result(data=page, meta=_meta("getPostsCountsAll", request))
+    return _result(answer, "getPostsCountsAll", request)
 
 
 count_posts = sync(count_posts_async)
@@ -457,17 +477,17 @@ async def get_list_posts_async(
             page's ``meta`` (``data.meta.next_token``); ``None``, the default, returns the
             newest page. ``meta.request`` keeps it as sent.
     """
-    page = await api.get_lists_posts(
+    answer = await api.get_lists_posts(
         id, max_results=max_results, pagination_token=pagination_token, post_fields=POST_FIELDS
     )
-    _absent(f"GET /2/lists/{id}/tweets", page.data, page.errors)
+    _absent(f"GET /2/lists/{id}/tweets", answer.payload)
     request = {
         "id": id,
         "max_results": max_results,
         "pagination_token": pagination_token,
         "post.fields": _values(POST_FIELDS),
     }
-    return Result(data=page, meta=_meta("getListsPosts", request))
+    return _result(answer, "getListsPosts", request)
 
 
 get_list_posts = sync(get_list_posts_async)
@@ -489,7 +509,7 @@ async def get_usage_async(*, days: int = 7) -> Result[GetUsageResponse]:
     """
     answer = await api.get_usage(days=days, usage_fields=USAGE_FIELDS)
     request = {"days": days, "usage.fields": _values(USAGE_FIELDS)}
-    return Result(data=answer, meta=_meta("getUsage", request))
+    return _result(answer, "getUsage", request)
 
 
 get_usage = sync(get_usage_async)

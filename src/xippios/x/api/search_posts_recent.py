@@ -31,9 +31,9 @@ import re
 from collections.abc import Sequence
 from datetime import datetime
 
-from xippios.core import parse
+from xippios.core import Answer
 
-from xippios.x._client import SOURCE, client
+from xippios.x._client import client
 from xippios.x.api._query import at_most_one, bounded, chosen, instant, matching, text
 from xippios.x.models import (
     PostExpansion,
@@ -62,7 +62,7 @@ async def search_posts_recent(
     post_fields: Sequence[PostField] | None = None,
     expansions: Sequence[PostExpansion] | None = None,
     user_fields: Sequence[UserField] | None = None,
-) -> SearchPostsRecentResponse:
+) -> Answer[SearchPostsRecentResponse]:
     """``searchPostsRecent``: one page of X posts of the last seven days matching a query.
 
     Args:
@@ -91,8 +91,9 @@ async def search_posts_recent(
             ``[UserField.CREATED_AT]``.
 
     Returns:
-        One page: the Posts in ``data``, ``meta.next_token`` for the next page,
-        ``meta.newest_id`` and ``meta.oldest_id``.
+        The ``Answer``: in ``payload`` one page, the Posts in ``data``,
+        ``meta.next_token`` for the next page, ``meta.newest_id`` and ``meta.oldest_id``;
+        in ``retrieved_at`` when it arrived.
 
     Raises:
         InvalidRequestError: A value outside the document's bounds, two parameters of
@@ -127,5 +128,9 @@ async def search_posts_recent(
         params["expansions"] = chosen("expansions", expansions, PostExpansion)
     if user_fields is not None:
         params["user.fields"] = chosen("user.fields", user_fields, UserField)
-    raw = await client.get_json("/tweets/search/recent", params=params)
-    return parse(SearchPostsRecentResponse, raw, source=SOURCE, endpoint="searchPostsRecent")
+    return await client.get_answer(
+        "/tweets/search/recent",
+        params=params,
+        parse=SearchPostsRecentResponse,
+        endpoint="searchPostsRecent",
+    )
