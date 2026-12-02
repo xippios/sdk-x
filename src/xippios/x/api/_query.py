@@ -6,7 +6,7 @@ document's ``style: form`` with ``explode: false`` has it; a time in RFC 3339 wi
 the parameter (``minItems``, ``maxItems``, ``pattern``, ``enum``, ``uniqueItems``,
 ``minimum``, ``maximum``, ``minLength``, ``maxLength``), or two parameters given where the
 document allows "at most one of" them, with ``InvalidRequestError`` naming the parameter
-(conventions §5).
+and saying that nothing was sent (conventions §5).
 """
 
 import re
@@ -21,8 +21,9 @@ from xippios.x._client import SOURCE
 __all__ = ["at_most_one", "bounded", "chosen", "instant", "listed", "matching", "text"]
 
 
-def _refuse(message: str) -> InvalidRequestError:
-    return InvalidRequestError(message, source=SOURCE)
+def _refuse(problem: str) -> InvalidRequestError:
+    """The refusal of a call as given, ``problem`` its first sentence without the full stop."""
+    return InvalidRequestError(f"{problem}. Nothing was sent.", source=SOURCE)
 
 
 def listed(name: str, values: Sequence[str], *, max_items: int, pattern: re.Pattern[str]) -> str:
