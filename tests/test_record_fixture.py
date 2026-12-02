@@ -1,9 +1,12 @@
-"""The recorder: its rewrite and its verify, the accounts it refuses, its estimate.
+"""The recorder's own part: its rewrite, the accounts it refuses, its estimate.
 
-The rewrite is tested on recorded fixtures changed in memory: their placeholders are put
-back to made-up text, standing for the text X sent, which the recorder never wrote, and
-one test adds a made-up user who is not one of the three accounts. The end-to-end test
-records through ``respx`` into a temporary directory, never into ``tests/fixtures/``.
+The request, the scrub, the check of the replaced values and the write are core's ``record``,
+which core's tests hold (sdk-core ADR-0066). The rewrite step is tested through core's
+``fixture_from_response``, which runs it as ``record`` does, on recorded fixtures as they stand
+and changed in memory: their placeholders are put back to made-up text, standing for the text
+X sent, which the recorder never wrote, and one test adds a made-up user who is not one of the
+three accounts. The end-to-end tests record through ``respx`` into a temporary directory, never
+into ``tests/fixtures/``.
 """
 
 import importlib.util
@@ -15,7 +18,14 @@ from typing import Any
 import httpx
 import pytest
 import respx
-from xippios.core.testing import Fixture, fixture_path, fixture_text, load_fixture
+from xippios.core.testing import (
+    Fixture,
+    fixture_from_response,
+    fixture_path,
+    fixture_text,
+    load_fixture,
+    response_from_fixture,
+)
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "record_fixture.py"
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -51,8 +61,15 @@ def loaded(wrapper: str, case: str) -> Fixture:
 
 
 def with_body(fixture: Fixture, body: Any) -> Fixture:
+    """``fixture`` with ``body``, which is an input of the test, not an answer from X."""
     response = fixture.response.model_copy(update={"body": json.dumps(body)})
     return fixture.model_copy(update={"response": response})
+
+
+def stepped(recorder: ModuleType, wrapper: str, fixture: Fixture) -> Fixture:
+    """``fixture`` through the step as core's ``record`` runs it, between scrub and write."""
+    step = recorder.step(wrapper, unknown=False)
+    return fixture_from_response(response_from_fixture(fixture), rewrite=step)
 
 
 def unrewritten(fixture: Fixture) -> tuple[Fixture, list[str]]:
@@ -72,42 +89,47 @@ def unrewritten(fixture: Fixture) -> tuple[Fixture, list[str]]:
     return with_body(fixture, walk(json.loads(fixture.response.body))), made_up
 
 
-def test_the_rewrite_leaves_no_text_of_a_users_answer(recorder: ModuleType) -> None:
+def test_every_recorded_fixture_passes_the_step_unchanged(recorder: ModuleType) -> None:
+    """The 24 recorded fixtures hold placeholders where X sent text, which the step leaves and
+    does not call replaced: core would find each of them and refuse the write."""
+    paths = sorted(FIXTURES.glob("*/*.json"))
+    assert len(paths) == 24
+    for path in paths:
+        fixture = load_fixture(path)
+        step = recorder.step(path.parent.name, unknown=path.stem == "unknown_id")
+        rewritten, replaced = step(fixture)
+        assert replaced == [], path.stem
+        assert fixture_text(rewritten).encode("utf-8") == path.read_bytes(), path.stem
+        through = fixture_from_response(response_from_fixture(fixture), rewrite=step)
+        assert through.response.body == fixture.response.body, path.stem
+
+
+def test_the_rewrite_gives_every_recorded_body_back(recorder: ModuleType) -> None:
+    """Made-up text in place of each placeholder comes back as the recorded body, byte for
+    byte, and the step names each text that it replaced."""
+    rewritten = 0
+    for path in sorted(FIXTURES.glob("*/*.json")):
+        recorded = load_fixture(path)
+        fixture, made_up = unrewritten(recorded)
+        if not made_up:
+            continue
+        rewritten += 1
+        _, replaced = recorder.step(path.parent.name, unknown=False)(fixture)
+        assert sorted(replaced) == sorted(made_up), path.stem
+        after = stepped(recorder, path.parent.name, fixture)
+        assert after.response.body == recorded.response.body, path.stem
+    assert rewritten == 12
+
+
+def test_the_rewrite_keeps_what_names_the_three_accounts(recorder: ModuleType) -> None:
     """Three accounts with their most recent posts: descriptions and texts rewritten, the
-    three accounts' names, handles and locations, ids and metrics as sent."""
+    three accounts' names and handles as sent."""
     fixture, made_up = unrewritten(loaded("get_users_by_usernames", "three_accounts"))
     assert len(made_up) == 6
-    rewritten, originals = recorder.rewrite(fixture)
-    assert sorted(value for _, value in originals) == sorted(made_up)
-    assert recorder.survivors(rewritten, originals) == []
-    text = rewritten.model_dump_json()
-    assert not any(value in text for value in made_up)
-    body = json.loads(rewritten.response.body)
-    assert body == json.loads(loaded("get_users_by_usernames", "three_accounts").response.body)
-    assert {user["username"] for user in body["data"]} == {"XDevelopers", "USDA", "FAO"}
-
-
-def test_the_rewrite_covers_every_answer_with_text(recorder: ModuleType) -> None:
-    cases = [
-        ("get_users_by_usernames", "partial_errors"),
-        ("get_users_by_usernames", "xdevelopers_post_fields"),
-        ("get_posts_by_ids", "most_recent_three"),
-        ("get_users_posts", "xdevelopers_ten"),
-        ("get_users_posts", "usda_ten"),
-        ("get_users_posts", "fao_ten"),
-        ("search_posts_recent", "usda_ten"),
-        ("search_posts_recent", "usda_ten_page_2"),
-        ("get_lists_posts", "xdevelopers_list_ten"),
-        ("get_lists_members", "xdevelopers_list_ten"),
-    ]
-    for case in cases:
-        recorded = loaded(*case)
-        fixture, made_up = unrewritten(recorded)
-        assert made_up, case
-        rewritten, originals = recorder.rewrite(fixture)
-        assert len(originals) == len(made_up), case
-        assert recorder.survivors(rewritten, originals) == [], case
-        assert json.loads(rewritten.response.body) == json.loads(recorded.response.body), case
+    after = stepped(recorder, "get_users_by_usernames", fixture)
+    users = json.loads(after.response.body)["data"]
+    assert {user["username"] for user in users} == {"XDevelopers", "USDA", "FAO"}
+    assert {user["description"] for user in users} == {"[description rewritten]"}
 
 
 def test_the_rewrite_reaches_other_users_and_mentions(recorder: ModuleType) -> None:
@@ -126,8 +148,7 @@ def test_the_rewrite_reaches_other_users_and_mentions(recorder: ModuleType) -> N
     body["includes"]["tweets"][0]["entities"] = {
         "mentions": [{"start": 0, "end": 15, "username": "made_up_handle", "id": "12"}]
     }
-    rewritten, originals = recorder.rewrite(with_body(fixture, body))
-    assert recorder.survivors(rewritten, originals) == []
+    rewritten = stepped(recorder, "get_users_by_usernames", with_body(fixture, body))
     after = json.loads(rewritten.response.body)
     (user,) = after["includes"]["users"]
     assert (user["username"], user["name"], user["location"]) == (
@@ -143,63 +164,46 @@ def test_the_rewrite_reaches_other_users_and_mentions(recorder: ModuleType) -> N
 
 
 @pytest.mark.parametrize(
-    "case",
+    ("field", "text", "place"),
     [
-        ("get_posts_counts_all", "usda_by_day"),
-        ("get_posts_counts_all", "usda_by_day_page_2"),
-        ("get_posts_counts_all", "usda_originals_by_day"),
-        ("get_posts_counts_all", "granularity_week"),
-        ("get_users_by_usernames", "wrong_key"),
-        ("get_users_posts", "unknown_id"),
-        ("get_posts_counts_recent", "usda_by_day"),
-        ("get_posts_counts_recent", "granularity_week"),
-        ("search_posts_recent", "unbalanced_parenthesis"),
-        ("get_lists_posts", "unknown_id"),
+        ("location", "Made-up bio from Washington, DC", "response body"),
+        ("location", "  Made-up bio from Washington, DC\n", "response body"),
+        ("url", 'Made-up "quoted" bio', "response body, a decoded JSON string"),
     ],
 )
-def test_counts_and_errors_stay_as_sent(recorder: ModuleType, case: tuple[str, str]) -> None:
-    fixture = loaded(*case)
-    rewritten, originals = recorder.rewrite(fixture)
-    assert originals == []
-    assert rewritten.response.body == fixture.response.body
-
-
-def test_the_verify_refuses_a_value_that_survives(recorder: ModuleType) -> None:
-    """A description repeated in an account's location survives the rewrite: refused by
-    the description's path, the value never named."""
+def test_a_replaced_value_left_elsewhere_refuses_the_write(
+    recorder: ModuleType, field: str, text: str, place: str
+) -> None:
+    """A description that X repeats in a field the rewrite leaves, without the white space
+    around it and behind a JSON escape too, is refused by its place, the value never named."""
     fixture = loaded("get_users_by_usernames", "three_accounts")
     body = json.loads(fixture.response.body)
-    body["data"][1]["description"] = "Made-up bio from Washington, DC"
-    body["data"][1]["location"] = "Made-up bio from Washington, DC"
-    rewritten, originals = recorder.rewrite(with_body(fixture, body))
-    assert recorder.survivors(rewritten, originals) == ["body.data[1].description"]
+    body["data"][1]["description"] = text
+    body["data"][1][field] = text.strip()
+    with pytest.raises(ValueError, match=rf"in the {place}; nothing is written$") as raised:
+        stepped(recorder, "get_users_by_usernames", with_body(fixture, body))
+    assert "bio" not in str(raised.value)
 
 
-def test_the_verify_finds_a_value_behind_a_json_escape(recorder: ModuleType) -> None:
-    fixture = loaded("get_users_by_usernames", "three_accounts")
+def test_a_value_that_a_placeholder_holds_is_refused(recorder: ModuleType) -> None:
+    """Core masks ``REDACTED`` alone, so a member whose location is the word "rewritten" stops
+    the recording; white space alone is replaced and named nowhere."""
+    fixture = loaded("get_lists_members", "xdevelopers_list_ten")
     body = json.loads(fixture.response.body)
-    body["data"][0]["description"] = 'Made-up "quoted" bio'
-    body["data"][0]["url"] = 'Made-up "quoted" bio'
-    rewritten, originals = recorder.rewrite(with_body(fixture, body))
-    assert recorder.survivors(rewritten, originals) == ["body.data[0].description"]
+    body["data"][0]["location"] = "rewritten"
+    with pytest.raises(ValueError, match="response body"):
+        stepped(recorder, "get_lists_members", with_body(fixture, body))
+    body["data"][0]["location"] = "  "
+    after = stepped(recorder, "get_lists_members", with_body(fixture, body))
+    assert after.response.body == fixture.response.body
 
 
-def test_the_rewrite_reaches_every_member_of_a_list(recorder: ModuleType) -> None:
-    """A List's members are other accounts: handle, name, location and bio rewritten for
-    each, ids, times and metrics as sent."""
-    recorded = loaded("get_lists_members", "xdevelopers_list_ten")
-    fixture, made_up = unrewritten(recorded)
-    members = json.loads(recorded.response.body)["data"]
-    assert len(made_up) == 4 * len(members) == 32
-    rewritten, originals = recorder.rewrite(fixture)
-    assert {where.rsplit(".", 1)[-1] for where, _ in originals} == {
-        "username",
-        "name",
-        "location",
-        "description",
-    }
-    assert recorder.survivors(rewritten, originals) == []
-    assert json.loads(rewritten.response.body) == json.loads(recorded.response.body)
+def test_the_step_refuses_a_fixture_over_the_cap(recorder: ModuleType) -> None:
+    """256 KiB, the family's cap of a fixture (conventions §10), counted as written."""
+    fixture = loaded("get_usage", "seven_days")
+    body = {**json.loads(fixture.response.body), "errors": ["x" * 256 * 1024]}
+    with pytest.raises(ValueError, match="over 256 KiB; narrow the request"):
+        recorder.step("get_usage", unknown=False)(with_body(fixture, body))
 
 
 def test_the_lists_are_owned_by_the_three_accounts(recorder: ModuleType) -> None:
@@ -473,6 +477,12 @@ def test_main_records_rewrites_and_writes_once(
     placeholder_api_key: str,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
+    """The key goes out and stays out of the fixture and the print, the texts are rewritten
+    before the one write, and a case that stands is not sent again.
+
+    NOT RECORDED: a user with the most recent post, composed from the OpenAPI document in the
+    shape of ``get_users_by_usernames/three_accounts`` (conventions §10, kind 2).
+    """
     sent = {
         "data": [
             {
@@ -525,22 +535,15 @@ def test_main_records_rewrites_and_writes_once(
 def test_main_sends_the_wrong_key_and_records_the_401(
     recorder: ModuleType, scratch: Path, placeholder_api_key: str
 ) -> None:
-    answer = {
-        "title": "Unauthorized",
-        "type": "about:blank",
-        "status": 401,
-        "detail": "Unauthorized",
-    }
+    """The recorded request and its recorded answer, recorded again."""
+    recorded = loaded("get_users_by_usernames", "wrong_key")
     with respx.mock(assert_all_called=True) as router:
-        route = router.get("https://api.x.com/2/users/by").mock(
-            return_value=httpx.Response(401, json=answer)
-        )
-        assert (
-            recorder.main(["get_users_by_usernames", "wrong", "usernames=FAO", "--wrong-key"]) == 0
-        )
+        route = router.get(recorded.request.url).mock(return_value=response_from_fixture(recorded))
+        argv = ["get_users_by_usernames", "wrong", "usernames=XDevelopers", "--wrong-key"]
+        assert recorder.main(argv) == 0
     assert route.calls.last.request.headers["Authorization"] == "Bearer not-a-valid-key"
-    written = json.loads((scratch / "get_users_by_usernames" / "wrong.json").read_text())
-    assert written["response"]["status"] == 401
+    written = load_fixture(scratch / "get_users_by_usernames" / "wrong.json")
+    assert (written.response.status, written.response.body) == (401, recorded.response.body)
 
 
 def test_main_refuses_before_any_request(
@@ -555,8 +558,16 @@ def test_main_refuses_before_any_request(
 
 
 def test_main_writes_nothing_when_the_unknown_exists(
-    recorder: ModuleType, scratch: Path, placeholder_api_key: str
+    recorder: ModuleType,
+    scratch: Path,
+    placeholder_api_key: str,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
+    """The step's refusal, after the request: the print says that it was sent.
+
+    NOT RECORDED: a user, composed from the OpenAPI document's ``User`` in the shape of
+    ``get_users_by_usernames/partial_errors`` (conventions §10, kind 2).
+    """
     found = {"data": [{"id": "12", "username": "made_up_handle", "name": "Made Up"}]}
     with respx.mock(assert_all_called=True) as router:
         router.get("https://api.x.com/2/users/by").mock(
@@ -565,13 +576,20 @@ def test_main_writes_nothing_when_the_unknown_exists(
         argv = ["get_users_by_usernames", "unknown", "usernames=made_up_handle", "--unknown"]
         assert recorder.main(argv) == 1
     assert not (scratch / "get_users_by_usernames" / "unknown.json").exists()
+    out = capsys.readouterr().out
+    assert "though the request was sent: the unknown username belongs to an account" in out
+    assert "made_up_handle" not in out
 
 
 def test_main_records_a_lists_members_rewritten(
     recorder: ModuleType, scratch: Path, placeholder_api_key: str
 ) -> None:
     """The List id fills the path; a member who is not one of the three loses handle, name
-    and location, keeps id and metrics."""
+    and location, keeps id and metrics.
+
+    NOT RECORDED: a member, composed from the OpenAPI document's ``User`` in the shape of
+    ``get_lists_members/xdevelopers_list_ten`` (conventions §10, kind 2).
+    """
     sent = {
         "data": [
             {
@@ -644,7 +662,11 @@ def test_main_records_the_usage_without_a_price(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     """``get_usage`` takes ``days`` and ``usage.fields``, prints that it has no price, and
-    writes the answer as sent: it holds no text to rewrite."""
+    writes the answer as sent: it holds no text to rewrite.
+
+    NOT RECORDED: the OpenAPI document's ``Usage`` with three of its fields, in the shape of
+    ``get_usage/seven_days`` (conventions §10, kind 2).
+    """
     sent = {"data": {"cap_reset_day": 1, "project_id": "1", "project_usage": "2"}}
     argv = ["get_usage", "made_up", "days=7"]
     with respx.mock(assert_all_called=True) as router:
