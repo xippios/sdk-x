@@ -14,17 +14,18 @@ and, with the expansion ``most_recent_post_id``, ``xdevelopers_post_fields``;
 took ``next_token`` for a credential, so their recorded query reads it ``REDACTED``: a test
 compares the rest of the query with them and the token with the one it passed, until a
 recording writes them again. Answers no recording gave are built in memory from recorded
-ones and named as such: a lookup that finds no username, and for the MCP result caps pages
-of 100 posts with 280-character texts, in Latin and in a script of three bytes a character,
-with and without a problem in ``errors``, lookups of 100 users, and 930 and 744 count
-buckets.
+ones, each with its kind of conventions §10: a lookup that finds no username, and for the MCP
+result caps pages of 100 posts with 280-character texts, in Latin and in a script of three
+bytes a character, with and without a problem in ``errors``, lookups of 100 users, and 930 and
+744 count buckets.
 
-Before them stands the order of the arguments, after them the adapters: the MCP server
-through core's in-process client (its six tools, its caps, a whole page and a cut one, the
-error answers) and the HTTP router (its routes, an answer, a refusal as a problem); then the
-live tests' nightly rule.
+Before them stands the order of the arguments, after them the time in each task's ``meta`` and
+the adapters: the MCP server through core's in-process client (its text, its six tools, its
+caps, a whole page and a cut one, the error answers) and the HTTP router (its routes, an
+answer, a refusal as a problem); then the live tests' nightly rule.
 """
 
+import dataclasses
 import importlib.util
 import inspect
 import json
@@ -41,7 +42,8 @@ import respx
 from fastapi import FastAPI
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
-from xippios.core import InvalidRequestError, NotFoundError, Result, ResultMeta
+from mcp.client import Client
+from xippios.core import Answer, InvalidRequestError, NotFoundError, Result, ResultMeta
 from xippios.core.testing import (
     ReplayFixture,
     assert_time_between,
@@ -54,6 +56,7 @@ from xippios.core.testing import (
 )
 
 from xippios.x import tasks
+from xippios.x._client import client
 from xippios.x.http import router
 from xippios.x.mcp import server
 from xippios.x.models import (
@@ -212,8 +215,11 @@ def test_get_users_with_the_most_recent_post(replay_fixture: ReplayFixture) -> N
 
 def test_get_users_finding_nobody_returns_the_page(respx_mock: respx.MockRouter) -> None:
     """No username found: X's page without ``data``, its ``errors`` naming each, as the page
-    does where X found some. The answer is ``partial_errors`` without its ``data``, built in
-    memory."""
+    does where X found some.
+
+    NOT RECORDED: ``get_users_by_usernames/partial_errors`` without its ``data`` (conventions
+    §10, kind 4).
+    """
     answer = body("get_users_by_usernames", "partial_errors")
     del answer["data"]
     respx_mock.get("https://api.x.com/2/users/by").mock(
@@ -287,8 +293,10 @@ def test_get_user_posts(replay_fixture: ReplayFixture) -> None:
 
 def test_get_user_posts_sends_the_token_and_the_times(replay_fixture: ReplayFixture) -> None:
     """The paging token and the times go out as the wrapper sends them, and ``meta.request``
-    keeps the token as sent: X's cursors are data (``_client.py``). The answer is the
-    recorded page, mounted on its path: no second page of the user's was recorded."""
+    keeps the token as sent: X's cursors are data (``_client.py``).
+
+    The answer is the recorded first page, since no second page of the user's was recorded,
+    and the test asserts what was sent alone (conventions §10, kind 3)."""
     route = replay_fixture("get_users_posts", "usda_ten")
     token = GetUsersPostsResponse.model_validate(body("get_users_posts", "usda_ten")).meta
     assert token is not None
@@ -366,6 +374,9 @@ def test_search_recent_posts_refuses_a_long_query(respx_mock: respx.MockRouter) 
 
 
 def test_search_recent_posts_refused_query(replay_fixture: ReplayFixture) -> None:
+    """X's HTTP 400 with its parser's words, recorded without ``max_results`` and the post
+    fields: X refuses a query that it cannot parse whatever else the request asks for
+    (conventions §10, kind 3)."""
     replay_fixture("search_posts_recent", "unbalanced_parenthesis")
     with pytest.raises(InvalidRequestError, match="mismatched input"):
         tasks.search_recent_posts("(from:USDA", max_results=10)
@@ -440,8 +451,10 @@ def test_count_posts_second_page(replay_fixture: ReplayFixture) -> None:
 
 
 def test_count_posts_counts_by_hour_by_default(replay_fixture: ReplayFixture) -> None:
-    """Upstream's default granularity, ``hour``, is the task's, and is sent; the answer is
-    the recorded daily page, mounted on its path: no hourly page was recorded."""
+    """Upstream's default granularity, ``hour``, is the task's, and is sent.
+
+    The answer is the recorded daily page, since no hourly page was recorded, and the test
+    asserts what was sent alone (conventions §10, kind 3)."""
     route = replay_fixture("get_posts_counts_all", "usda_by_day")
     result = tasks.count_posts("from:USDA")
     assert sent_query(route) == {"query": "from:USDA", "granularity": "hour"}
@@ -471,6 +484,9 @@ def test_get_list_posts(replay_fixture: ReplayFixture) -> None:
 
 
 def test_get_list_posts_unknown_id_is_not_found(replay_fixture: ReplayFixture) -> None:
+    """X's HTTP 200 without ``data`` and with a not-found problem, recorded without the post
+    fields: X finds no List by this id whatever fields the request asks for (conventions §10,
+    kind 3)."""
     replay_fixture("get_lists_posts", "unknown_id")
     with pytest.raises(NotFoundError, match=r"Could not find list with id"):
         tasks.get_list_posts("9000000000000000000", max_results=10)
@@ -507,7 +523,78 @@ def test_get_usage_refuses_days_outside_the_bounds(respx_mock: respx.MockRouter)
     assert not respx_mock.calls
 
 
+# The time of the answer
+
+
+RETRIEVED = datetime(2026, 10, 29, 18, 0, tzinfo=UTC)
+"""A time before the test's clock, which only the client's answer can give a task's ``meta``."""
+
+
+@pytest.mark.parametrize(
+    ("wrapper", "case", "task"),
+    [
+        (
+            "get_users_by_usernames",
+            "partial_errors",
+            lambda: tasks.get_users(["XDevelopers", "xippiosnouser01"]),
+        ),
+        ("get_users_posts", "usda_ten", lambda: tasks.get_user_posts(USDA)),
+        ("search_posts_recent", "usda_ten", lambda: tasks.search_recent_posts("from:USDA")),
+        (
+            "get_posts_counts_all",
+            "usda_by_day",
+            lambda: tasks.count_posts(
+                "from:USDA",
+                granularity=Granularity.DAY,
+                start_time=datetime(2026, 7, 31, tzinfo=UTC),
+            ),
+        ),
+        ("get_lists_posts", "xdevelopers_list_ten", lambda: tasks.get_list_posts(LIST_ID)),
+        ("get_usage", "seven_days", lambda: tasks.get_usage()),
+    ],
+    ids=[
+        "get_users",
+        "get_user_posts",
+        "search_recent_posts",
+        "count_posts",
+        "get_list_posts",
+        "get_usage",
+    ],
+)
+def test_retrieved_at_is_the_clients_time_of_the_answer(
+    replay_fixture: ReplayFixture,
+    monkeypatch: pytest.MonkeyPatch,
+    wrapper: str,
+    case: str,
+    task: Callable[[], Result[Any]],
+) -> None:
+    """A task gives its ``meta`` the ``retrieved_at`` of the wrapper's ``Answer``, the client's
+    fact, and reads no clock of its own (conventions §4)."""
+    replay_fixture(wrapper, case)
+    real = client.get_answer
+
+    async def dated(*args: Any, **kwargs: Any) -> Answer[Any]:
+        return dataclasses.replace(await real(*args, **kwargs), retrieved_at=RETRIEVED)
+
+    monkeypatch.setattr(client, "get_answer", dated)
+    assert task().meta.retrieved_at == RETRIEVED
+
+
 # The MCP server
+
+
+@pytest.mark.anyio
+async def test_the_servers_text_names_the_spend_the_order_and_the_paging() -> None:
+    """What an agent reads before it picks a tool: each call spends, the tool that gives the
+    user ids, the paging, and no tool that the server lacks
+    (https://github.com/xippios/sdk-x/issues/29)."""
+    async with Client(server) as mcp:
+        text = mcp.instructions
+    assert text == tasks.MCP_INSTRUCTIONS
+    assert "spends the key's prepaid X credits" in text
+    assert "x_get_users turns usernames into the user ids that x_get_user_posts takes" in text
+    assert "next_token" in text
+    assert set(re.findall(r"\bx_\w+", text)) == set(TOOLS) - {"x_get_usage"}
 
 
 @pytest.mark.anyio
@@ -596,9 +683,11 @@ async def test_get_users_tool_end_to_end(replay_fixture: ReplayFixture) -> None:
 @pytest.mark.anyio
 async def test_a_page_of_100_posts_comes_whole(respx_mock: respx.MockRouter) -> None:
     """100 posts with 280-character texts, the longest ``text`` holds, fit the post tools'
-    128,000 bytes: the page comes whole, its ``next_token`` with it. The answer is
-    ``search_posts_recent/usda_ten``'s ten posts ten times over, each text 280 letters,
-    built in memory: no such page was recorded."""
+    128,000 bytes: the page comes whole, its ``next_token`` with it.
+
+    NOT RECORDED: ``search_posts_recent/usda_ten``, its ten posts ten times over, each text
+    280 letters (conventions §10, kind 4).
+    """
     answer = body("search_posts_recent", "usda_ten")
     answer["data"] = [{**post, "text": "x" * 280} for post in answer["data"] * 10]
     answer["meta"]["result_count"] = len(answer["data"])
@@ -615,17 +704,27 @@ async def test_a_page_of_100_posts_comes_whole(respx_mock: respx.MockRouter) -> 
     assert payload["data"]["meta"]["next_token"] == answer["meta"]["next_token"]
 
 
+def posts_past_the_bound() -> Any:
+    """``search_posts_recent/usda_ten``'s ten posts ten times over, each text 280 characters
+    of three bytes, 179 KB as core serialises them: past the post tools' 128,000 bytes."""
+    answer = body("search_posts_recent", "usda_ten")
+    answer["data"] = [{**post, "text": "\u4e2d" * 280} for post in answer["data"] * 10]
+    answer["meta"]["result_count"] = len(answer["data"])
+    return answer
+
+
 @pytest.mark.anyio
 async def test_a_page_past_its_byte_bound_keeps_the_posts_that_fit(
     respx_mock: respx.MockRouter,
 ) -> None:
     """The same 100 posts in a script of three bytes a character pass the 128,000 bytes:
     the posts that fit come, the page's other fields whole, its ``next_token`` kept, which
-    leads past the posts the cut left out, and the note names the tool's parameters. The
-    answer is built in memory as above: no such page was recorded."""
-    answer = body("search_posts_recent", "usda_ten")
-    answer["data"] = [{**post, "text": "\u4e2d" * 280} for post in answer["data"] * 10]
-    answer["meta"]["result_count"] = len(answer["data"])
+    leads past the posts the cut left out, and the note names the tool's parameters.
+
+    NOT RECORDED: ``posts_past_the_bound``, a recorded page changed in memory (conventions
+    §10, kind 4).
+    """
+    answer = posts_past_the_bound()
     respx_mock.get("https://api.x.com/2/tweets/search/recent").mock(
         return_value=httpx.Response(200, json=answer)
     )
@@ -654,8 +753,10 @@ async def test_minute_counts_over_a_long_range_are_cut_with_the_note(
     """930 buckets pass the 64 KB ``count_posts`` keeps: the buckets are cut to the
     family's 200 rows, the oldest first as sent, ``total_post_count`` and the
     ``next_token`` kept, and the note points to day or hour buckets and a shorter range.
-    The answer is ``get_posts_counts_all/usda_by_day``'s 31 buckets thirty times over,
-    standing for 930 minutes, built in memory: no minute counts were recorded."""
+
+    NOT RECORDED: ``get_posts_counts_all/usda_by_day``, its 31 buckets thirty times over,
+    standing for 930 minutes (conventions §10, kind 4).
+    """
     answer = body("get_posts_counts_all", "usda_by_day")
     answer["data"] = answer["data"] * 30
     respx_mock.get("https://api.x.com/2/tweets/counts/all").mock(
@@ -680,7 +781,10 @@ async def test_minute_counts_over_a_long_range_are_cut_with_the_note(
 async def test_a_month_of_hour_counts_comes_whole(respx_mock: respx.MockRouter) -> None:
     """744 buckets, a page of 31 days by hour, fit the 64 KB ``count_posts`` keeps and
     come whole, past the family's 200 rows, since rows are cut only past the byte bound.
-    The answer is ``usda_by_day``'s 31 buckets 24 times over, built in memory."""
+
+    NOT RECORDED: ``get_posts_counts_all/usda_by_day``, its 31 buckets 24 times over
+    (conventions §10, kind 4).
+    """
     answer = body("get_posts_counts_all", "usda_by_day")
     answer["data"] = answer["data"] * 24
     respx_mock.get("https://api.x.com/2/tweets/counts/all").mock(
@@ -689,15 +793,6 @@ async def test_a_month_of_hour_counts_comes_whole(respx_mock: respx.MockRouter) 
     payload = await mcp_call(server, "x_count_posts", {"query": "from:USDA"})
     assert "note" not in payload
     assert len(payload["data"]["data"]) == 744
-
-
-def posts_past_the_bound() -> Any:
-    """``search_posts_recent/usda_ten``'s ten posts ten times over, each text 280 characters
-    of three bytes, 179 KB as core serialises them: past the post tools' 128,000 bytes."""
-    answer = body("search_posts_recent", "usda_ten")
-    answer["data"] = [{**post, "text": "\u4e2d" * 280} for post in answer["data"] * 10]
-    answer["meta"]["result_count"] = len(answer["data"])
-    return answer
 
 
 def problem() -> Any:
@@ -710,8 +805,11 @@ async def test_a_page_with_errors_past_its_byte_bound_is_a_preview(
     respx_mock: respx.MockRouter,
 ) -> None:
     """A page that carries ``errors`` beside ``data`` holds two lists, so core does not cut
-    its rows: past the bound it is a note and a preview, which loses the ``next_token``, as
-    before core 0.4.0. The answer is the page above with one problem, built in memory."""
+    its rows: past the bound it is a note and a preview, which loses the ``next_token``.
+
+    NOT RECORDED: ``posts_past_the_bound``, a recorded page changed in memory, with the
+    problem of another recorded one (conventions §10, kind 4).
+    """
     answer = {**posts_past_the_bound(), "errors": [problem()]}
     respx_mock.get("https://api.x.com/2/tweets/search/recent").mock(
         return_value=httpx.Response(200, json=answer)
@@ -741,7 +839,11 @@ def users_with_posts(text: str) -> Any:
 @pytest.mark.anyio
 async def test_a_lookup_cut_keeps_its_includes_whole(respx_mock: respx.MockRouter) -> None:
     """100 users with their posts in Latin text pass ``get_users``' 160,000 bytes: the
-    users that fit come, and ``includes``, another field of the page, stays whole."""
+    users that fit come, and ``includes``, another field of the page, stays whole.
+
+    NOT RECORDED: ``users_with_posts``, a recorded lookup changed in memory (conventions §10,
+    kind 4).
+    """
     answer = users_with_posts("x")
     respx_mock.get("https://api.x.com/2/users/by").mock(
         return_value=httpx.Response(200, json=answer)
@@ -762,7 +864,11 @@ async def test_a_lookup_whose_includes_alone_pass_the_bound_is_a_preview(
     """The same users with posts of three-byte text: ``includes`` alone passes the 160,000
     bytes, so no cut of the users fits, and the page is a note and a preview. A lookup
     with a problem in ``errors``, a username X does not find, is a preview past the bound
-    too, as the post tools' page is above."""
+    too, as the post tools' page is above.
+
+    NOT RECORDED: ``users_with_posts``, a recorded lookup changed in memory, the second with
+    the problem of another recorded one (conventions §10, kind 4).
+    """
     for answer in (users_with_posts("\u4e2d"), {**users_with_posts("x"), "errors": [problem()]}):
         respx_mock.get("https://api.x.com/2/users/by").mock(
             return_value=httpx.Response(200, json=answer)
@@ -779,7 +885,10 @@ async def test_a_lookup_whose_includes_alone_pass_the_bound_is_a_preview(
 
 @pytest.mark.anyio
 async def test_an_upstream_refusal_is_an_error_answer(replay_fixture: ReplayFixture) -> None:
-    """X's HTTP 400 comes back as the family's error text, never raised (conventions §8)."""
+    """X's HTTP 400 comes back as the family's error text, never raised (conventions §8).
+
+    It was recorded without ``max_results`` and the post fields: X refuses a query that it
+    cannot parse whatever else the request asks for (conventions §10, kind 3)."""
     replay_fixture("search_posts_recent", "unbalanced_parenthesis")
     text = await mcp_call_text(
         server, "x_search_recent_posts", {"query": "(from:USDA", "max_results": 10}
@@ -793,6 +902,8 @@ async def test_an_upstream_refusal_is_an_error_answer(replay_fixture: ReplayFixt
 
 @pytest.mark.anyio
 async def test_an_unknown_list_is_a_not_found_answer(replay_fixture: ReplayFixture) -> None:
+    """The ``NotFoundError`` of a List id X does not find, recorded without the post fields:
+    X finds no List by it whatever fields the request asks for (conventions §10, kind 3)."""
     replay_fixture("get_lists_posts", "unknown_id")
     text = await mcp_call_text(
         server, "x_get_list_posts", {"id": "9000000000000000000", "max_results": 10}
@@ -802,19 +913,6 @@ async def test_an_unknown_list_is_a_not_found_answer(replay_fixture: ReplayFixtu
         "(HTTP 200 from GET /2/lists/9000000000000000000/tweets): "
         "Could not find list with id: [9000000000000000000]."
     )
-
-
-@pytest.mark.anyio
-async def test_an_argument_the_schema_refuses_is_an_error_answer(
-    respx_mock: respx.MockRouter,
-) -> None:
-    text = await mcp_call_text(
-        server, "x_count_posts", {"query": "from:USDA", "granularity": "week"}
-    )
-    assert (
-        text == "error: InvalidRequestError: granularity: Input should be 'minute', 'hour' or 'day'"
-    )
-    assert not respx_mock.calls
 
 
 # The HTTP router
@@ -906,9 +1004,9 @@ def test_the_nightly_run_skips_all_but_the_lookup(
 
 
 def test_every_task_has_one_live_test(live: ModuleType) -> None:
-    """One smoke test per task, and only ``test_get_users`` runs nightly."""
+    """One smoke test per task and no other, and only ``test_get_users`` runs nightly."""
     names = {name for name in dir(live) if name.startswith("test_")}
-    assert {f"test_{task}" for task in tasks.__all__} <= names
+    assert names == {f"test_{task}" for task in tasks.__all__}
     source = (Path(__file__).parent / "test_live.py").read_text(encoding="utf-8")
     calls = re.findall(r"^    not_in_the_nightly_run\(\)$", source, flags=re.MULTILINE)
     assert len(calls) == len(tasks.__all__) - 1

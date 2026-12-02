@@ -1,28 +1,27 @@
 """Live smoke tests, one per task, skipped unless XIPPIOS_LIVE_TESTS=1 (conventions §10).
 
-``/add-endpoint`` adds them.
-
-Each keyed test spends X credits, at the prices of ``docs/upstream/pages/pricing.md`` (snapshot
-of 2026-10-29). The nightly run (``GITHUB_EVENT_NAME`` ``schedule``) spends one billable call,
-``test_get_users``' lookup of @XDevelopers, about 0.010 USD
-(https://github.com/xippios/sdk-x/pull/1); the other five skip there (``not_in_the_nightly_run``)
-and run on ``workflow_dispatch`` and locally (https://github.com/xippios/sdk-x/pull/8), together
-at most about 0.09 USD: five posts of @XDevelopers' (0.025), a recent search of ten posts at
-most (0.050), one full-archive count (0.010), one post of a List (0.005) and the usage (no
-price). They assert shapes and counts, never a payload, which ``--tb=short`` keeps out of a
-public log only in part.
+Each test calls its task once, one request, and spends X credits, at the prices of
+``docs/upstream/pages/pricing.md`` (snapshot of 2026-10-29). The nightly run
+(``GITHUB_EVENT_NAME`` ``schedule``) spends one billable call, ``test_get_users``' lookup of
+@XDevelopers, about 0.010 USD (https://github.com/xippios/sdk-x/pull/1); the other five skip
+there (``not_in_the_nightly_run``) and run on ``workflow_dispatch`` and locally
+(https://github.com/xippios/sdk-x/pull/8), together at most about 0.09 USD: five posts of
+@XDevelopers' (0.025), a recent search of ten posts at most (0.050), one full-archive count
+(0.010), one post of a List (0.005) and the usage (no price). After a run, xippios-core's
+testing plugin prints the requests it sent in one line, ``requests sent by the live run: <n>``:
+in the log of ``live.yml``, that line is the count a release cites (``/release-prep``), so this
+header states none. They assert shapes and counts, never a payload, which ``--tb=short`` keeps
+out of a public log only in part.
 """
 
 import os
 from datetime import timedelta
 
-import httpx
 import pytest
 
 from xippios.x import tasks
-from xippios.x._client import BASE_URL, config
 
-pytestmark = [pytest.mark.live, pytest.mark.anyio]
+pytestmark = pytest.mark.live
 
 XDEVELOPERS = "2244994945"
 """@XDevelopers' user id, as ``get_users_by_usernames/three_accounts`` records it."""
@@ -37,21 +36,6 @@ def not_in_the_nightly_run() -> None:
             "the nightly run spends one billable call, test_get_users'; this test runs "
             "on workflow_dispatch and locally"
         )
-
-
-async def test_upstream_answers() -> None:
-    """The base URL answers without a server error.
-
-    A plain request, not the package's client, so no key goes out and it spends no keyed
-    call; a keyed gateway's answer to it (a 403 or a 404, say) still shows the host is up.
-    """
-    async with httpx.AsyncClient(
-        headers={"User-Agent": config.user_agent},
-        timeout=config.timeouts.to_httpx(),
-        follow_redirects=True,
-    ) as http:
-        response = await http.get(BASE_URL)
-    assert response.status_code < 500
 
 
 def test_get_users() -> None:

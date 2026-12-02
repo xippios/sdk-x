@@ -1,14 +1,14 @@
-"""``classify``: X's recorded refusals, and the answers no recording holds.
+"""``classify`` and the one attempt: X's recorded refusals, and the answers no recording holds.
 
 The 401, the four 400s and the unknown ids' 200s are recorded (``tests/fixtures/``): a List
 id X does not find is answered with HTTP 200 and a problem, like a user id, not with a
-404. No 429, no usage cap and no 404 was recorded, since none can be provoked without
-using up a window or the spending limit: those tests build an ``httpx.Response`` in the shapes
-``pages/response-codes-and-errors.md`` and ``pages/rate-limits.md`` show. They test the
-mapping, not a fixture.
+404. No 429, no usage cap, no 404 and no 5xx was recorded, since none can be provoked without
+using up a window or the spending limit. Those tests build the answer that
+``pages/response-codes-and-errors.md`` and ``pages/rate-limits.md`` document, or change a
+recorded one, and each says which (conventions §10): they test what the source does with it,
+not that X sends it. Last, the client sends each request once.
 """
 
-import dataclasses
 import json
 import time
 from pathlib import Path
@@ -17,11 +17,10 @@ import httpx
 import pytest
 import respx
 from xippios.core import (
-    AsyncClient,
     InvalidRequestError,
     NotFoundError,
     RateLimitError,
-    RetryPolicy,
+    UpstreamError,
     error_from_response,
 )
 from xippios.core.testing import CLOCK_SLACK, fixture_path, load_fixture, response_from_fixture
@@ -29,8 +28,8 @@ from xippios.core.testing import CLOCK_SLACK, fixture_path, load_fixture, respon
 from xippios.x._client import (
     BILLING_CYCLE,
     RATE_LIMIT_WINDOW,
-    auth,
     classify,
+    client,
     config,
 )
 
@@ -41,6 +40,13 @@ URL = "https://api.x.com/2/users/by?usernames=USDA"
 PROBLEM = "application/problem+json"
 SLACK = CLOCK_SLACK.total_seconds()
 """A host's clock can step back about two seconds (core's ``CLOCK_SLACK``)."""
+UNAVAILABLE = {
+    "title": "Service Unavailable",
+    "type": "about:blank",
+    "status": 503,
+    "detail": "Service Unavailable",
+}
+"""The documented 503 in the shape of the recorded 401, the generic error's."""
 
 
 def recorded(wrapper: str, case: str) -> httpx.Response:
@@ -50,6 +56,7 @@ def recorded(wrapper: str, case: str) -> httpx.Response:
 def answer(
     status: int, body: object, *, headers: dict[str, str] | None = None, kind: str = PROBLEM
 ) -> httpx.Response:
+    """An answer that the calling test composes or changes, and whose kind it names."""
     return httpx.Response(
         status,
         content=json.dumps(body).encode(),
@@ -59,6 +66,8 @@ def answer(
 
 
 def problem(name: str, status: int) -> dict[str, object]:
+    """A problem in the shape of the recorded 401, its ``type`` one that the page's "Error
+    types" lists, with the status beside it."""
     return {
         "title": name.replace("-", " ").title(),
         "detail": f"A {name} problem.",
@@ -115,27 +124,41 @@ def test_successes_are_never_errors(case: tuple[str, str]) -> None:
 
 
 def test_a_404_is_not_found() -> None:
+    """NOT RECORDED: the 404 and its ``resource-not-found`` problem, which
+    ``pages/response-codes-and-errors.md`` documents, composed in the shape of the recorded
+    401 (conventions §10, kind 2)."""
     error = classify(answer(404, problem("resource-not-found", 404)))
     assert isinstance(error, NotFoundError)
     assert "GET /2/users/by" in str(error)
 
 
 def test_a_resource_not_found_problem_is_not_found_at_any_4xx() -> None:
-    assert isinstance(classify(answer(410, problem("resource-not-found", 410))), NotFoundError)
+    """NOT RECORDED: ``get_users_posts/unknown_id``, a 200, served at HTTP 410 (conventions
+    §10, kind 4)."""
+    body = json.loads(recorded("get_users_posts", "unknown_id").content)
+    assert isinstance(classify(answer(410, body)), NotFoundError)
 
 
 def test_an_invalid_request_problem_is_an_invalid_request_at_any_4xx() -> None:
-    error = classify(answer(422, problem("invalid-request", 422)))
-    assert isinstance(error, InvalidRequestError)
+    """NOT RECORDED: ``get_users_by_usernames/username_too_long``, a 400, served at HTTP 422
+    (conventions §10, kind 4)."""
+    body = json.loads(recorded("get_users_by_usernames", "username_too_long").content)
+    assert isinstance(classify(answer(422, body)), InvalidRequestError)
 
 
 def test_the_problem_type_is_read_on_either_host() -> None:
-    body = problem("invalid-request", 409)
-    body["type"] = "https://api.twitter.com/2/problems/invalid-request"
-    assert isinstance(classify(answer(409, body)), InvalidRequestError)
+    """NOT RECORDED: ``get_users_by_usernames/username_too_long`` served at HTTP 422, its
+    ``type`` on ``api.twitter.com``, where the OpenAPI document writes its rule problems
+    (conventions §10, kind 4)."""
+    body = json.loads(recorded("get_users_by_usernames", "username_too_long").content)
+    body["type"] = body["type"].replace("https://api.x.com/", "https://api.twitter.com/")
+    assert body["type"] == "https://api.twitter.com/2/problems/invalid-request"
+    assert isinstance(classify(answer(422, body)), InvalidRequestError)
 
 
 def test_a_429_waits_until_x_rate_limit_reset() -> None:
+    """NOT RECORDED: the 429 that ``pages/rate-limits.md`` documents, its body under
+    "Handling rate limits" and its header ``x-rate-limit-reset`` (conventions §10, kind 2)."""
     reset = int(time.time()) + 120
     body = {"errors": [{"code": 88, "message": "Rate limit exceeded"}]}
     error = classify(
@@ -148,6 +171,8 @@ def test_a_429_waits_until_x_rate_limit_reset() -> None:
 
 
 def test_a_429_past_its_reset_waits_nothing() -> None:
+    """NOT RECORDED: the documented 429 with its documented ``rate-limit-exceeded`` problem, in
+    the shape of the recorded 401, its window's reset past (conventions §10, kind 2)."""
     reset = int(time.time()) - 60
     error = classify(
         answer(429, problem("rate-limit-exceeded", 429), headers={"x-rate-limit-reset": str(reset)})
@@ -158,22 +183,33 @@ def test_a_429_past_its_reset_waits_nothing() -> None:
 
 @pytest.mark.parametrize("headers", [{}, {"x-rate-limit-reset": "soon"}])
 def test_a_429_without_a_readable_reset_waits_the_window(headers: dict[str, str]) -> None:
+    """NOT RECORDED: the documented 429 with its ``rate-limit-exceeded`` problem, in the shape
+    of the recorded 401, without its documented header, and with one that is no time
+    (conventions §10, kind 2)."""
     error = classify(answer(429, problem("rate-limit-exceeded", 429), headers=headers))
     assert isinstance(error, RateLimitError)
     assert error.retry_after == RATE_LIMIT_WINDOW == 900.0
 
 
 def test_a_rate_limit_exceeded_problem_is_a_rate_limit_at_another_status() -> None:
+    """NOT RECORDED: the problem ``rate-limit-exceeded`` at HTTP 403, both of which
+    ``pages/response-codes-and-errors.md`` lists, neither with the other, in the shape of the
+    recorded 401 (conventions §10, kind 2)."""
     error = classify(answer(403, problem("rate-limit-exceeded", 403)))
     assert isinstance(error, RateLimitError)
     assert error.retry_after == RATE_LIMIT_WINDOW
 
 
 def test_a_rate_limit_exceeded_problem_at_a_5xx_falls_through_to_core() -> None:
+    """NOT RECORDED: a rate limit's problem at a 5xx, of no shape X sends, to show that the
+    source leaves it to core (conventions §10, kind 5)."""
     assert classify(answer(503, problem("rate-limit-exceeded", 503))) is None
 
 
 def test_a_usage_cap_waits_the_billing_cycle() -> None:
+    """NOT RECORDED: the 429 of a usage cap and its ``usage-capped`` problem, which
+    ``pages/response-codes-and-errors.md`` documents, in the shape of the recorded 401
+    (conventions §10, kind 2)."""
     error = classify(answer(429, problem("usage-capped", 429), headers={"x-rate-limit-reset": "1"}))
     assert isinstance(error, RateLimitError)
     assert error.retry_after == BILLING_CYCLE == 31 * 86_400
@@ -181,67 +217,55 @@ def test_a_usage_cap_waits_the_billing_cycle() -> None:
 
 
 def test_a_5xx_falls_through_to_core() -> None:
-    assert classify(answer(503, {"title": "Service Unavailable"}, kind="application/json")) is None
+    """NOT RECORDED: the 503 that ``pages/response-codes-and-errors.md`` documents, ``about:blank``
+    its type, in the shape of the recorded 401 (conventions §10, kind 2)."""
+    assert classify(answer(503, UNAVAILABLE)) is None
 
 
 def test_a_body_that_is_not_json_maps_by_status() -> None:
+    """NOT RECORDED: a 400 whose body is HTML, of no shape X sends, to show that the status
+    alone maps it (conventions §10, kind 5)."""
     response = httpx.Response(400, content=b"<html>bad</html>", request=httpx.Request("GET", URL))
     assert isinstance(classify(response), InvalidRequestError)
 
 
-async def test_retries_wait_out_a_short_reset() -> None:
-    """A 429 whose window resets now is retried at once (sdk-core ADR-0033, decision 3)."""
-    waits: list[float] = []
+# One attempt
 
-    async def sleep(seconds: float) -> None:
-        waits.append(seconds)
 
-    client = AsyncClient(
-        dataclasses.replace(config, retry=RetryPolicy(jitter=False)), auth=auth, sleep=sleep
+def test_the_client_makes_one_attempt() -> None:
+    """X bills a read, so a request is sent once (sdk-core ADR-0061, decision 10)."""
+    assert config.retry.max_attempts == 1
+
+
+async def test_a_5xx_is_raised_after_one_request(respx_mock: respx.MockRouter) -> None:
+    """NOT RECORDED: the 503 that ``pages/response-codes-and-errors.md`` documents, as above
+    (conventions §10, kind 2)."""
+    route = respx_mock.get("https://api.x.com/2/users/by").mock(
+        return_value=httpx.Response(503, json=UNAVAILABLE)
     )
-    reset = str(int(time.time()) - 60)  # past by more than the clock's step back
-    with respx.mock(assert_all_called=True) as router:
-        route = router.get("https://api.x.com/2/users/by").mock(
-            side_effect=[
-                httpx.Response(
-                    429,
-                    json=problem("rate-limit-exceeded", 429),
-                    headers={"x-rate-limit-reset": reset},
-                ),
-                httpx.Response(200, json={"data": []}),
-            ]
-        )
-        assert await client.get_json("/users/by", params={"usernames": "USDA"}) == {"data": []}
-    assert route.call_count == 2
-    assert waits == [0.5], "the policy's own first backoff, the reset being past"
+    with pytest.raises(UpstreamError) as raised:
+        await client.get_answer("/users/by", params={"usernames": "USDA"})
+    assert raised.value.status == 503
+    assert route.call_count == 1
 
 
-async def test_a_reset_beyond_backoff_max_reaches_the_caller() -> None:
-    """A window that resets in an hour is not waited for: one request, ``retry_after`` set."""
-    client = AsyncClient(config, auth=auth)
-    reset = str(int(time.time()) + 3600)
-    with respx.mock(assert_all_called=True) as router:
-        route = router.get("https://api.x.com/2/users/by").mock(
-            return_value=httpx.Response(
-                429,
-                json=problem("rate-limit-exceeded", 429),
-                headers={"x-rate-limit-reset": reset},
-            )
+async def test_a_429_is_raised_after_one_request_with_the_seconds_to_its_reset(
+    respx_mock: respx.MockRouter,
+) -> None:
+    """A window that resets in five seconds is not waited out either: the caller decides.
+
+    NOT RECORDED: the documented 429 with its ``rate-limit-exceeded`` problem and its header
+    ``x-rate-limit-reset``, in the shape of the recorded 401 (conventions §10, kind 2).
+    """
+    reset = str(int(time.time()) + 5)
+    route = respx_mock.get("https://api.x.com/2/users/by").mock(
+        return_value=httpx.Response(
+            429, json=problem("rate-limit-exceeded", 429), headers={"x-rate-limit-reset": reset}
         )
-        with pytest.raises(RateLimitError) as raised:
-            await client.get_json("/users/by", params={"usernames": "USDA"})
+    )
+    with pytest.raises(RateLimitError) as raised:
+        await client.get_answer("/users/by", params={"usernames": "USDA"})
     assert route.call_count == 1
     assert raised.value.retry_after is not None
-    assert 3600 - SLACK <= raised.value.retry_after <= 3600 + SLACK
+    assert 5 - SLACK <= raised.value.retry_after <= 5 + SLACK
     assert "(HTTP 429 from GET /2/users/by)" in str(raised.value)
-
-
-async def test_a_usage_cap_is_not_retried() -> None:
-    client = AsyncClient(config, auth=auth)
-    with respx.mock(assert_all_called=True) as router:
-        route = router.get("https://api.x.com/2/users/by").mock(
-            return_value=httpx.Response(429, json=problem("usage-capped", 429))
-        )
-        with pytest.raises(RateLimitError):
-            await client.get_json("/users/by", params={"usernames": "USDA"})
-    assert route.call_count == 1
