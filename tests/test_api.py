@@ -588,10 +588,12 @@ async def test_usage(replay_fixture: ReplayFixture) -> None:
         lambda: api.get_users_by_usernames("USDA"),
         lambda: api.get_users_by_usernames([f"user{n}" for n in range(101)]),
         lambda: api.get_users_by_usernames(["@USDA"]),
+        lambda: api.get_users_by_usernames([1]),  # type: ignore[list-item]
         lambda: api.get_users_by_usernames(["USDA"], user_fields=[UserField.URL, UserField.URL]),
         lambda: api.get_users_by_usernames(["USDA"], user_fields=["bio"]),  # type: ignore[list-item]
         lambda: api.get_users_by_usernames(["USDA"], expansions=[]),
         lambda: api.get_posts_by_ids(["not-an-id"]),
+        lambda: api.get_posts_by_ids([None]),  # type: ignore[list-item]
         lambda: api.get_posts_by_ids([str(n) for n in range(101)]),
         lambda: api.get_users_posts("61853389", max_results=4),
         lambda: api.get_users_posts("61853389", max_results=101),

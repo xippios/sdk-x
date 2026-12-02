@@ -210,6 +210,15 @@ def test_get_users_with_the_most_recent_post(replay_fixture: ReplayFixture) -> N
     assert post.created_at is not None
 
 
+def test_get_users_takes_the_expansion_as_its_member(replay_fixture: ReplayFixture) -> None:
+    """``UserExpansion``'s member sends what its text sends, and mypy, which reads this call
+    and the text's above, admits both."""
+    route = replay_fixture("get_users_by_usernames", "xdevelopers_post_fields")
+    result = tasks.get_users(["XDevelopers"], expansions=[UserExpansion.MOST_RECENT_POST_ID])
+    assert sent_query(route) == recorded("get_users_by_usernames", "xdevelopers_post_fields")
+    assert result.meta.request["expansions"] == ["most_recent_post_id"]
+
+
 def test_get_users_finding_nobody_returns_the_page(respx_mock: respx.MockRouter) -> None:
     """No username found: X's page without ``data``, its ``errors`` naming each, as the page
     does where X found some. The answer is ``partial_errors`` without its ``data``, built in
@@ -523,17 +532,22 @@ async def test_the_server_lists_the_six_tools_in_order() -> None:
 
 
 @pytest.mark.anyio
-async def test_a_tool_names_public_pages_and_no_file_of_the_repository() -> None:
-    """The wheel ships no page of the snapshot, so what an agent reads of a tool, its
-    description and its schema, names a page by its public URL, one that ``FETCHED.md``
-    records, and no file (https://github.com/xippios/sdk-x/issues/28)."""
+async def test_the_adapters_name_public_pages_and_no_file_of_the_repository() -> None:
+    """The wheel ships no page of the snapshot, so what the adapters publish, a tool's
+    description and schema and the router's OpenAPI document, names a page by its public URL,
+    one that ``FETCHED.md`` records, and no file (https://github.com/xippios/sdk-x/issues/28).
+    The URI of a problem's type is a name and no page."""
     url = re.compile(r"https://[\w./-]*[\w/]")
     snapshot = Path(__file__).parents[1] / "docs" / "upstream" / "FETCHED.md"
+    app = FastAPI()
+    app.include_router(router)
+    published = {tool.name: tool.model_dump_json() for tool in await server.list_tools()}
+    published["the router"] = json.dumps(app.openapi())
     named: set[str] = set()
-    for tool in await server.list_tools():
-        text = f"{tool.description} {json.dumps(tool.input_schema)}"
-        named.update(url.findall(text))
-        assert re.findall(r"[\w/-]+\.(?:md|json|py)\b|pages/|docs/", url.sub("", text)) == []
+    for name, text in published.items():
+        files = re.findall(r"[\w/-]+\.(?:md|json|py)\b|pages/|docs/", url.sub("", text))
+        assert files == [], name
+        named.update(link for link in url.findall(text) if "/2/problems/" not in link)
     assert named
     assert named <= set(url.findall(snapshot.read_text(encoding="utf-8")))
 
