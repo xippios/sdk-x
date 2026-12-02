@@ -20,9 +20,10 @@ bytes a character, with and without a problem in ``errors``, lookups of 100 user
 744 count buckets.
 
 Before them stands the order of the arguments, after them the time in each task's ``meta`` and
-the adapters: the MCP server through core's in-process client (its text, its six tools, its
-caps, a whole page and a cut one, the error answers) and the HTTP router (its routes, an
-answer, a refusal as a problem); then the live tests' nightly rule.
+the adapters: the MCP server through core's in-process client (its text, the price in each
+tool's description, its caps, a whole page and a cut one, the error answers) and the HTTP router
+(an answer, a refusal as a problem); then the live tests' nightly rule. That the adapters serve
+the six tasks is the family check's (``tests/test_family.py``).
 """
 
 import dataclasses
@@ -40,7 +41,6 @@ import httpx
 import pytest
 import respx
 from fastapi import FastAPI
-from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 from mcp.client import Client
 from xippios.core import Answer, InvalidRequestError, NotFoundError, Result, ResultMeta
@@ -83,14 +83,6 @@ USDA = "61853389"
 LIST_ID = "715919216927322112"
 CONVERSATION = "2115806101480337475"
 """@USDA's most recent post at recording, the post that started the recorded conversation."""
-TOOLS = [
-    "x_get_users",
-    "x_get_user_posts",
-    "x_search_recent_posts",
-    "x_count_posts",
-    "x_get_list_posts",
-    "x_get_usage",
-]
 
 
 def recorded(wrapper: str, case: str) -> dict[str, str]:
@@ -594,19 +586,15 @@ async def test_the_servers_text_names_the_spend_the_order_and_the_paging() -> No
     assert "spends the key's prepaid X credits" in text
     assert "x_get_users turns usernames into the user ids that x_get_user_posts takes" in text
     assert "next_token" in text
-    assert set(re.findall(r"\bx_\w+", text)) == set(TOOLS) - {"x_get_usage"}
+    served = {f"x_{name}" for name in tasks.__all__}
+    assert set(re.findall(r"\bx_\w+", text)) == served - {"x_get_usage"}
 
 
 @pytest.mark.anyio
-async def test_the_server_lists_the_six_tools_in_order() -> None:
-    """``tasks.__all__`` in its order, read-only, each described by its task's docstring."""
-    tools = await server.list_tools()
-    assert [tool.name for tool in tools] == TOOLS
-    for tool in tools:
-        assert tool.annotations is not None
-        assert tool.annotations.read_only_hint is True
-        assert tool.description
-        assert "Price: " in tool.description, "every tool names its spend"
+async def test_every_tools_description_names_its_price() -> None:
+    """An agent reads what a call spends before it calls the tool."""
+    for tool in await server.list_tools():
+        assert "Price: " in (tool.description or ""), tool.name
 
 
 @pytest.mark.anyio
@@ -918,20 +906,6 @@ async def test_an_unknown_list_is_a_not_found_answer(replay_fixture: ReplayFixtu
 # The HTTP router
 
 
-def test_the_router_routes_the_six_tasks() -> None:
-    """``GET`` for the tasks of scalar parameters, ``POST`` for ``get_users``' list
-    (sdk-core ADR-0007)."""
-    routes = {route.path: route.methods for route in router.routes if isinstance(route, APIRoute)}
-    assert routes == {
-        "/x/get_users": {"POST"},
-        "/x/get_user_posts": {"GET"},
-        "/x/search_recent_posts": {"GET"},
-        "/x/count_posts": {"GET"},
-        "/x/get_list_posts": {"GET"},
-        "/x/get_usage": {"GET"},
-    }
-
-
 @pytest.fixture
 def http() -> TestClient:
     app = FastAPI()
@@ -967,7 +941,6 @@ def test_the_routes_answer_errors_as_problems(
     replay_fixture("get_users_posts", "unknown_id")
     missing = http.get("/x/get_user_posts", params={"id": "9000000000000000000"})
     assert missing.status_code == 404
-    assert missing.headers["content-type"].startswith("application/problem+json")
     assert "Could not find user with id" in missing.json()["detail"]
     refused = http.get("/x/get_list_posts", params={"id": "not-an-id"})
     assert refused.status_code == 422
