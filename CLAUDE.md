@@ -134,7 +134,8 @@ the key in the environment through direnv:
 `direnv exec . uv run scripts/record_fixture.py <wrapper> <case> key=value ...`. It sends one
 request through the package's client with core's `record`, which scrubs the exchange, runs
 the script's `step` on it and writes `tests/fixtures/<wrapper>/<case>.json` once, never over
-an existing file (sdk-core ADR-0066). Its docstring holds these rules in full:
+an existing file (sdk-core ADR-0066). Its docstring holds these rules in full, but for the
+exception that the spend names:
 
 - **The guard.** A request that names another account than the three, its usernames, ids or
   query, is refused before it is sent. A search is `from:<one of the three>`, alone or with
@@ -187,7 +188,9 @@ choices behind them:
 - **Arguments.** What identifies the answer is positional, and every other argument is
   keyword-only, the paging token before the times (sdk-core ADR-0061, decision 5). A default
   is X's own where the document states one, but for a List's posts, 10 where X's is 100,
-  since X bills each post (ADR-0001, the amendment of 2026-12-02).
+  since X bills each post (ADR-0001, the amendment of 2026-12-02). A user's posts, for which
+  the document states no default, take the same 10 (sdk-core ADR-0060, decision 8, amendment
+  2026-12-02).
 - **Fields.** They are fixed, `USER_FIELDS` and `POST_FIELDS`, the sets that the fixtures were
   recorded with, and every usage field. `expansions` of `get_users` takes
   `most_recent_post_id` alone, which no other task takes
