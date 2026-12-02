@@ -161,9 +161,7 @@ USER_FIELDS = (
 USER_EXPANSIONS = (UserExpansion.MOST_RECENT_POST_ID,)
 """The ``expansions`` ``get_users`` takes. X's two other values, ``affiliation`` and
 ``pinned_post_id``, bring billed objects that no recording holds, and stay out of reach until
-one does (https://github.com/xippios/sdk-x/issues/62). The argument's type names the value as
-its text and as its member, so that a type checker admits both; as two ``Literal``, since one
-with both would give the tool's schema the text twice."""
+one does (https://github.com/xippios/sdk-x/issues/62)."""
 
 POST_FIELDS = (
     PostField.CREATED_AT,
@@ -227,10 +225,7 @@ def _expansions(values: Sequence[str]) -> list[UserExpansion]:
 
 
 async def get_users_async(
-    usernames: list[str],
-    *,
-    expansions: list[Literal["most_recent_post_id"] | Literal[UserExpansion.MOST_RECENT_POST_ID]]
-    | None = None,
+    usernames: list[str], *, expansions: list[Literal["most_recent_post_id"]] | None = None
 ) -> Result[GetUsersByUsernamesResponse]:
     """Get X users by username: profile, creation date, public metrics and verified type.
 

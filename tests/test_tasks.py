@@ -210,15 +210,6 @@ def test_get_users_with_the_most_recent_post(replay_fixture: ReplayFixture) -> N
     assert post.created_at is not None
 
 
-def test_get_users_takes_the_expansion_as_its_member(replay_fixture: ReplayFixture) -> None:
-    """``UserExpansion``'s member sends what its text sends, and mypy, which reads this call
-    and the text's above, admits both."""
-    route = replay_fixture("get_users_by_usernames", "xdevelopers_post_fields")
-    result = tasks.get_users(["XDevelopers"], expansions=[UserExpansion.MOST_RECENT_POST_ID])
-    assert sent_query(route) == recorded("get_users_by_usernames", "xdevelopers_post_fields")
-    assert result.meta.request["expansions"] == ["most_recent_post_id"]
-
-
 def test_get_users_finding_nobody_returns_the_page(respx_mock: respx.MockRouter) -> None:
     """No username found: X's page without ``data``, its ``errors`` naming each, as the page
     does where X found some. The answer is ``partial_errors`` without its ``data``, built in
