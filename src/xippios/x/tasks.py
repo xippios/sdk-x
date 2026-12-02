@@ -25,7 +25,8 @@ https://github.com/xippios/sdk-x/issues/62). What identifies the answer is posit
 every other argument is keyword-only, the paging token before the times (sdk-core ADR-0061,
 decision 5). A default is X's own where the document states one, but for the page of a List's
 posts, 10 where X's is 100: X bills each post, so a call that names no size would cost ten
-times as much (ADR-0001, decision 4; https://github.com/xippios/sdk-core/issues/646).
+times as much. A user's posts, for which the document states no default, take the same 10
+(ADR-0001, decision 4; sdk-core ADR-0060, decision 8, amendment 2026-12-02).
 
 Release metadata, the same for every task: ``meta.source`` is the source slug ``"x"``,
 ``meta.endpoint`` the operation's id (``getUsersPosts``), ``meta.retrieved_at`` the time
@@ -305,8 +306,9 @@ async def get_user_posts_async(
     Args:
         id: The user's id, up to 19 digits, from the ``data[].id`` of ``get_users`` (over
             MCP, the tool ``x_get_users``), e.g. ``"61853389"`` (@USDA).
-        max_results: Posts on the page, from 5 to 100, e.g. ``10`` (the default) or
-            ``50``.
+        max_results: Posts on the page, from 5 to 100, e.g. ``50``. The default is
+            ``10``, where X documents none, since X bills each post returned: a call
+            without it costs at most 0.05 USD and not the 0.50 USD of a page of 100.
         pagination_token: The page to return: pass the ``next_token`` from the previous
             page's ``meta`` (``data.meta.next_token``); ``None``, the default, returns the
             newest page. ``meta.request`` keeps it as sent.

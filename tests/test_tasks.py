@@ -21,9 +21,10 @@ bytes a character, with and without a problem in ``errors``, lookups of 100 user
 
 Before them stands the order of the arguments, after them the time in each task's ``meta`` and
 the adapters: the MCP server through core's in-process client (its text, the price in each
-tool's description, its caps, a whole page and a cut one, the error answers) and the HTTP router
-(an answer, a refusal as a problem); then the live tests' nightly rule. That the adapters serve
-the six tasks is the family check's (``tests/test_family.py``).
+tool's description, its default page against the OpenAPI document's, its caps, a whole page and a
+cut one, the error answers) and the HTTP router (an answer, a refusal as a problem); then the live
+tests' nightly rule. That the adapters serve the six tasks is the family check's
+(``tests/test_family.py``).
 """
 
 import dataclasses
@@ -595,6 +596,42 @@ async def test_every_tools_description_names_its_price() -> None:
     """An agent reads what a call spends before it calls the tool."""
     for tool in await server.list_tools():
         assert "Price: " in (tool.description or ""), tool.name
+
+
+PAGE_SIZES = {
+    "x_get_user_posts": "/2/users/{id}/tweets",
+    "x_search_recent_posts": "/2/tweets/search/recent",
+    "x_get_list_posts": "/2/lists/{id}/tweets",
+}
+"""The path of each tool that takes the size of a page, as the OpenAPI document writes it."""
+
+
+@pytest.mark.anyio
+async def test_a_default_page_is_xs_own_or_its_argument_says_why_it_is_not() -> None:
+    """Where the document gives ``max_results`` another default than the package's, or none, the
+    argument's text names X's own, or says that X documents none, and the cost of each post
+    (sdk-core ADR-0060, decision 8, amendment 2026-12-02). Where the two are equal it says neither,
+    so a text that a refresh of the snapshot makes untrue fails there."""
+    snapshot = Path(__file__).parents[1] / "docs" / "upstream" / "openapi" / "openapi.json"
+    paths = json.loads(snapshot.read_text(encoding="utf-8"))["paths"]
+    taken = {
+        tool.name: tool.input_schema["properties"]["max_results"]
+        for tool in await server.list_tools()
+        if "max_results" in tool.input_schema["properties"]
+    }
+    assert set(taken) == set(PAGE_SIZES)
+    for name, argument in taken.items():
+        parameters = paths[PAGE_SIZES[name]]["get"]["parameters"]
+        (size,) = [p["schema"] for p in parameters if p.get("name") == "max_results"]
+        own = size.get("default")
+        text = " ".join(argument["description"].split())
+        if argument["default"] == own:
+            assert "X documents none" not in text, name
+            assert "X's own is" not in text, name
+            continue
+        assert argument["default"] < (own or size["maximum"]), name
+        assert ("X documents none" if own is None else f"X's own is {own}") in text, name
+        assert "since X bills each post returned" in text, name
 
 
 @pytest.mark.anyio
