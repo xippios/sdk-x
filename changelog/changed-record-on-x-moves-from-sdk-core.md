@@ -1,4 +1,4 @@
-- The decision on X as a metered, content-bearing source is this package's own record,
-  ADR-0001, where it was sdk-core's ADR-0027. Its context, decision and consequences
-  stand as they were, and `CLAUDE.md` cites it. (ADR-0001,
-  https://github.com/xippios/sdk-x/issues/58)
+- The decision on X as a metered, content-bearing source is this package's own record, where it
+  was sdk-core's, and `CLAUDE.md` cites it. Its text came over as it was, and its amendment of
+  2026-12-02 states what this release changes of it. (ADR-0001, sdk-core ADR-0027,
+  https://github.com/xippios/sdk-x/issues/58, https://github.com/xippios/sdk-x/issues/63)

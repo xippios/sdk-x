@@ -653,7 +653,8 @@ class Problem(UpstreamModel):
 
     The document's problem types share these fields; ``type`` tells them apart, e.g.
     ``https://api.x.com/2/problems/resource-not-found`` for a username or an id X does
-    not find (``pages/response-codes-and-errors.md``, "Partial errors").
+    not find (https://docs.x.com/x-api/fundamentals/response-codes-and-errors.md, "Partial
+    errors").
 
     Attributes:
         type: The problem type's URI.

@@ -31,14 +31,14 @@ def listed(name: str, values: Sequence[str], *, max_items: int, pattern: re.Patt
 
     Raises:
         InvalidRequestError: ``values`` is one string, empty, too long, or holds a value
-            that does not match.
+            that is not a string or does not match.
     """
     if isinstance(values, str):
         raise _refuse(f"{name} is a list of values, e.g. [{values!r}], not one string")
     items = list(values)
     if not 1 <= len(items) <= max_items:
         raise _refuse(f"{name} takes 1 to {max_items} values, not {len(items)}")
-    wrong = [item for item in items if not pattern.fullmatch(item)]
+    wrong = [item for item in items if not isinstance(item, str) or not pattern.fullmatch(item)]
     if wrong:
         raise _refuse(f"{name}: {wrong[0]!r} does not match {pattern.pattern}")
     return ",".join(items)
