@@ -2,8 +2,8 @@
 
 Reference: ``docs/upstream/openapi/openapi.json``, ``paths./2/lists/{id}/members.get``:
 ``id`` (``ListId``, ``^[0-9]{1,19}$``), ``max_results`` (1 to 100, 100 when omitted),
-``pagination_token`` ("A 64-bit signed integer.", a string the document does not bound,
-sent as given), ``user.fields``, ``expansions`` (the ``UserExpansionsParameter``) and
+``pagination_token`` ("A 64-bit signed integer.", a string the document does not bound, sent as
+given unless it is empty), ``user.fields``, ``expansions`` (the ``UserExpansionsParameter``) and
 ``post.fields``; the answer ``GetListsMembersResponse``: ``data`` (``User``), ``includes``,
 ``errors``, ``meta`` (``result_count``, ``next_token``, ``previous_token``). Paging is the
 caller's: a task returns one page and its token.
@@ -22,7 +22,7 @@ from collections.abc import Sequence
 from xippios.core import Answer
 
 from xippios.x._client import client
-from xippios.x.api._query import bounded, chosen, matching
+from xippios.x.api._query import bounded, chosen, matching, text
 from xippios.x.models import GetListsMembersResponse, PostField, UserExpansion, UserField
 
 __all__ = ["get_lists_members"]
@@ -69,7 +69,7 @@ async def get_lists_members(
     if max_results is not None:
         params["max_results"] = bounded("max_results", max_results, low=1, high=100)
     if pagination_token is not None:
-        params["pagination_token"] = pagination_token
+        params["pagination_token"] = text("pagination_token", pagination_token)
     if user_fields is not None:
         params["user.fields"] = chosen("user.fields", user_fields, UserField)
     if expansions is not None:

@@ -26,16 +26,27 @@ def _refuse(problem: str) -> InvalidRequestError:
     return InvalidRequestError(f"{problem}. Nothing was sent.", source=SOURCE)
 
 
+def _items(name: str, values: Sequence[str]) -> list[str]:
+    """``values`` as a list, when it is a sequence and not one string.
+
+    A mapping would be sent as its keys, and a generator would be spent before ``meta.request``
+    is written from it.
+    """
+    if isinstance(values, str):
+        raise _refuse(f"{name} is a list of values, e.g. [{values!r}], not one string")
+    if not isinstance(values, Sequence):
+        raise _refuse(f"{name} is a list of values, not one {type(values).__name__}")
+    return list(values)
+
+
 def listed(name: str, values: Sequence[str], *, max_items: int, pattern: re.Pattern[str]) -> str:
     """``values`` comma-separated: between 1 and ``max_items``, each matching ``pattern``.
 
     Raises:
-        InvalidRequestError: ``values`` is one string, empty, too long, or holds a value
-            that is not a string or does not match.
+        InvalidRequestError: ``values`` is no list, empty, too long, or holds a value that is
+            not a string or does not match.
     """
-    if isinstance(values, str):
-        raise _refuse(f"{name} is a list of values, e.g. [{values!r}], not one string")
-    items = list(values)
+    items = _items(name, values)
     if not 1 <= len(items) <= max_items:
         raise _refuse(f"{name} takes 1 to {max_items} values, not {len(items)}")
     wrong = [item for item in items if not isinstance(item, str) or not pattern.fullmatch(item)]
@@ -61,14 +72,12 @@ def chosen(name: str, values: Sequence[str], valid: Iterable[StrEnum]) -> str:
     ``valid`` is the parameter's enumeration, or those of its members that a task serves.
 
     Raises:
-        InvalidRequestError: ``values`` is one string, empty, repeats a value, or holds
-            one that ``valid`` does not; the message lists the valid values.
+        InvalidRequestError: ``values`` is no list, empty, repeats a value, or holds one that
+            ``valid`` does not; the message lists the valid values.
     """
-    if isinstance(values, str):
-        raise _refuse(f"{name} is a list of values, e.g. [{values!r}], not one string")
     known = [member.value for member in valid]
     items: list[str] = []
-    for value in values:
+    for value in _items(name, values):
         if value not in known:
             raise _refuse(f"{name}: {value!r} is not one of {', '.join(known)}")
         if value in items:
