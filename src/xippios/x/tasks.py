@@ -1,6 +1,6 @@
 """Task functions, the public API: the adapters serve ``__all__`` (conventions §2).
 
-Seven read tasks, each a thin call of one endpoint wrapper (``api``) that returns one
+Six read tasks, each a thin call of one endpoint wrapper (``api``) that returns one
 upstream page as X sends it, the wrapper's response model in ``Result.data``: nothing
 is ranked, stored, projected or collected across pages, and the nouns are the OpenAPI
 document's, posts, users and Lists (https://github.com/xippios/sdk-x/pull/8). Paging
@@ -10,17 +10,21 @@ or ``next_token``) and the ``next_token`` of the previous page's ``meta``
 
 Spend per call, at the prices of ``docs/upstream/pages/pricing.md`` (snapshot of
 2026-10-29), a post or user read again the same UTC day not billed again (a soft
-guarantee, the page says): ``lookup_users`` 0.010 USD a user found, up to 100 (1.00 USD),
-and 0.005 USD more a user with ``most_recent_post`` (up to 1.50 USD); ``get_user_posts``,
-``search_recent_posts``, ``get_list_posts`` and ``get_conversation_posts`` 0.005 USD a
-post returned, up to 100 (0.50 USD), a List's posts counted as posts, the upper bound,
-since the page does not say under which resource they are billed; ``count_posts`` 0.010
-USD a request, every request, since counts are not deduplicated; ``get_usage`` no price,
-the page states none.
+guarantee, the page says): ``get_users`` 0.010 USD a user found, up to 100 (1.00 USD),
+and 0.005 USD more a user with ``expansions`` (up to 1.50 USD); ``get_user_posts``,
+``search_recent_posts`` and ``get_list_posts`` 0.005 USD a post returned, up to 100 (0.50
+USD), a List's posts counted as posts, the upper bound, since the page does not say under
+which resource they are billed; ``count_posts`` 0.010 USD a request, every request, since
+counts are not deduplicated; ``get_usage`` no price, the page states none.
 
-The fields each task asks for are fixed, the account probe's sets (``USER_FIELDS`` and
-``POST_FIELDS``), which the fixtures were recorded with; a task takes no expansion but
-``lookup_users``' ``most_recent_post`` (https://github.com/xippios/sdk-x/pull/8).
+The fields each task asks for are fixed, the sets that the fixtures were recorded with
+(``USER_FIELDS`` and ``POST_FIELDS``), and no task takes ``expansions`` but ``get_users``,
+whose one value is ``most_recent_post_id`` (https://github.com/xippios/sdk-x/pull/8,
+https://github.com/xippios/sdk-x/issues/62). What identifies the answer is positional, and
+every other argument is keyword-only, the paging token before the times (sdk-core ADR-0061,
+decision 5). A default is X's own where the document states one, but for the page of a List's
+posts, 10 where X's is 100: X bills each post, so a call that names no size would cost ten
+times as much (ADR-0001, decision 4; https://github.com/xippios/sdk-core/issues/646).
 
 Release metadata, the same for every task: ``meta.source`` is the source slug ``"x"``,
 ``meta.endpoint`` the operation's id (``getUsersPosts``), ``meta.retrieved_at`` the time
@@ -34,22 +38,23 @@ package computes across records is no release time (sdk-core ADR-0041, decision 
 conventions §4; https://github.com/xippios/sdk-x/pull/8). ``meta.vintage`` is
 ``None``, X having no release identifier.
 
-A 200 that carries ``errors`` is returned as the page (partial errors), except that a page
-without ``data`` whose every problem is ``resource-not-found`` (a user id or a List id X
-does not find, no username of a lookup found) raises ``NotFoundError`` with X's words
-(conventions §5).
+A 200 that carries ``errors`` is returned as the page. ``get_users`` asks for a list, so the
+page has one form however many of the usernames X finds, none included: the users in ``data``
+and a problem in ``errors`` for each username not found. ``get_user_posts`` and
+``get_list_posts`` name one user or one List in their path, so a page without ``data`` whose
+every problem is ``resource-not-found`` is X's answer that it has none, and raises
+``NotFoundError`` with X's words (conventions §5; https://github.com/xippios/sdk-x/issues/63).
 """
 
-import re
 from collections.abc import Mapping, Sequence
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
 from xippios.core import NotFoundError, Result, ResultCap, ResultMeta, sync
 
 from xippios.x import api
 from xippios.x._client import SOURCE
-from xippios.x.api._query import instant, matching, text
+from xippios.x.api._query import chosen, instant, text
 from xippios.x.models import (
     GetListsPostsResponse,
     GetPostsCountsAllResponse,
@@ -68,12 +73,11 @@ from xippios.x.models import (
 # In the order an agent meets them, which the adapters keep for the tools and routes: users
 # first, whose ids the posts tasks take, the usage last (https://github.com/xippios/sdk-x/pull/8).
 __all__ = [  # noqa: RUF022
-    "lookup_users",
+    "get_users",
     "get_user_posts",
     "search_recent_posts",
     "count_posts",
     "get_list_posts",
-    "get_conversation_posts",
     "get_usage",
 ]
 
@@ -82,9 +86,9 @@ __all__ = [  # noqa: RUF022
 BULK_TASKS: frozenset[str] = frozenset()
 
 MCP_CAPS: Mapping[str, ResultCap] = {
-    "lookup_users": ResultCap(
+    "get_users": ResultCap(
         max_bytes=160_000,
-        note=("look up fewer usernames in a call, about 70 with most_recent_post, to see the rest"),
+        note="ask for fewer usernames in a call, about 70 with expansions, to see the rest",
     ),
     "get_user_posts": ResultCap(
         max_bytes=128_000,
@@ -113,10 +117,6 @@ MCP_CAPS: Mapping[str, ResultCap] = {
             "ask for fewer posts with max_results and page on with pagination_token to see the rest"
         ),
     ),
-    "get_conversation_posts": ResultCap(
-        max_bytes=128_000,
-        note=("ask for fewer posts with max_results and page on with next_token to see the rest"),
-    ),
 }
 """Per-tool caps that hold a whole page (conventions §8; sdk-core ADR-0038 decisions 2 and 4;
 https://github.com/xippios/sdk-x/pull/8).
@@ -129,20 +129,21 @@ with the note, and its other fields stay whole, ``includes`` among them, and so 
 note says, shows them. Two pages are not cut so and come back as the note and a preview of
 their text, which loses the ``next_token``: a page that carries ``errors`` beside
 ``data``, which holds two lists, a lookup with a username X does not find among them, and
-a lookup whose ``includes`` alone pass the bound
-(https://github.com/xippios/sdk-x/issues/35). Measured on the recorded fixtures as core
-serialises them (compact JSON, ``None`` fields included): a post is about 960 bytes
-besides its ``text``, at most 280 characters, a user about 800 besides its free texts (a
-``description`` of at most 160 characters, a ``name`` of 50, a ``location`` of 30), a
-count's bucket 77 bytes, the envelope about 600. So 100 posts with 280-character ASCII
-texts take 100 x (960 + 280) + 600 = 124,600 bytes, under 128,000 for the post tools; 100
-users with the longest free texts 100 x (800 + 240) + 600 = 104,600, under 160,000 for
-``lookup_users``, which leaves room for non-ASCII text, and with ``most_recent_post`` each
-user brings a post besides, 100 x (1,040 + 1,240) + 600 = 228,600, so about 70 users with
-their posts fit. ``count_posts`` keeps the family's 64 KB: a page of 31 days of hours, 744
-buckets, takes 744 x 78 + 400 = 58,432 bytes, and only minutes over more than about 14
-hours (about 840 buckets) pass it. ``get_usage``, at most 90 days, stays under the default
-and has no entry. Each note names the tool's own parameters.
+a lookup whose ``includes`` alone pass the bound. No tool pages its cut answer, since a
+second run of its task would send X a second request (sdk-core ADR-0061, decision 9).
+
+Measured on the recorded fixtures as core serialises them (compact JSON, ``None`` fields
+included): a post is about 960 bytes besides its ``text``, at most 280 characters, a user
+about 800 besides its free texts (a ``description`` of at most 160 characters, a ``name``
+of 50, a ``location`` of 30), a count's bucket 77 bytes, the envelope about 600. So 100
+posts with 280-character ASCII texts take 100 x (960 + 280) + 600 = 124,600 bytes, under
+128,000 for the post tools; 100 users with the longest free texts 100 x (800 + 240) + 600
+= 104,600, under 160,000 for ``get_users``, which leaves room for non-ASCII text, and with
+``expansions`` each user brings a post besides, 100 x (1,040 + 1,240) + 600 = 228,600, so
+about 70 users with their posts fit. ``count_posts`` keeps the family's 64 KB: a page of
+31 days of hours, 744 buckets, takes 744 x 78 + 400 = 58,432 bytes, and only minutes over
+more than about 14 hours (about 840 buckets) pass it. ``get_usage``, at most 90 days,
+stays under the default and has no entry. Each note names the tool's own parameters.
 """
 
 USER_FIELDS = (
@@ -154,8 +155,13 @@ USER_FIELDS = (
     UserField.VERIFIED_TYPE,
     UserField.URL,
 )
-"""The ``user.fields`` ``lookup_users`` asks for beyond ``id``, ``name`` and ``username``:
-the account probe's set (https://github.com/xippios/sdk-x/pull/8)."""
+"""The ``user.fields`` ``get_users`` asks for beyond ``id``, ``name`` and ``username``
+(https://github.com/xippios/sdk-x/pull/8)."""
+
+USER_EXPANSIONS = (UserExpansion.MOST_RECENT_POST_ID,)
+"""The ``expansions`` ``get_users`` takes. X's two other values, ``affiliation`` and
+``pinned_post_id``, bring billed objects that no recording holds, and stay out of reach until
+one does (https://github.com/xippios/sdk-x/issues/62)."""
 
 POST_FIELDS = (
     PostField.CREATED_AT,
@@ -178,7 +184,6 @@ COUNTS_QUERY_LIMIT = 1024
 """Characters of a full-archive count's query: "1,024-character query length (4,096 for
 Enterprise)" (``pages/post-counts.md``)."""
 
-_POST_ID = re.compile(r"[0-9]{1,19}")
 _NOT_FOUND = "resource-not-found"
 
 
@@ -213,48 +218,54 @@ def _query(query: str, limit: int) -> str:
     return text("query", query, max_length=limit)
 
 
-async def lookup_users_async(
-    usernames: list[str], most_recent_post: bool = False
+def _expansions(values: Sequence[str]) -> list[UserExpansion]:
+    """``values`` when each is one of ``USER_EXPANSIONS``, else ``InvalidRequestError``."""
+    chosen("expansions", values, USER_EXPANSIONS)
+    return [UserExpansion(value) for value in values]
+
+
+async def get_users_async(
+    usernames: list[str], *, expansions: list[Literal["most_recent_post_id"]] | None = None
 ) -> Result[GetUsersByUsernamesResponse]:
-    """Look up X users by username: profile, creation date, public metrics and verified type.
+    """Get X users by username: profile, creation date, public metrics and verified type.
 
     One request (``GET /2/users/by``) for up to 100 usernames. The users found are in
-    ``data``, each with ``id`` (the id the other tasks take), ``name``, ``username``,
+    ``data``, each with ``id`` (which ``get_user_posts`` takes), ``name``, ``username``,
     ``created_at``, ``description``, ``location``, ``protected``, ``public_metrics``
-    (followers, following, posts, lists, likes, media), ``verified_type`` and ``url``; a
-    username X does not find is a problem in ``errors`` beside them, and when none is
-    found the task raises ``NotFoundError``. Price: 0.010 USD a user found, and 0.005 USD
-    more a user with ``most_recent_post``: at most 1.00 USD a call for 100 users, up to
-    1.50 USD for 100 users with their posts.
+    (followers, following, posts, lists, likes, media), ``verified_type`` and ``url``.
+    Each username X does not find is a problem in ``errors``, named by its
+    ``resource_id``; when X finds none, the page holds the problems and no ``data``.
+    Price: 0.010 USD a user found, and 0.005 USD more a user with ``expansions``: at most
+    1.00 USD a call for 100 users, up to 1.50 USD for 100 users with their posts.
 
     Args:
         usernames: 1 to 100 handles without ``@``, each up to 15 letters, digits or
             underscores, e.g. ``["USDA", "FAO", "XDevelopers"]``.
-        most_recent_post: ``True`` puts each user's most recent post, with its
-            ``created_at``, ``lang``, ``public_metrics`` and ``conversation_id``, into
-            ``includes.posts`` (the expansion ``most_recent_post_id``); ``False``, the
-            default, leaves it out.
+        expansions: ``["most_recent_post_id"]`` puts each user's most recent post, with
+            its ``created_at``, ``lang``, ``public_metrics`` and ``conversation_id``, into
+            ``includes.posts``; ``None``, the default, leaves it out. No other value is
+            taken.
     """
-    expansions = [UserExpansion.MOST_RECENT_POST_ID] if most_recent_post else None
-    post_fields = POST_FIELDS if most_recent_post else None
+    expanded = None if expansions is None else _expansions(expansions)
+    post_fields = None if expanded is None else POST_FIELDS
     page = await api.get_users_by_usernames(
-        usernames, user_fields=USER_FIELDS, expansions=expansions, post_fields=post_fields
+        usernames, user_fields=USER_FIELDS, expansions=expanded, post_fields=post_fields
     )
-    _absent("GET /2/users/by", page.data, page.errors)
     request = {
         "usernames": list(usernames),
         "user.fields": _values(USER_FIELDS),
-        "expansions": None if expansions is None else _values(expansions),
+        "expansions": None if expanded is None else _values(expanded),
         "post.fields": None if post_fields is None else _values(post_fields),
     }
     return Result(data=page, meta=_meta("getUsersByUsernames", request))
 
 
-lookup_users = sync(lookup_users_async)
+get_users = sync(get_users_async)
 
 
 async def get_user_posts_async(
     id: str,
+    *,
     max_results: int = 10,
     pagination_token: str | None = None,
     start_time: datetime | None = None,
@@ -271,8 +282,8 @@ async def get_user_posts_async(
     Price: 0.005 USD a post returned, at most 0.50 USD a call.
 
     Args:
-        id: The user's id, up to 19 digits, from ``lookup_users``' ``data[].id``, e.g.
-            ``"61853389"`` (@USDA).
+        id: The user's id, up to 19 digits, from the ``data[].id`` of ``get_users`` (over
+            MCP, the tool ``x_get_users``), e.g. ``"61853389"`` (@USDA).
         max_results: Posts on the page, from 5 to 100, e.g. ``10`` (the default) or
             ``50``.
         pagination_token: The page to return: pass the ``next_token`` from the previous
@@ -307,6 +318,7 @@ get_user_posts = sync(get_user_posts_async)
 
 async def search_recent_posts_async(
     query: str,
+    *,
     max_results: int = 10,
     next_token: str | None = None,
     start_time: datetime | None = None,
@@ -323,10 +335,13 @@ async def search_recent_posts_async(
     a post returned, at most 0.50 USD a call.
 
     Args:
-        query: X's search syntax (``pages/search-operators.md``), at most 512
-            characters (``pages/rate-limits.md``),
-            e.g. ``"from:USDA"``, ``"from:USDA -is:retweet -is:reply"`` or
-            ``"wheat from:USDA"``; longer is refused before the call.
+        query: X's search syntax
+            (https://docs.x.com/x-api/posts/search/integrate/operators.md), at most 512
+            characters (https://docs.x.com/x-api/fundamentals/rate-limits.md), e.g.
+            ``"from:USDA"``, ``"from:USDA -is:retweet -is:reply"`` or
+            ``"wheat from:USDA"``, or ``"conversation_id:2115806101480337475"`` for a
+            conversation, the post that started it and the replies, by the
+            ``conversation_id`` of any post of it; longer is refused before the call.
         max_results: Posts on the page, from 10 to 100, e.g. ``10`` (the default) or
             ``50``.
         next_token: The page to return: pass the ``next_token`` from the previous page's
@@ -361,10 +376,11 @@ search_recent_posts = sync(search_recent_posts_async)
 
 async def count_posts_async(
     query: str,
+    *,
     granularity: Granularity = Granularity.HOUR,
+    next_token: str | None = None,
     start_time: datetime | None = None,
     end_time: datetime | None = None,
-    next_token: str | None = None,
 ) -> Result[GetPostsCountsAllResponse]:
     """Count the X posts matching a query over the full archive, by day, hour or minute.
 
@@ -379,33 +395,34 @@ async def count_posts_async(
     a request, every request, since counts are not deduplicated.
 
     Args:
-        query: X's search syntax (``pages/search-operators.md``), at most 1,024
-            characters (``pages/post-counts.md``),
-            e.g. ``"from:USDA"`` or ``"from:USDA -is:retweet -is:reply"`` (original posts
+        query: X's search syntax
+            (https://docs.x.com/x-api/posts/search/integrate/operators.md), at most 1,024
+            characters (https://docs.x.com/x-api/posts/counts/introduction.md), e.g.
+            ``"from:USDA"`` or ``"from:USDA -is:retweet -is:reply"`` (original posts
             only); longer is refused before the call.
         granularity: The bucket, ``"hour"`` (upstream's default, and this task's),
             ``"day"`` or ``"minute"``.
-        start_time: The oldest time counted, a datetime with a zone, e.g.
-            ``"2026-07-31T00:00:00Z"``; ``None`` leaves the range to upstream.
-        end_time: The newest time counted, likewise, e.g. ``"2026-10-29T00:00:00Z"``.
         next_token: The page to return: pass the ``next_token`` from the previous page's
             ``meta`` (``data.meta.next_token``); ``None``, the default, returns the first
             page. ``meta.request`` keeps it as sent.
+        start_time: The oldest time counted, a datetime with a zone, e.g.
+            ``"2026-07-31T00:00:00Z"``; ``None`` leaves the range to upstream.
+        end_time: The newest time counted, likewise, e.g. ``"2026-10-29T00:00:00Z"``.
     """
     sent = _query(query, COUNTS_QUERY_LIMIT)
     page = await api.get_posts_counts_all(
         sent,
+        granularity=granularity,
+        next_token=next_token,
         start_time=start_time,
         end_time=end_time,
-        next_token=next_token,
-        granularity=granularity,
     )
     request = {
         "query": sent,
         "granularity": Granularity(granularity).value,
+        "next_token": next_token,
         "start_time": _when("start_time", start_time),
         "end_time": _when("end_time", end_time),
-        "next_token": next_token,
     }
     return Result(data=page, meta=_meta("getPostsCountsAll", request))
 
@@ -415,6 +432,7 @@ count_posts = sync(count_posts_async)
 
 async def get_list_posts_async(
     id: str,
+    *,
     max_results: int = 10,
     pagination_token: str | None = None,
 ) -> Result[GetListsPostsResponse]:
@@ -426,14 +444,15 @@ async def get_list_posts_async(
     ``next_token`` of the next page, absent on the last. X may return fewer posts than
     ``max_results`` while more exist. A List id X does not find raises
     ``NotFoundError``. Price: 0.005 USD a post returned, at most 0.50 USD a call
-    (``pages/pricing.md`` lists List reads at 0.005 USD a resource without saying how a
-    List's posts are billed; counted as posts).
+    (https://docs.x.com/x-api/getting-started/pricing.md lists List reads at 0.005 USD a
+    resource without saying how a List's posts are billed; counted as posts).
 
     Args:
         id: The List's id, up to 19 digits, e.g. ``"715919216927322112"`` (a List of
             @XDevelopers').
-        max_results: Posts on the page, from 1 to 100, e.g. ``10`` (the default) or
-            ``50``.
+        max_results: Posts on the page, from 1 to 100, e.g. ``50``. The default is
+            ``10``, where X's own is 100, since X bills each post returned: a call
+            without it costs at most 0.05 USD and not 0.50 USD.
         pagination_token: The page to return: pass the ``next_token`` from the previous
             page's ``meta`` (``data.meta.next_token``); ``None``, the default, returns the
             newest page. ``meta.request`` keeps it as sent.
@@ -454,50 +473,7 @@ async def get_list_posts_async(
 get_list_posts = sync(get_list_posts_async)
 
 
-async def get_conversation_posts_async(
-    conversation_id: str,
-    max_results: int = 10,
-    next_token: str | None = None,
-) -> Result[SearchPostsRecentResponse]:
-    """Get one page of the posts of an X conversation of the last seven days, newest first.
-
-    One recent search (``GET /2/tweets/search/recent``) for
-    ``conversation_id:<conversation_id>``, X's operator for a conversation thread
-    (``pages/search-operators.md``): the post that started the conversation and
-    the replies to it and to each other, those of the last seven days only. The posts are
-    in ``data``, each with ``id``, ``text``, ``created_at``, ``lang``, ``public_metrics``,
-    ``conversation_id`` and ``edit_history_post_ids``; ``data.meta`` holds
-    ``result_count``, ``newest_id``, ``oldest_id`` and the ``next_token`` of the next
-    page, absent on the last. A conversation without posts in the last seven days is an
-    empty page. Price: 0.005 USD a post returned, at most 0.50 USD a call.
-
-    Args:
-        conversation_id: The id of the post that started the conversation, up to 19
-            digits: a post's ``conversation_id`` from the other tasks, e.g.
-            ``"2115806101480337475"``.
-        max_results: Posts on the page, from 10 to 100, e.g. ``10`` (the default) or
-            ``50``.
-        next_token: The page to return: pass the ``next_token`` from the previous page's
-            ``meta`` (``data.meta.next_token``); ``None``, the default, returns the newest
-            page. ``meta.request`` keeps it as sent.
-    """
-    query = f"conversation_id:{matching('conversation_id', conversation_id, _POST_ID)}"
-    page = await api.search_posts_recent(
-        query, max_results=max_results, next_token=next_token, post_fields=POST_FIELDS
-    )
-    request = {
-        "query": query,
-        "max_results": max_results,
-        "next_token": next_token,
-        "post.fields": _values(POST_FIELDS),
-    }
-    return Result(data=page, meta=_meta("searchPostsRecent", request))
-
-
-get_conversation_posts = sync(get_conversation_posts_async)
-
-
-async def get_usage_async(days: int = 7) -> Result[GetUsageResponse]:
+async def get_usage_async(*, days: int = 7) -> Result[GetUsageResponse]:
     """Get the Post usage of the X project the key's app belongs to, by day.
 
     One request (``GET /2/usage/tweets``) with every usage field. ``data`` holds
@@ -505,7 +481,8 @@ async def get_usage_async(days: int = 7) -> Result[GetUsageResponse]:
     cap, ``cap_reset_day``, the day of the month the cycle resets, ``project_id``, and
     the usage by day of the project (``daily_project_usage``) and of each of its client
     apps (``daily_client_app_usage``). It counts posts only, not users or counts
-    requests. Price: ``pages/pricing.md`` states none for this request.
+    requests. Price: https://docs.x.com/x-api/getting-started/pricing.md states none for
+    this request.
 
     Args:
         days: The days of usage by day, from 1 to 90, e.g. ``7`` (the default) or ``30``.

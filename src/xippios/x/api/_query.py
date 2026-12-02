@@ -6,11 +6,11 @@ document's ``style: form`` with ``explode: false`` has it; a time in RFC 3339 wi
 the parameter (``minItems``, ``maxItems``, ``pattern``, ``enum``, ``uniqueItems``,
 ``minimum``, ``maximum``, ``minLength``, ``maxLength``), or two parameters given where the
 document allows "at most one of" them, with ``InvalidRequestError`` naming the parameter
-(conventions §5).
+and saying that nothing was sent (conventions §5).
 """
 
 import re
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from datetime import UTC, datetime
 from enum import StrEnum
 
@@ -21,8 +21,9 @@ from xippios.x._client import SOURCE
 __all__ = ["at_most_one", "bounded", "chosen", "instant", "listed", "matching", "text"]
 
 
-def _refuse(message: str) -> InvalidRequestError:
-    return InvalidRequestError(message, source=SOURCE)
+def _refuse(problem: str) -> InvalidRequestError:
+    """The refusal of a call as given, ``problem`` its first sentence without the full stop."""
+    return InvalidRequestError(f"{problem}. Nothing was sent.", source=SOURCE)
 
 
 def listed(name: str, values: Sequence[str], *, max_items: int, pattern: re.Pattern[str]) -> str:
@@ -30,14 +31,14 @@ def listed(name: str, values: Sequence[str], *, max_items: int, pattern: re.Patt
 
     Raises:
         InvalidRequestError: ``values`` is one string, empty, too long, or holds a value
-            that does not match.
+            that is not a string or does not match.
     """
     if isinstance(values, str):
         raise _refuse(f"{name} is a list of values, e.g. [{values!r}], not one string")
     items = list(values)
     if not 1 <= len(items) <= max_items:
         raise _refuse(f"{name} takes 1 to {max_items} values, not {len(items)}")
-    wrong = [item for item in items if not pattern.fullmatch(item)]
+    wrong = [item for item in items if not isinstance(item, str) or not pattern.fullmatch(item)]
     if wrong:
         raise _refuse(f"{name}: {wrong[0]!r} does not match {pattern.pattern}")
     return ",".join(items)
@@ -54,25 +55,25 @@ def matching(name: str, value: str, pattern: re.Pattern[str]) -> str:
     return value
 
 
-def chosen[E: StrEnum](name: str, values: Sequence[E], kind: type[E]) -> str:
-    """``values``, members of ``kind``, comma-separated: at least one, none twice.
+def chosen(name: str, values: Sequence[str], valid: Iterable[StrEnum]) -> str:
+    """``values``, each one of ``valid``, comma-separated: at least one, none twice.
+
+    ``valid`` is the parameter's enumeration, or those of its members that a task serves.
 
     Raises:
         InvalidRequestError: ``values`` is one string, empty, repeats a value, or holds
-            one ``kind`` does not have; the message lists the valid values.
+            one that ``valid`` does not; the message lists the valid values.
     """
     if isinstance(values, str):
         raise _refuse(f"{name} is a list of values, e.g. [{values!r}], not one string")
+    known = [member.value for member in valid]
     items: list[str] = []
     for value in values:
-        try:
-            member = kind(value)
-        except ValueError:
-            valid = ", ".join(member.value for member in kind)
-            raise _refuse(f"{name}: {value!r} is not one of {valid}") from None
-        if member.value in items:
-            raise _refuse(f"{name}: {member.value!r} is given twice")
-        items.append(member.value)
+        if value not in known:
+            raise _refuse(f"{name}: {value!r} is not one of {', '.join(known)}")
+        if value in items:
+            raise _refuse(f"{name}: {str(value)!r} is given twice")
+        items.append(str(value))
     if not items:
         raise _refuse(f"{name} takes at least one value")
     return ",".join(items)

@@ -6,10 +6,15 @@ The fixtures were recorded on 2026-10-29 from @XDevelopers, @USDA and @FAO and f
 placeholder, and so do the ``name``, ``username`` and ``location`` of the List's members.
 Each test calls the wrapper with the parameters the fixture was recorded with and compares
 what was sent with ``sent_query``; a page is dumped with ``dump_upstream`` and read back to
-the same model, as the probe's cache will.
+the same model.
+
+Then the value sets of ``models.py``, which are written by hand, each against the OpenAPI
+document of the snapshot (sdk-core ADR-0061, decision 12).
 """
 
+import json
 from datetime import UTC, date, datetime, timedelta, timezone
+from enum import StrEnum
 from pathlib import Path
 
 import httpx
@@ -24,9 +29,10 @@ from xippios.core.testing import (
     sent_urls,
 )
 
-from xippios.x import api
+from xippios.x import api, models
 from xippios.x.api._query import instant
 from xippios.x.models import (
+    ConnectionStatus,
     GetListsMembersResponse,
     GetListsPostsResponse,
     GetPostsByIdsResponse,
@@ -38,11 +44,14 @@ from xippios.x.models import (
     Granularity,
     PostExpansion,
     PostField,
+    PostWithheldScope,
+    ReferencedPostType,
     SearchPostsRecentResponse,
     SortOrder,
     UsageField,
     UserExpansion,
     UserField,
+    UserWithheldScope,
 )
 
 pytestmark = pytest.mark.anyio
@@ -579,10 +588,12 @@ async def test_usage(replay_fixture: ReplayFixture) -> None:
         lambda: api.get_users_by_usernames("USDA"),
         lambda: api.get_users_by_usernames([f"user{n}" for n in range(101)]),
         lambda: api.get_users_by_usernames(["@USDA"]),
+        lambda: api.get_users_by_usernames([1]),  # type: ignore[list-item]
         lambda: api.get_users_by_usernames(["USDA"], user_fields=[UserField.URL, UserField.URL]),
         lambda: api.get_users_by_usernames(["USDA"], user_fields=["bio"]),  # type: ignore[list-item]
         lambda: api.get_users_by_usernames(["USDA"], expansions=[]),
         lambda: api.get_posts_by_ids(["not-an-id"]),
+        lambda: api.get_posts_by_ids([None]),  # type: ignore[list-item]
         lambda: api.get_posts_by_ids([str(n) for n in range(101)]),
         lambda: api.get_users_posts("61853389", max_results=4),
         lambda: api.get_users_posts("61853389", max_results=101),
@@ -620,8 +631,9 @@ async def test_usage(replay_fixture: ReplayFixture) -> None:
 async def test_values_outside_the_documents_bounds_are_refused_before_the_call(
     call: object,
 ) -> None:
-    """Refused with ``InvalidRequestError``; no route is mounted, so a request would fail."""
-    with pytest.raises(InvalidRequestError):
+    """Refused with ``InvalidRequestError``, whose last sentence says that nothing was sent
+    (conventions §5); no route is mounted, so a request would fail."""
+    with pytest.raises(InvalidRequestError, match=r"\. Nothing was sent\.$"):
         await call()  # type: ignore[operator]
 
 
@@ -630,3 +642,64 @@ def test_instant_is_rfc3339_in_utc() -> None:
     later = datetime(2026, 7, 31, 2, 0, tzinfo=timezone(timedelta(hours=2)))
     assert instant("start_time", later) == "2026-07-31T00:00:00Z"
     assert instant("end_time", START.replace(microsecond=250_000)) == "2026-07-31T00:00:00.250Z"
+
+
+# The value sets of models.py against the document
+
+DOCUMENT = json.loads(
+    (Path(__file__).parents[1] / "docs" / "upstream" / "openapi" / "openapi.json").read_text(
+        encoding="utf-8"
+    )
+)
+SCHEMAS = DOCUMENT["components"]["schemas"]
+
+
+def shared(name: str) -> list[str]:
+    """The values of a list parameter that the document's operations share."""
+    return DOCUMENT["components"]["parameters"][name]["schema"]["items"]["enum"]  # type: ignore[no-any-return]
+
+
+def own(path: str, name: str) -> list[str]:
+    """The values of a parameter of one operation's own."""
+    parameters = DOCUMENT["paths"][path]["get"]["parameters"]
+    (found,) = [parameter for parameter in parameters if parameter.get("name") == name]
+    return found["schema"]["enum"]  # type: ignore[no-any-return]
+
+
+VALUE_SETS: list[tuple[type[StrEnum], list[str]]] = [
+    (UserField, shared("UserFieldsParameter")),
+    (UserExpansion, shared("UserExpansionsParameter")),
+    (PostField, shared("PostFieldsParameter")),
+    (PostExpansion, shared("PostExpansionsParameter")),
+    (UsageField, shared("UsageFieldsParameter")),
+    (Granularity, own("/2/tweets/counts/all", "granularity")),
+    (Granularity, own("/2/tweets/counts/recent", "granularity")),
+    (SortOrder, own("/2/tweets/search/recent", "sort_order")),
+    (
+        ReferencedPostType,
+        SCHEMAS["PostReferencedPosts"]["items"]["properties"]["type"]["oneOf"][0]["enum"],
+    ),
+    (PostWithheldScope, SCHEMAS["PostWithheld"]["properties"]["scope"]["enum"]),
+    (UserWithheldScope, SCHEMAS["UserWithheld"]["properties"]["scope"]["enum"]),
+    (ConnectionStatus, SCHEMAS["UserConnectionStatus"]["items"]["enum"]),
+]
+
+
+@pytest.mark.parametrize(
+    ("kind", "values"), VALUE_SETS, ids=[kind.__name__ for kind, _ in VALUE_SETS]
+)
+def test_a_value_set_is_the_documents(kind: type[StrEnum], values: list[str]) -> None:
+    """A value that X adds or drops fails here at the refresh of the snapshot that brings it;
+    else a wrapper refuses the one added and sends the one dropped."""
+    assert sorted(kind) == sorted(values)
+
+
+def test_every_value_set_is_compared() -> None:
+    """``models.py`` holds no enumeration that the test above leaves out."""
+    held = {
+        kind
+        for kind in vars(models).values()
+        if isinstance(kind, type) and issubclass(kind, StrEnum) and kind is not StrEnum
+    }
+    assert held == {kind for kind, _ in VALUE_SETS}
+    assert len(held) == 11

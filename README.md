@@ -3,8 +3,48 @@
 Typed Python client, MCP server and FastAPI routes for
 [X API v2](https://x.com), part of the
 [xippios SDK family](https://github.com/xippios). Names and semantics follow the
-upstream documentation; every response carries release metadata (source, endpoint,
-retrieved_at, published_at, vintage).
+upstream documentation; every response carries its metadata (source, endpoint,
+retrieved_at, request).
+
+## Scope
+
+Of X API v2 the package wraps nine reads, with the app's Bearer Token, in four groups of its
+OpenAPI document (`docs/upstream/`): Users, Posts, Lists and Usage. Six have a task: users by
+username, a user's posts, the recent search, the post counts over the archive, a List's posts
+and the project's usage. Three are wrappers of `xippios.x.api` without a task yet: posts by id
+(https://github.com/xippios/sdk-x/issues/21), the post counts of the last seven days
+(https://github.com/xippios/sdk-x/issues/22) and a List's members
+(https://github.com/xippios/sdk-x/issues/23). A documented choice that a caller of a task
+cannot make stands here with its public issue:
+
+- The fields and the expansions of an answer. The tasks fix `user.fields`, `post.fields` and
+  `usage.fields`; `get_users` takes the one expansion `most_recent_post_id`, and no other task
+  takes `expansions`; `media.fields`, `poll.fields`, `place.fields` and the counts'
+  `search_count.fields` are never sent. `pagination_token` of the search and the counts, X's
+  second name for their `next_token`, is left out with them
+  (https://github.com/xippios/sdk-x/issues/62).
+- A post's author, the post that it answers, quotes or reposts, and the whole text of a post
+  over 280 characters (https://github.com/xippios/sdk-x/issues/24).
+- `exclude` of a user's posts, `sort_order` of the search, and `since_id` and `until_id` of
+  both and of the counts (https://github.com/xippios/sdk-x/issues/25).
+
+The package leaves out these reads of the four groups, and all of the other groups:
+
+- the balance of the credits (https://github.com/xippios/sdk-x/issues/26);
+- the Lists that a user owns or follows (https://github.com/xippios/sdk-x/issues/27);
+- the search of the whole archive (https://github.com/xippios/sdk-x/issues/39);
+- users, a single post and a List by id, and a single user by username
+  (https://github.com/xippios/sdk-x/issues/40);
+- the mentions, followers, followed users, affiliates and List memberships of a user, the
+  quotes and reposts of a post and the followers of a List
+  (https://github.com/xippios/sdk-x/issues/41);
+- the other groups, Spaces, News, Trends, Communities and Media among them, the streams,
+  every write and every read in a user's context (https://github.com/xippios/sdk-x/issues/42).
+
+What the package adds is the check of a call before its request, the pace of one request a
+second and errors that say what X refused. It writes no query, ranks and stores no post and
+collects no pages: a conversation is the caller's own
+`search_recent_posts("conversation_id:<id>")`.
 
 ## Install
 
@@ -23,7 +63,7 @@ the OAuth 1.0a consumer key. Nothing is read from files.
 ```python
 from xippios.x import tasks
 
-users = tasks.lookup_users(["USDA", "FAO"])  # 0.010 USD a user found
+users = tasks.get_users(["USDA", "FAO"])  # 0.010 USD a user found
 usda = next(user for user in users.data.data if user.username == "USDA")
 
 page = tasks.get_user_posts(usda.id, max_results=10)  # 0.005 USD a post returned
@@ -37,10 +77,15 @@ older = tasks.get_user_posts(usda.id, pagination_token=page.data.meta.next_token
 Every task returns one page as X sends it, in `result.data`; a call that returns data
 spends X credits at the prices of X's pricing page, which each task's docstring names (the
 page states none for `get_usage`). Paging is the caller's, with the `next_token` of the
-previous page's `meta`. Underneath the tasks, `xippios.x.api` wraps nine X API v2
-operations one page at a time (users by username, posts by id, a user's posts, post counts
-over the archive, recent search, post counts over the last seven days, a List's posts, a
-List's members and the project's usage).
+previous page's `meta`. What identifies an answer, `usernames`, `id` or `query`, is
+positional, and every other argument goes by name.
+
+`get_users` returns the users found in `data` and a problem in `errors` for each username that
+X does not find, also where it finds none; `get_user_posts` and `get_list_posts` raise
+`NotFoundError` for a user or a List that X lacks. A call that the package refuses before its
+request raises `InvalidRequestError`, whose text ends with `Nothing was sent.`.
+`meta.published_at` and `meta.vintage` stay empty: X states no release time and no release
+identifier for a page, and each post carries its own `created_at`.
 
 ## MCP
 
@@ -60,9 +105,9 @@ List's members and the project's usage).
 and named `x_<verb>_<noun>`; every call that returns data spends X credits, and each
 tool's description gives its price (the pricing page states none for `x_get_usage`). A
 tool returns one page, which its result cap holds whole for Latin-script text: up to 100
-posts in 128,000 bytes, 100 users in 160,000, and 64 KB for the counts, which a month of
-hourly buckets fits. A page of mostly non-Latin text, or minute counts over more than
-about 14 hours, can be cut, with a note on how to see the rest.
+posts in 128,000 bytes, 100 users in 160,000, about 70 with their most recent posts, and 64
+KB for the counts, which a month of hourly buckets fits. A page of mostly non-Latin text, or
+minute counts over more than about 14 hours, can be cut, with a note on how to see the rest.
 
 ## Status
 
@@ -74,12 +119,11 @@ exactly tasks.__all__, and tasks_write.__all__ where the package has write tasks
 
 | Upstream operation | Task function | MCP tool | Status |
 | --- | --- | --- | --- |
-| `GET /2/users/by` (`getUsersByUsernames`) | `lookup_users(usernames, most_recent_post)` | `x_lookup_users` | alpha; 0.010 USD a user, 0.005 USD more with `most_recent_post` |
+| `GET /2/users/by` (`getUsersByUsernames`) | `get_users(usernames, expansions)` | `x_get_users` | alpha; 0.010 USD a user, 0.005 USD more with `expansions` |
 | `GET /2/users/{id}/tweets` (`getUsersPosts`) | `get_user_posts(id, max_results, pagination_token, start_time, end_time)` | `x_get_user_posts` | alpha; 0.005 USD a post |
 | `GET /2/tweets/search/recent` (`searchPostsRecent`) | `search_recent_posts(query, max_results, next_token, start_time, end_time)` | `x_search_recent_posts` | alpha; 0.005 USD a post; query of 512 characters at most |
-| `GET /2/tweets/counts/all` (`getPostsCountsAll`) | `count_posts(query, granularity, start_time, end_time, next_token)` | `x_count_posts` | alpha; 0.010 USD a request; query of 1,024 characters at most |
+| `GET /2/tweets/counts/all` (`getPostsCountsAll`) | `count_posts(query, granularity, next_token, start_time, end_time)` | `x_count_posts` | alpha; 0.010 USD a request; query of 1,024 characters at most |
 | `GET /2/lists/{id}/tweets` (`getListsPosts`) | `get_list_posts(id, max_results, pagination_token)` | `x_get_list_posts` | alpha; 0.005 USD a post |
-| `GET /2/tweets/search/recent` (`searchPostsRecent`, `conversation_id:`) | `get_conversation_posts(conversation_id, max_results, next_token)` | `x_get_conversation_posts` | alpha; 0.005 USD a post |
 | `GET /2/usage/tweets` (`getUsage`) | `get_usage(days)` | `x_get_usage` | alpha; no price stated |
 
 Prices are those of X's pricing page in the snapshot of 2026-10-29

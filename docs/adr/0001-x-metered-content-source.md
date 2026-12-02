@@ -1,6 +1,7 @@
 # ADR-0001: X as a metered, content-bearing source
 
-Status: Accepted · Date: 2026-10-30 · Decided by https://github.com/xippios/sdk-core/pull/36
+Status: Accepted · Date: 2026-10-30 · Decided by https://github.com/xippios/sdk-core/pull/36 ·
+Amended 2026-12-02 by https://github.com/xippios/sdk-x/issues/63
 
 ## Context
 
@@ -180,3 +181,33 @@ Rejected:
 - A write tool for X waits for the posting ADR of decision 1, which settles the
   account, OAuth 2.0 with PKCE and refresh tokens, the automation label, the 0.200 USD
   URL price and a write tool with `confirm` last.
+
+## Amendment 2026-12-02
+
+Amended by https://github.com/xippios/sdk-x/issues/63: the interface follows the boundary of a
+source package and the one way of each feature (sdk-core's
+[ADR-0060](https://github.com/xippios/sdk-core/blob/main/docs/adr/0060-the-boundary-of-a-source-package-and-the-four-rules-of-a.md)
+and
+[ADR-0061](https://github.com/xippios/sdk-core/blob/main/docs/adr/0061-the-one-way-of-each-feature.md)),
+with the maintainer's decisions of 2026-12-02 on the conversation, the expansions and a List's
+page. The text above keeps the names of its day, and these points of it change:
+
+- **Decision 1, the key class.** As of xippios-core 0.5.0 core has one key class, and
+  `KeyAuth` with `location="bearer"` takes the place of `BearerAuth`. The header is the same.
+- **Decision 4, the names.** `lookup_users` is `get_users`, and its `most_recent_post` is
+  `expansions`, X's name, a list that takes `most_recent_post_id` alone. The request and its
+  price are the same, and the default still asks for no post.
+- **Decision 4, the conversation.** A conversation has no task of its own. It is the query
+  `conversation_id:<id>` of `search_recent_posts`, so three post tools, not four, take the cap
+  of 128,000 bytes. The recorder's guard on a conversation and its fixture, decision 3, stand.
+- **Decision 4, the arguments.** What identifies an answer, `usernames`, `id` or `query`, is
+  positional, and every other argument is keyword-only, the paging token before the times.
+- **Decision 4, the default page.** A List's posts keep the page of 10, where X's own default
+  is 100, since X bills each post that it returns, and the task's docstring names X's default
+  (https://github.com/xippios/sdk-core/issues/646). X's own default of the recent search is
+  10, and its document states none for a user's posts.
+- **Decisions 4 and 5, the account probe.** Its script left the repository, since measuring
+  accounts is the work of what is built on the package (https://github.com/xippios/sdk-core/issues/474).
+  Its run of 2026-10-29 stays what decision 4 rests on. Account lists stay product data, never
+  packaged, and what decision 5 says of the probe's list, cache and report falls away with the
+  script.

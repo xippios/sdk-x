@@ -101,14 +101,15 @@ def _either(name: str, guides: str) -> AliasChoices:
 # schemas'
 # (PostReferencedPosts, UserWithheld, PostWithheld, UserConnectionStatus).
 # The adapters publish each class docstring as the schema's description, so it names the
-# upstream list and the snapshot it comes from (conventions §8, sdk-core ADR-0031).
+# upstream list, the snapshot it comes from and the document's public URL, where the wheel
+# ships no file of the snapshot (conventions §8, sdk-core ADR-0031).
 
 
 class UserField(StrEnum):
     """A field of a User for ``user.fields``, e.g. "created_at", "public_metrics".
 
     Values of ``UserFieldsParameter`` in X API v2's OpenAPI document, version 2.173, snapshot of
-    2026-10-29 (``docs/upstream/openapi/openapi.json``).
+    2026-10-29 (https://api.x.com/2/openapi.json).
     """
 
     ACTIVE_FOLLOWER_COUNT = "active_follower_count"
@@ -143,7 +144,7 @@ class UserExpansion(StrEnum):
     """An expansion of a User lookup, e.g. "most_recent_post_id" (the Post into includes).
 
     Values of ``UserExpansionsParameter`` in X API v2's OpenAPI document, version 2.173,
-    snapshot of 2026-10-29 (``docs/upstream/openapi/openapi.json``).
+    snapshot of 2026-10-29 (https://api.x.com/2/openapi.json).
     """
 
     AFFILIATION = "affiliation"
@@ -155,7 +156,7 @@ class PostField(StrEnum):
     """A field of a Post for ``post.fields``, e.g. "created_at", "lang", "public_metrics".
 
     Values of ``PostFieldsParameter`` in X API v2's OpenAPI document, version 2.173, snapshot of
-    2026-10-29 (``docs/upstream/openapi/openapi.json``).
+    2026-10-29 (https://api.x.com/2/openapi.json).
     """
 
     ARTICLE = "article"
@@ -195,7 +196,7 @@ class PostExpansion(StrEnum):
     """An expansion of a Post lookup, e.g. "referenced_posts", "author_id".
 
     Values of ``PostExpansionsParameter`` in X API v2's OpenAPI document, version 2.173,
-    snapshot of 2026-10-29 (``docs/upstream/openapi/openapi.json``).
+    snapshot of 2026-10-29 (https://api.x.com/2/openapi.json).
     """
 
     ARTICLE_COVER_MEDIA = "article.cover_media"
@@ -216,7 +217,7 @@ class UsageField(StrEnum):
     """A field of the Usage answer for ``usage.fields``, e.g. "project_usage", "cap_reset_day".
 
     Values of ``UsageFieldsParameter`` in X API v2's OpenAPI document, version 2.173,
-    snapshot of 2026-10-29 (``docs/upstream/openapi/openapi.json``).
+    snapshot of 2026-10-29 (https://api.x.com/2/openapi.json).
     """
 
     CAP_RESET_DAY = "cap_reset_day"
@@ -232,7 +233,7 @@ class Granularity(StrEnum):
 
     Values of the ``granularity`` parameter of ``getPostsCountsAll`` and of
     ``getPostsCountsRecent``, the same three with the same default, in X API v2's OpenAPI
-    document, version 2.173, snapshot of 2026-10-29 (``docs/upstream/openapi/openapi.json``).
+    document, version 2.173, snapshot of 2026-10-29 (https://api.x.com/2/openapi.json).
     """
 
     MINUTE = "minute"
@@ -244,7 +245,7 @@ class SortOrder(StrEnum):
     """The order of a recent search's Posts: "recency" or "relevancy".
 
     Values of the ``sort_order`` parameter of ``searchPostsRecent`` in X API v2's OpenAPI
-    document, version 2.173, snapshot of 2026-10-29 (``docs/upstream/openapi/openapi.json``).
+    document, version 2.173, snapshot of 2026-10-29 (https://api.x.com/2/openapi.json).
     """
 
     RECENCY = "recency"
@@ -255,7 +256,7 @@ class ReferencedPostType(StrEnum):
     """How a Post references another: "retweeted", "quoted" or "replied_to".
 
     Values of the ``type`` of each ``PostReferencedPosts`` item in X API v2's OpenAPI document,
-    version 2.173, snapshot of 2026-10-29 (``docs/upstream/openapi/openapi.json``).
+    version 2.173, snapshot of 2026-10-29 (https://api.x.com/2/openapi.json).
     """
 
     RETWEETED = "retweeted"
@@ -267,7 +268,7 @@ class PostWithheldScope(StrEnum):
     """What a Post's withholding applies to: "post" or "user".
 
     Values of the ``scope`` of ``PostWithheld`` in X API v2's OpenAPI document, version 2.173,
-    snapshot of 2026-10-29 (``docs/upstream/openapi/openapi.json``).
+    snapshot of 2026-10-29 (https://api.x.com/2/openapi.json).
     """
 
     POST = "post"
@@ -278,7 +279,7 @@ class UserWithheldScope(StrEnum):
     """What a User's withholding applies to: "user", the whole User.
 
     Values of the ``scope`` of ``UserWithheld`` in X API v2's OpenAPI document, version 2.173,
-    snapshot of 2026-10-29 (``docs/upstream/openapi/openapi.json``).
+    snapshot of 2026-10-29 (https://api.x.com/2/openapi.json).
     """
 
     USER = "user"
@@ -288,7 +289,7 @@ class ConnectionStatus(StrEnum):
     """A connection between the authenticated User and a User, e.g. "following".
 
     Values of the items of ``UserConnectionStatus`` in X API v2's OpenAPI document, version
-    2.173, snapshot of 2026-10-29 (``docs/upstream/openapi/openapi.json``).
+    2.173, snapshot of 2026-10-29 (https://api.x.com/2/openapi.json).
     """
 
     BLOCKING = "blocking"
@@ -652,7 +653,8 @@ class Problem(UpstreamModel):
 
     The document's problem types share these fields; ``type`` tells them apart, e.g.
     ``https://api.x.com/2/problems/resource-not-found`` for a username or an id X does
-    not find (``pages/response-codes-and-errors.md``, "Partial errors").
+    not find (https://docs.x.com/x-api/fundamentals/response-codes-and-errors.md, "Partial
+    errors").
 
     Attributes:
         type: The problem type's URI.

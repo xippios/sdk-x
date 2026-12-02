@@ -21,11 +21,10 @@ from xippios.x.models import (
 )
 from xippios.x.tasks import (
     count_posts,
-    get_conversation_posts,
     get_list_posts,
     get_usage,
     get_user_posts,
-    lookup_users,
+    get_users,
     search_recent_posts,
 )
 
@@ -43,10 +42,9 @@ __all__ = [
     "User",
     "__version__",
     "count_posts",
-    "get_conversation_posts",
     "get_list_posts",
     "get_usage",
     "get_user_posts",
-    "lookup_users",
+    "get_users",
     "search_recent_posts",
 ]
