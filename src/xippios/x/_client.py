@@ -15,6 +15,7 @@ from xippios.core import (
     RateLimitError,
     RetryPolicy,
     XippiosError,
+    parse_retry_after,
     request_description,
 )
 from xippios.core.redaction import register_data_name
@@ -28,18 +29,17 @@ ENV_VARS: tuple[EnvVar, ...] = (EnvVar(API_KEY_ENV, secret=True, required=True),
 """The variables the package reads, for a host (conventions §7; sdk-core ADR-0026, amendment
 2026-11-18, point c). An ``EnvVar`` names a variable and reads none; a variable the source reads
 beside these joins the list."""
-# A self-imposed pace (sdk-core ADR-0033 decision 1): X documents no per-minute limit, only
-# per-endpoint windows of 15 minutes per app (docs/upstream/pages/rate-limits.md), and a
-# 1/sec limit on two endpoints this package does not wrap (GET /2/tweets/search/all and
-# GET /2/spaces/by/creator_ids). The windows are spent, not rationed (sdk-core ADR-0033
-# decision 2): classify turns their 429 into RateLimitError with retry_after
-# (https://github.com/xippios/sdk-x/pull/3).
+# A self-imposed pace (sdk-core ADR-0033 decision 1): X documents no per-minute limit. For the
+# operations this package wraps it documents one window of 15 minutes each, per app
+# (docs/upstream/pages/rate-limits.md), and for others limits of 24 hours and of one second. A
+# limit is spent, not rationed (sdk-core ADR-0033 decision 2): classify turns its 429 into
+# RateLimitError with retry_after (https://github.com/xippios/sdk-x/pull/3).
 RATE_LIMIT = RateLimit(per_minute=60, burst=1)
 
 RATE_LIMIT_WINDOW = 900.0
 """Seconds of X's per-endpoint rate-limit window, 15 minutes (``pages/rate-limits.md``).
 
-The wait ``classify`` gives a 429 whose ``x-rate-limit-reset`` is missing or unreadable.
+The wait ``classify`` gives a 429 whose headers state none that it can read.
 """
 BILLING_CYCLE = 31 * 86_400.0
 """Seconds of the longest monthly billing cycle, 31 days: the wait of a ``usage-capped``.
@@ -54,6 +54,10 @@ _NOT_FOUND = frozenset({"resource-not-found"})
 _RATE_LIMITED = frozenset({"rate-limit-exceeded"})
 _USAGE_CAPPED = frozenset({"usage-capped"})
 _SNIPPET = 300
+
+# How the headers of a limit of 24 hours start, the app's and the user's: each has -limit,
+# -remaining and -reset, as x-rate-limit has for the window (docs/upstream/pages/rate-limits.md).
+_DAY_LIMITS = ("x-app-limit-24hour", "x-user-limit-24hour")
 
 # X's paging cursors are data, not credentials: core's rule takes ``token`` as a whole word,
 # so without these ``meta.request``, a recorded fixture and replay would read them REDACTED.
@@ -107,16 +111,24 @@ def _details(payload: dict[str, object]) -> str:
     return joined[:_SNIPPET]
 
 
-def _until_reset(response: httpx.Response) -> float:
-    """Seconds until ``x-rate-limit-reset``, a Unix timestamp, never negative.
+def _wait(response: httpx.Response) -> float:
+    """Seconds until the limit that blocked the request resets, never negative.
 
-    ``RATE_LIMIT_WINDOW``, the 15-minute window, when the header is missing or is not
-    ASCII digits.
+    In the order of ``pages/rate-limits.md``, "Recovery strategy": ``retry-after``, which counts
+    to the reset of whichever limit blocked; where it is missing, the reset of a 24-hour limit
+    with no request left, then ``x-rate-limit-reset``, the window's, each a Unix timestamp; and
+    ``RATE_LIMIT_WINDOW`` where no header can be read.
     """
-    reset = response.headers.get("x-rate-limit-reset", "").strip()
-    if not (reset.isascii() and reset.isdigit()):
-        return RATE_LIMIT_WINDOW
-    return max(0.0, float(reset) - time.time())
+    headers = response.headers
+    stated = parse_retry_after(headers.get("retry-after"))
+    if stated is not None:
+        return stated
+    spent = [name for name in _DAY_LIMITS if headers.get(f"{name}-remaining", "").strip() == "0"]
+    for name in (*spent, "x-rate-limit"):
+        reset = headers.get(f"{name}-reset", "").strip()
+        if reset.isascii() and reset.isdigit():
+            return max(0.0, float(reset) - time.time())
+    return RATE_LIMIT_WINDOW
 
 
 def classify(response: httpx.Response) -> XippiosError | None:
@@ -135,9 +147,10 @@ def classify(response: httpx.Response) -> XippiosError | None:
       ``retry_after`` ``BILLING_CYCLE``, since the cap holds until the next billing
       cycle, whose start the answer does not give.
     - A 429, or a ``rate-limit-exceeded`` problem at any 4xx: ``RateLimitError`` with
-      ``retry_after`` the seconds until ``x-rate-limit-reset`` (a Unix timestamp; never
-      negative), else ``RATE_LIMIT_WINDOW`` (900 s). The client waits none of it out: the
-      error reaches the caller, who knows when to ask again (sdk-core ADR-0033).
+      ``retry_after`` the seconds until the limit resets, which can be one of 15 minutes or of
+      24 hours: X's ``retry-after``, else the reset of the limit that is spent, else
+      ``RATE_LIMIT_WINDOW`` (900 s). The client waits none of it out: the error reaches the
+      caller, who knows when to ask again (sdk-core ADR-0033).
     - A 400, or an ``invalid-request`` problem at any 4xx: ``InvalidRequestError`` with
       upstream's words, since the caller has to change the request (sdk-core ADR-0007).
     - A 404, or a ``resource-not-found`` problem at any 4xx: ``NotFoundError``.
@@ -152,20 +165,21 @@ def classify(response: httpx.Response) -> XippiosError | None:
     kind = _problem_type(payload)
     details = _details(payload)
     said = f": {details}" if details else ""
+    stop = "" if said.endswith(".") else "."
     where = request_description(response)
     if kind in _USAGE_CAPPED and status < 500:
         return RateLimitError(
-            f"X usage cap reached (HTTP {status} from {where}){said}. Requests are blocked "
-            "until the next billing cycle; the Developer Console shows the cycle and the "
+            f"X usage cap reached (HTTP {status} from {where}){said}{stop} Requests are "
+            "blocked until the next billing cycle; the Developer Console shows the cycle and the "
             "spending limit.",
             retry_after=BILLING_CYCLE,
             source=SOURCE,
         )
     if status == 429 or (kind in _RATE_LIMITED and status < 500):
-        wait = _until_reset(response)
+        wait = _wait(response)
         return RateLimitError(
-            f"X rate limit reached (HTTP {status} from {where}){said}. The endpoint's "
-            f"15-minute window resets in {wait:.0f} s.",
+            f"X rate limit reached (HTTP {status} from {where}){said}{stop} The limit resets in "
+            f"{wait:.0f} s.",
             retry_after=wait,
             source=SOURCE,
         )
@@ -189,7 +203,7 @@ config = ClientConfig(
     classify=classify,
 )
 
-# No QuotaPolicy: one policy per client cannot track X's per-endpoint windows, so a 429 is
+# No QuotaPolicy: one policy per client cannot track X's limits per endpoint, so a 429 is
 # answered by classify alone (https://github.com/xippios/sdk-x/pull/3).
 
 # The key is read from the environment on the first request, never at import.

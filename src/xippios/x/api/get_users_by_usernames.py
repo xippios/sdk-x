@@ -61,7 +61,7 @@ async def get_users_by_usernames(
         InvalidRequestError: A value outside the document's bounds, refused before the
             call, or X's HTTP 400.
         AuthError: X refused the key in ``X_API_KEY`` (HTTP 401).
-        RateLimitError: The operation's 15-minute window is spent, ``retry_after`` set.
+        RateLimitError: A rate limit of X is spent, ``retry_after`` set.
     """
     params = {"usernames": listed("usernames", usernames, max_items=100, pattern=_USERNAME)}
     if user_fields is not None:

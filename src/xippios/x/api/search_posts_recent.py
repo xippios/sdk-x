@@ -100,7 +100,7 @@ async def search_posts_recent(
             which it allows one, refused before the call, or X's HTTP 400 (a query it
             cannot parse, a ``start_time`` older than seven days).
         AuthError: X refused the key in ``X_API_KEY`` (HTTP 401).
-        RateLimitError: The operation's 15-minute window is spent, ``retry_after`` set.
+        RateLimitError: A rate limit of X is spent, ``retry_after`` set.
     """
     params = {"query": text("query", query, max_length=4096)}
     if max_results is not None:

@@ -60,7 +60,7 @@ async def get_posts_by_ids(
         InvalidRequestError: A value outside the document's bounds, refused before the
             call, or X's HTTP 400.
         AuthError: X refused the key in ``X_API_KEY`` (HTTP 401).
-        RateLimitError: The operation's 15-minute window is spent, ``retry_after`` set.
+        RateLimitError: A rate limit of X is spent, ``retry_after`` set.
     """
     params = {"ids": listed("ids", ids, max_items=100, pattern=_ID)}
     if post_fields is not None:
