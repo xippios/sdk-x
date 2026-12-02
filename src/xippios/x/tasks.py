@@ -10,16 +10,17 @@ or ``next_token``) and the ``next_token`` of the previous page's ``meta``
 
 Spend per call, at the prices of ``docs/upstream/pages/pricing.md`` (snapshot of
 2026-10-29), a post or user read again the same UTC day not billed again (a soft
-guarantee, the page says): ``lookup_users`` 0.010 USD a user found, up to 100 (1.00 USD),
-and 0.005 USD more a user with ``most_recent_post`` (up to 1.50 USD); ``get_user_posts``,
+guarantee, the page says): ``get_users`` 0.010 USD a user found, up to 100 (1.00 USD),
+and 0.005 USD more a user with ``expansions`` (up to 1.50 USD); ``get_user_posts``,
 ``search_recent_posts`` and ``get_list_posts`` 0.005 USD a post returned, up to 100 (0.50
 USD), a List's posts counted as posts, the upper bound, since the page does not say under
 which resource they are billed; ``count_posts`` 0.010 USD a request, every request, since
 counts are not deduplicated; ``get_usage`` no price, the page states none.
 
 The fields each task asks for are fixed, the sets that the fixtures were recorded with
-(``USER_FIELDS`` and ``POST_FIELDS``); a task takes no expansion but ``lookup_users``'
-``most_recent_post`` (https://github.com/xippios/sdk-x/pull/8).
+(``USER_FIELDS`` and ``POST_FIELDS``), and no task takes ``expansions`` but ``get_users``,
+whose one value is ``most_recent_post_id`` (https://github.com/xippios/sdk-x/pull/8,
+https://github.com/xippios/sdk-x/issues/62).
 
 Release metadata, the same for every task: ``meta.source`` is the source slug ``"x"``,
 ``meta.endpoint`` the operation's id (``getUsersPosts``), ``meta.retrieved_at`` the time
@@ -41,13 +42,13 @@ does not find, no username of a lookup found) raises ``NotFoundError`` with X's 
 
 from collections.abc import Mapping, Sequence
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
 from xippios.core import NotFoundError, Result, ResultCap, ResultMeta, sync
 
 from xippios.x import api
 from xippios.x._client import SOURCE
-from xippios.x.api._query import instant, text
+from xippios.x.api._query import chosen, instant, text
 from xippios.x.models import (
     GetListsPostsResponse,
     GetPostsCountsAllResponse,
@@ -66,7 +67,7 @@ from xippios.x.models import (
 # In the order an agent meets them, which the adapters keep for the tools and routes: users
 # first, whose ids the posts tasks take, the usage last (https://github.com/xippios/sdk-x/pull/8).
 __all__ = [  # noqa: RUF022
-    "lookup_users",
+    "get_users",
     "get_user_posts",
     "search_recent_posts",
     "count_posts",
@@ -79,9 +80,9 @@ __all__ = [  # noqa: RUF022
 BULK_TASKS: frozenset[str] = frozenset()
 
 MCP_CAPS: Mapping[str, ResultCap] = {
-    "lookup_users": ResultCap(
+    "get_users": ResultCap(
         max_bytes=160_000,
-        note=("look up fewer usernames in a call, about 70 with most_recent_post, to see the rest"),
+        note="ask for fewer usernames in a call, about 70 with expansions, to see the rest",
     ),
     "get_user_posts": ResultCap(
         max_bytes=128_000,
@@ -130,9 +131,9 @@ besides its ``text``, at most 280 characters, a user about 800 besides its free 
 count's bucket 77 bytes, the envelope about 600. So 100 posts with 280-character ASCII
 texts take 100 x (960 + 280) + 600 = 124,600 bytes, under 128,000 for the post tools; 100
 users with the longest free texts 100 x (800 + 240) + 600 = 104,600, under 160,000 for
-``lookup_users``, which leaves room for non-ASCII text, and with ``most_recent_post`` each
-user brings a post besides, 100 x (1,040 + 1,240) + 600 = 228,600, so about 70 users with
-their posts fit. ``count_posts`` keeps the family's 64 KB: a page of 31 days of hours, 744
+``get_users``, which leaves room for non-ASCII text, and with ``expansions`` each user
+brings a post besides, 100 x (1,040 + 1,240) + 600 = 228,600, so about 70 users with their
+posts fit. ``count_posts`` keeps the family's 64 KB: a page of 31 days of hours, 744
 buckets, takes 744 x 78 + 400 = 58,432 bytes, and only minutes over more than about 14
 hours (about 840 buckets) pass it. ``get_usage``, at most 90 days, stays under the default
 and has no entry. Each note names the tool's own parameters.
@@ -147,8 +148,13 @@ USER_FIELDS = (
     UserField.VERIFIED_TYPE,
     UserField.URL,
 )
-"""The ``user.fields`` ``lookup_users`` asks for beyond ``id``, ``name`` and ``username``
+"""The ``user.fields`` ``get_users`` asks for beyond ``id``, ``name`` and ``username``
 (https://github.com/xippios/sdk-x/pull/8)."""
+
+USER_EXPANSIONS = (UserExpansion.MOST_RECENT_POST_ID,)
+"""The ``expansions`` ``get_users`` takes. X's two other values, ``affiliation`` and
+``pinned_post_id``, bring billed objects that no recording holds, and stay out of reach until
+one does (https://github.com/xippios/sdk-x/issues/62)."""
 
 POST_FIELDS = (
     PostField.CREATED_AT,
@@ -205,10 +211,16 @@ def _query(query: str, limit: int) -> str:
     return text("query", query, max_length=limit)
 
 
-async def lookup_users_async(
-    usernames: list[str], most_recent_post: bool = False
+def _expansions(values: Sequence[str]) -> list[UserExpansion]:
+    """``values`` when each is one of ``USER_EXPANSIONS``, else ``InvalidRequestError``."""
+    chosen("expansions", values, USER_EXPANSIONS)
+    return [UserExpansion(value) for value in values]
+
+
+async def get_users_async(
+    usernames: list[str], *, expansions: list[Literal["most_recent_post_id"]] | None = None
 ) -> Result[GetUsersByUsernamesResponse]:
-    """Look up X users by username: profile, creation date, public metrics and verified type.
+    """Get X users by username: profile, creation date, public metrics and verified type.
 
     One request (``GET /2/users/by``) for up to 100 usernames. The users found are in
     ``data``, each with ``id`` (the id the other tasks take), ``name``, ``username``,
@@ -216,33 +228,33 @@ async def lookup_users_async(
     (followers, following, posts, lists, likes, media), ``verified_type`` and ``url``; a
     username X does not find is a problem in ``errors`` beside them, and when none is
     found the task raises ``NotFoundError``. Price: 0.010 USD a user found, and 0.005 USD
-    more a user with ``most_recent_post``: at most 1.00 USD a call for 100 users, up to
-    1.50 USD for 100 users with their posts.
+    more a user with ``expansions``: at most 1.00 USD a call for 100 users, up to 1.50 USD
+    for 100 users with their posts.
 
     Args:
         usernames: 1 to 100 handles without ``@``, each up to 15 letters, digits or
             underscores, e.g. ``["USDA", "FAO", "XDevelopers"]``.
-        most_recent_post: ``True`` puts each user's most recent post, with its
-            ``created_at``, ``lang``, ``public_metrics`` and ``conversation_id``, into
-            ``includes.posts`` (the expansion ``most_recent_post_id``); ``False``, the
-            default, leaves it out.
+        expansions: ``["most_recent_post_id"]`` puts each user's most recent post, with
+            its ``created_at``, ``lang``, ``public_metrics`` and ``conversation_id``, into
+            ``includes.posts``; ``None``, the default, leaves it out. No other value is
+            taken.
     """
-    expansions = [UserExpansion.MOST_RECENT_POST_ID] if most_recent_post else None
-    post_fields = POST_FIELDS if most_recent_post else None
+    expanded = None if expansions is None else _expansions(expansions)
+    post_fields = None if expanded is None else POST_FIELDS
     page = await api.get_users_by_usernames(
-        usernames, user_fields=USER_FIELDS, expansions=expansions, post_fields=post_fields
+        usernames, user_fields=USER_FIELDS, expansions=expanded, post_fields=post_fields
     )
     _absent("GET /2/users/by", page.data, page.errors)
     request = {
         "usernames": list(usernames),
         "user.fields": _values(USER_FIELDS),
-        "expansions": None if expansions is None else _values(expansions),
+        "expansions": None if expanded is None else _values(expanded),
         "post.fields": None if post_fields is None else _values(post_fields),
     }
     return Result(data=page, meta=_meta("getUsersByUsernames", request))
 
 
-lookup_users = sync(lookup_users_async)
+get_users = sync(get_users_async)
 
 
 async def get_user_posts_async(
@@ -263,8 +275,8 @@ async def get_user_posts_async(
     Price: 0.005 USD a post returned, at most 0.50 USD a call.
 
     Args:
-        id: The user's id, up to 19 digits, from ``lookup_users``' ``data[].id``, e.g.
-            ``"61853389"`` (@USDA).
+        id: The user's id, up to 19 digits, from the ``data[].id`` of ``get_users`` (over
+            MCP, the tool ``x_get_users``), e.g. ``"61853389"`` (@USDA).
         max_results: Posts on the page, from 5 to 100, e.g. ``10`` (the default) or
             ``50``.
         pagination_token: The page to return: pass the ``next_token`` from the previous

@@ -23,7 +23,7 @@ the OAuth 1.0a consumer key. Nothing is read from files.
 ```python
 from xippios.x import tasks
 
-users = tasks.lookup_users(["USDA", "FAO"])  # 0.010 USD a user found
+users = tasks.get_users(["USDA", "FAO"])  # 0.010 USD a user found
 usda = next(user for user in users.data.data if user.username == "USDA")
 
 page = tasks.get_user_posts(usda.id, max_results=10)  # 0.005 USD a post returned
@@ -74,7 +74,7 @@ exactly tasks.__all__, and tasks_write.__all__ where the package has write tasks
 
 | Upstream operation | Task function | MCP tool | Status |
 | --- | --- | --- | --- |
-| `GET /2/users/by` (`getUsersByUsernames`) | `lookup_users(usernames, most_recent_post)` | `x_lookup_users` | alpha; 0.010 USD a user, 0.005 USD more with `most_recent_post` |
+| `GET /2/users/by` (`getUsersByUsernames`) | `get_users(usernames, expansions)` | `x_get_users` | alpha; 0.010 USD a user, 0.005 USD more with `expansions` |
 | `GET /2/users/{id}/tweets` (`getUsersPosts`) | `get_user_posts(id, max_results, pagination_token, start_time, end_time)` | `x_get_user_posts` | alpha; 0.005 USD a post |
 | `GET /2/tweets/search/recent` (`searchPostsRecent`) | `search_recent_posts(query, max_results, next_token, start_time, end_time)` | `x_search_recent_posts` | alpha; 0.005 USD a post; query of 512 characters at most |
 | `GET /2/tweets/counts/all` (`getPostsCountsAll`) | `count_posts(query, granularity, start_time, end_time, next_token)` | `x_count_posts` | alpha; 0.010 USD a request; query of 1,024 characters at most |

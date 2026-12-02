@@ -10,7 +10,7 @@ and saying that nothing was sent (conventions §5).
 """
 
 import re
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from datetime import UTC, datetime
 from enum import StrEnum
 
@@ -55,25 +55,25 @@ def matching(name: str, value: str, pattern: re.Pattern[str]) -> str:
     return value
 
 
-def chosen[E: StrEnum](name: str, values: Sequence[E], kind: type[E]) -> str:
-    """``values``, members of ``kind``, comma-separated: at least one, none twice.
+def chosen(name: str, values: Sequence[str], valid: Iterable[StrEnum]) -> str:
+    """``values``, each one of ``valid``, comma-separated: at least one, none twice.
+
+    ``valid`` is the parameter's enumeration, or those of its members that a task serves.
 
     Raises:
         InvalidRequestError: ``values`` is one string, empty, repeats a value, or holds
-            one ``kind`` does not have; the message lists the valid values.
+            one that ``valid`` does not; the message lists the valid values.
     """
     if isinstance(values, str):
         raise _refuse(f"{name} is a list of values, e.g. [{values!r}], not one string")
+    known = [member.value for member in valid]
     items: list[str] = []
     for value in values:
-        try:
-            member = kind(value)
-        except ValueError:
-            valid = ", ".join(member.value for member in kind)
-            raise _refuse(f"{name}: {value!r} is not one of {valid}") from None
-        if member.value in items:
-            raise _refuse(f"{name}: {member.value!r} is given twice")
-        items.append(member.value)
+        if value not in known:
+            raise _refuse(f"{name}: {value!r} is not one of {', '.join(known)}")
+        if value in items:
+            raise _refuse(f"{name}: {str(value)!r} is given twice")
+        items.append(str(value))
     if not items:
         raise _refuse(f"{name} takes at least one value")
     return ",".join(items)

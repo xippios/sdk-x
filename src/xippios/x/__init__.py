@@ -24,7 +24,7 @@ from xippios.x.tasks import (
     get_list_posts,
     get_usage,
     get_user_posts,
-    lookup_users,
+    get_users,
     search_recent_posts,
 )
 
@@ -45,6 +45,6 @@ __all__ = [
     "get_list_posts",
     "get_usage",
     "get_user_posts",
-    "lookup_users",
+    "get_users",
     "search_recent_posts",
 ]
