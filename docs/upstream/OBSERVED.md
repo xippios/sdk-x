@@ -9,9 +9,10 @@ note that they follow by its heading. `scripts/refresh_upstream.py` neither writ
 this file, and the `FETCHED.md` that it writes lists the file in a row of its own.
 
 Each note ends with its probe: the date, the request, and the sample, a recording under
-`tests/fixtures/` whose `recorded_at` gives the time of its request. A request that kept no
-answer is described in words. The notes moved here on 2026-12-02 from the docstrings of the
-package and from the snapshot script, and no request of the API was sent to write them.
+`tests/fixtures/` whose `recorded_at` gives the day and whose `date` header gives the time that X
+answered. A request that kept no answer is described in words. The notes moved here on 2026-12-02
+from the docstrings of the package and from the snapshot script, and no request of the API was
+sent to write them.
 
 ## Names
 
@@ -95,23 +96,26 @@ Probe: 2026-10-29, `GET /2/tweets/search/recent` with the query `from:USDA`, who
 account, whose page holds the second alone; samples
 `tests/fixtures/search_posts_recent/usda_ten.json` and `tests/fixtures/get_users_posts/usda_ten.json`.
 
-### A page of counts runs forward and ends at the request
+### The buckets of a page of counts run oldest first
 
-The pages of the archive counts run back in time, 31 days each, as the guide on post counts says.
-Within a page the buckets run oldest first. The first page ends some ten seconds before the
-request, so its last bucket is part of a day, and `next_token` leads to the 31 days before its
-first bucket. `total_tweet_count` is the sum of the page and not of the query.
+The page on pagination gives reverse chronological order for all results, "within and across
+pages" (`pages/pagination.md`, "Result ordering"). The archive counts keep to it across pages:
+`next_token` leads to the 31 days before the first bucket, and 31 days are a page, as the guide
+on post counts says (`pages/post-counts.md`). Within a page they depart from it, and the buckets
+run oldest first. The first page ended ten seconds before X answered, so its last bucket is part
+of a day. `total_tweet_count` is the sum of the page and not of the query.
 
 Probe: 2026-10-29, `GET /2/tweets/counts/all` with `granularity=day` and
 `start_time=2026-07-31T00:00:00Z`; samples `tests/fixtures/get_posts_counts_all/usda_by_day.json`,
-requested at 15:44:24 UTC, whose last bucket ends at 15:44:13,
+answered at 15:44:23 UTC, whose last bucket ends at 15:44:13,
 `tests/fixtures/get_posts_counts_all/usda_by_day_page_2.json` and
-`tests/fixtures/get_posts_counts_all/usda_originals_by_day.json`.
+`tests/fixtures/get_posts_counts_all/usda_originals_by_day.json`, answered at 15:44:41, whose last
+bucket ends at 15:44:31.
 
 ### Archive counts without a start time return the newest page
 
 Without `start_time` X chooses the range of the archive counts, and no page says which. The one
-request seen returned one page that ended at the time of the request.
+request seen returned a page that ended at about the time of the request.
 
 Probe: 2026-10-30, `GET /2/tweets/counts/all` with the query `from:XDevelopers` and
 `granularity=hour`, the request of `test_count_posts` in `tests/test_live.py`. The live run kept
@@ -119,13 +123,13 @@ no answer.
 
 ### Recent counts by day are eight buckets
 
-The seven days of the recent counts are counted back from the request to the second, so by day
-they are eight buckets, oldest first, the first and the last of them part of a day. There is no
-`next_token`.
+Without a time the recent counts ended ten seconds before X answered and began at the same second
+seven days earlier. So by day they are eight buckets, the first and the last of them part of a
+day. They run oldest first, as those of a page of the archive do, and there is no `next_token`.
 
 Probe: 2026-10-29, `GET /2/tweets/counts/recent` with `granularity=day` and no time; sample
-`tests/fixtures/get_posts_counts_recent/usda_by_day.json`, whose buckets run from 20:21:54 UTC on
-2026-10-22 to the same time of day on 2026-10-29.
+`tests/fixtures/get_posts_counts_recent/usda_by_day.json`, answered at 20:22:04 UTC, whose buckets
+run from 20:21:54 on 2026-10-22 to 20:21:54 on 2026-10-29.
 
 ## Limits
 

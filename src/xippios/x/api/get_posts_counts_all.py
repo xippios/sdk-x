@@ -13,10 +13,10 @@ task needs them yet. Paging is the caller's: a task returns one page and its tok
 The pages run back in time and the buckets of a page forward, the newest ending shortly before
 the request, and without ``start_time`` X chooses the range; X answers ``tweet_count`` and
 ``total_tweet_count``, the page's sum, which the models read as the document's ``post_count`` and
-``total_post_count`` (``docs/upstream/OBSERVED.md``, "A page of counts runs forward and ends at
-the request", "Archive counts without a start time return the newest page" and "The post counts
-answer in the names of the guides"). ``granularity=week`` is refused before the call, as X
-refuses it. Price: 0.010 USD a request, every request, since counts are not deduplicated
+``total_post_count`` (``docs/upstream/OBSERVED.md``, "The buckets of a page of counts run oldest
+first", "Archive counts without a start time return the newest page" and "The post counts answer
+in the names of the guides"). ``granularity=week`` is refused before the call, as X refuses it.
+Price: 0.010 USD a request, every request, since counts are not deduplicated
 (``pages/pricing.md``). Limit: 300 requests in 15 minutes for an app (``pages/rate-limits.md``).
 """
 
