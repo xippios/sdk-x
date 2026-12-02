@@ -203,6 +203,47 @@ def test_a_429_of_a_day_waits_the_day_and_not_the_window() -> None:
     assert 40_000 - SLACK <= fallen_back.retry_after <= 40_000 + SLACK
 
 
+@pytest.mark.parametrize(
+    ("limits", "wait"),
+    [
+        pytest.param(
+            {"x-app-limit-24hour": (0, 3_000), "x-user-limit-24hour": (0, 40_000)},
+            40_000,
+            id="two of a day",
+        ),
+        pytest.param(
+            {"x-app-limit-24hour": (0, 300), "x-rate-limit": (0, 600)},
+            600,
+            id="one of a day that resets before the window",
+        ),
+        pytest.param(
+            {"x-app-limit-24hour": (0, -60), "x-rate-limit": (899, 600)},
+            600,
+            id="one of a day whose reset is past",
+        ),
+    ],
+)
+def test_a_429_without_retry_after_waits_the_longest_of_the_spent_limits(
+    limits: dict[str, tuple[int, int]], wait: int
+) -> None:
+    """A limit is spent at ``-remaining`` 0, and a reset in the past yields to one to come.
+
+    NOT RECORDED: the 429 that ``pages/rate-limits.md`` documents, with the headers that it
+    documents for each limit but ``retry-after``, in the shape of the recorded 401 (conventions
+    §10, kind 2). The page shows no answer with two limits spent.
+    """
+    now = int(time.time())
+    headers = {
+        f"{name}-{part}": str(value)
+        for name, (remaining, reset) in limits.items()
+        for part, value in (("remaining", remaining), ("reset", now + reset))
+    }
+    error = classify(answer(429, problem("rate-limit-exceeded", 429), headers=headers))
+    assert isinstance(error, RateLimitError)
+    assert error.retry_after is not None
+    assert wait - SLACK <= error.retry_after <= wait + SLACK
+
+
 def test_a_429_without_retry_after_waits_until_x_rate_limit_reset() -> None:
     """The window's reset, also where a limit of 24 hours has requests left.
 
