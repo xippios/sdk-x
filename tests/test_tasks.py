@@ -14,9 +14,9 @@ owns, their free text rewritten: ``get_users`` replays ``get_users_by_usernames`
 ``get_list_posts`` ``get_lists_posts/xdevelopers_list_ten`` and ``unknown_id``;
 ``get_list_members`` ``get_lists_members/xdevelopers_list_ten``; ``get_usage``
 ``get_usage/seven_days``. Answers no recording gave are built in memory from recorded ones,
-each with its kind of conventions §10: for the MCP result caps pages of 100 posts with
-280-character texts and the longest fields the tasks ask for, in Latin and in a script of
-three bytes a character, with and without a problem in ``errors``, lookups of 100 users, a
+each with its kind of conventions §10: for the MCP result caps pages of 100 posts, with texts
+of 302 Latin characters and the longest fields the tasks ask for, and with texts of 280
+characters of three bytes, with and without a problem in ``errors``, lookups of 100 users, a
 page of 100 members, and 930 count buckets.
 
 Before them stands the order of the arguments, after them the time in each task's ``meta`` and
@@ -1017,17 +1017,18 @@ async def test_get_users_tool_end_to_end(replay_fixture: ReplayFixture) -> None:
 
 @pytest.mark.anyio
 async def test_a_page_of_100_posts_comes_whole(respx_mock: respx.MockRouter) -> None:
-    """100 posts with 280-character texts, the longest ``text`` holds, each a reply that
-    quotes a post, the most that its fields name, fit the post tools' 140,000 bytes: the page
-    comes whole, its ``next_token`` with it.
+    """100 posts with 302-character texts, the longest that X sent without a ``note_post``
+    (``docs/upstream/OBSERVED.md``, "The text of a long post is cut"), each a reply that quotes
+    a post, the most that its fields name, fit the post tools' 140,000 bytes: the page comes
+    whole, its ``next_token`` with it.
 
     NOT RECORDED: ``search_posts_recent/usda_ten``, its ten posts ten times over without a
-    ``note_post``, each text 280 letters, and each answering a user of a 19-digit id and
+    ``note_post``, each text 302 letters, and each answering a user of a 19-digit id and
     referencing two posts of 19-digit ids (conventions §10, kind 4).
     """
     answer = body("search_posts_recent", "usda_ten")
     longest = {
-        "text": "x" * 280,
+        "text": "x" * 302,
         "author_id": "1" * 19,
         "in_reply_to_user_id": "2" * 19,
         "referenced_posts": [
