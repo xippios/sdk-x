@@ -20,6 +20,36 @@
       ],
       "amends": [],
       "supersedes": [],
+      "other": [
+        "Decision 4 changed in part by ADR-0003 (2026-12-04)"
+      ],
+      "superseded_by": null
+    },
+    {
+      "id": "ADR-0002",
+      "number": 2,
+      "title": "Where the problems of an HTTP 200 page become an error",
+      "path": "docs/adr/0002-where-the-problems-of-an-http-200-page-become-an-error.md",
+      "status": "Accepted",
+      "date": "2026-12-04",
+      "decided_by": "https://github.com/xippios/sdk-x/issues/101",
+      "amended": [],
+      "amends": [],
+      "supersedes": [],
+      "other": [],
+      "superseded_by": null
+    },
+    {
+      "id": "ADR-0003",
+      "number": 3,
+      "title": "The cap of the post tools' answers",
+      "path": "docs/adr/0003-the-cap-of-the-post-tools-answers.md",
+      "status": "Accepted",
+      "date": "2026-12-04",
+      "decided_by": "https://github.com/xippios/sdk-x/issues/101",
+      "amended": [],
+      "amends": [],
+      "supersedes": [],
       "other": [],
       "superseded_by": null
     }

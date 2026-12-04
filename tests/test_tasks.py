@@ -362,8 +362,9 @@ def test_get_users_by_ids_refuses_before_the_call(
 
 def test_get_user_posts(replay_fixture: ReplayFixture) -> None:
     """One page of @USDA's posts, newest first, each with its own ``created_at``, its author
-    and what it references; seven where ten were asked for, with the token of the next page,
-    which X's guides allow (``pages/pagination.md``, "Notes")."""
+    and what it references, a repost by X's own type ``reposted``
+    (https://github.com/xippios/sdk-x/issues/95); seven where ten were asked for, with the token
+    of the next page, which X's guides allow (``pages/pagination.md``, "Notes")."""
     route = replay_fixture("get_users_posts", "usda_ten")
     result, before, after = call(lambda: tasks.get_user_posts(USDA))
     assert sent_query(route) == recorded("get_users_posts", "usda_ten")
@@ -377,8 +378,21 @@ def test_get_user_posts(replay_fixture: ReplayFixture) -> None:
     assert {post.text for post in page.data} == {TEXT}
     assert {post.author_id for post in page.data} == {USDA}
     assert page.data[1].referenced_posts is not None
-    assert [ref.type for ref in page.data[1].referenced_posts] == ["retweeted"]
+    assert [ref.type for ref in page.data[1].referenced_posts] == ["reposted"]
     assert page.meta.next_token
+
+
+def test_the_post_tasks_name_the_type_of_a_repost() -> None:
+    """An agent reads a tool's description, so each task that returns posts names the type that
+    X gives a repost, which the document does not list
+    (https://github.com/xippios/sdk-x/issues/95)."""
+    for task in (
+        tasks.get_user_posts,
+        tasks.get_posts,
+        tasks.search_recent_posts,
+        tasks.get_list_posts,
+    ):
+        assert "``reposted``" in (task.__doc__ or ""), task.__name__
 
 
 def test_get_user_posts_sends_the_token_and_the_times(replay_fixture: ReplayFixture) -> None:

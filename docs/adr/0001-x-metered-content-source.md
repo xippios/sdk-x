@@ -2,7 +2,8 @@
 
 Status: Accepted · Date: 2026-10-30 · Decided by https://github.com/xippios/sdk-core/pull/36 ·
 Amended 2026-12-02 by https://github.com/xippios/sdk-x/issues/63 ·
-Amended 2026-12-04 by https://github.com/xippios/sdk-x/issues/30
+Amended 2026-12-04 by https://github.com/xippios/sdk-x/issues/30 ·
+Decision 4 changed in part by ADR-0003 (2026-12-04)
 
 ## Context
 

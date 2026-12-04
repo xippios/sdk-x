@@ -153,7 +153,8 @@ def classify(response: httpx.Response) -> XippiosError | None:
     the URI's last segment. A 2xx is never an error here: a 200 that carries ``errors``
     beside ``data`` (the page's "Partial errors") or instead of it
     (``docs/upstream/OBSERVED.md``, "An unknown id in the path is a 200 without data") is
-    returned as the page by the wrappers.
+    returned as the page by the wrappers, and the task that names one user or List decides on
+    its problems (ADR-0002).
 
     - A ``usage-capped`` problem, at any 4xx status: ``RateLimitError`` with
       ``retry_after`` ``BILLING_CYCLE``, since the cap holds until the next billing

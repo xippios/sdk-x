@@ -309,25 +309,22 @@ class Exclude(StrEnum):
 
 
 class ReferencedPostType(StrEnum):
-    """How a Post references another: "retweeted", "quoted" or "replied_to".
+    """How a Post references another: "reposted", "quoted" or "replied_to" as X sends it.
 
     Values of the ``type`` of each ``PostReferencedPosts`` item in X API v2's OpenAPI document,
-    version 2.175, snapshot of 2026-12-02 (https://api.x.com/2/openapi.json). X writes a repost
-    "reposted", which reads as "retweeted".
+    version 2.175, snapshot of 2026-12-02 (https://api.x.com/2/openapi.json). The document lists
+    "retweeted", "quoted" and "replied_to". X types a repost "reposted", a value of its own that
+    the document does not list, where the request carries ``post.fields``. An answer carries it
+    as sent, since a package converts no value of upstream's data (sdk-core conventions §3).
     """
 
     RETWEETED = "retweeted"
     QUOTED = "quoted"
     REPLIED_TO = "replied_to"
-
-    @classmethod
-    def _missing_(cls, value: object) -> "ReferencedPostType | None":
-        """X's ``reposted`` for the document's ``retweeted``, the other spelling of one value.
-
-        X answers so where the request carries ``post.fields`` (``docs/upstream/OBSERVED.md``,
-        "A repost is referenced as reposted"), and ``dump_upstream`` writes the document's.
-        """
-        return cls.RETWEETED if value == "reposted" else None
+    # X's own value, which the docstring above names without its sources, since the adapters
+    # publish it (``docs/upstream/OBSERVED.md``, "A repost is referenced as reposted";
+    # https://github.com/xippios/sdk-x/issues/95).
+    REPOSTED = "reposted"
 
 
 class PostWithheldScope(StrEnum):
@@ -528,7 +525,8 @@ class PostReferencedPost(UpstreamModel):
 
     Attributes:
         id: The referenced Post's id.
-        type: ``retweeted`` (X's ``reposted``), ``quoted`` or ``replied_to``.
+        type: ``reposted``, ``quoted`` or ``replied_to``, as X sends them, or the
+            document's ``retweeted``.
     """
 
     id: str

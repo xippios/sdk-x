@@ -337,12 +337,21 @@ def made_up_balance() -> dict[str, Any]:
 def test_the_rewrite_invents_the_balances_figures(recorder: ModuleType) -> None:
     """Every figure of the balance is invented: each grant's amount, the free balance their sum,
     the prepaid balance, the total as the document defines it, and 0 for a figure the document
-    does not name. The figures are not handed to core, whose check would find their digits in
-    any time or id; the grants' expiry stays as sent (https://github.com/xippios/sdk-x/issues/26).
+    does not name; the grants' expiry stays as sent (https://github.com/xippios/sdk-x/issues/26).
+    The step hands core each figure that it replaced as it would stand in the written body, its
+    key before it and the character that closes it after it, which no time or id holds
+    (https://github.com/xippios/sdk-x/issues/97).
     """
     fixture = with_body(loaded("get_usage", "seven_days"), made_up_balance())
     _, replaced = recorder.step("get_usage_credits", unknown=False)(fixture)
-    assert replaced == []
+    assert replaced == [
+        '"total_balance":4.87,',
+        '"prepaid_balance":-0.13,',
+        '"free_balance":5.03,',
+        '"amount":3.01,',
+        '"amount":2.02}',
+        '"pending_balance":7.77}',
+    ]
     after = stepped(recorder, "get_usage_credits", fixture)
     balance = json.loads(after.response.body)["data"]
     grant = recorder.INVENTED_GRANT
@@ -358,6 +367,38 @@ def test_the_rewrite_invents_the_balances_figures(recorder: ModuleType) -> None:
         assert figure not in after.response.body, figure
     again = stepped(recorder, "get_usage_credits", after)
     assert again.response.body == after.response.body, "an invented balance stays as it is"
+
+
+def test_a_real_figure_that_the_rewrite_leaves_refuses_the_write(
+    recorder: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Core refuses the write where a figure of the balance survives the rewrite, a fault of the
+    rewrite that leaves the prepaid balance as sent standing in for any, and names the place,
+    never the figure (https://github.com/xippios/sdk-x/issues/97)."""
+    invent = recorder._figures
+
+    def leaves_the_prepaid_balance(node: Any, figures: dict[str, float], key: str = "") -> Any:
+        return node if key == "prepaid_balance" else invent(node, figures, key)
+
+    monkeypatch.setattr(recorder, "_figures", leaves_the_prepaid_balance)
+    fixture = with_body(loaded("get_usage", "seven_days"), made_up_balance())
+    with pytest.raises(ValueError, match=r"in the response body; nothing is written$") as raised:
+        stepped(recorder, "get_usage_credits", fixture)
+    assert "0.13" not in str(raised.value)
+
+
+def test_a_figure_that_is_its_invented_one_is_not_handed_on(recorder: ModuleType) -> None:
+    """A figure that X sent as the rewrite would write it stands in the written body as sent, so
+    the step keeps it from core, as it keeps a placeholder (https://github.com/xippios/sdk-x/issues/97).
+
+    The balance is an input of the test, not an answer from X.
+    """
+    body = {"data": {"total_balance": 3.0, "prepaid_balance": 12.5, "pending_balance": 0}}
+    fixture = with_body(loaded("get_usage", "seven_days"), body)
+    _, replaced = recorder.step("get_usage_credits", unknown=False)(fixture)
+    assert replaced == ['"total_balance":3.0,']
+    after = json.loads(stepped(recorder, "get_usage_credits", fixture).response.body)
+    assert after["data"] == {"total_balance": 12.5, "prepaid_balance": 12.5, "pending_balance": 0}
 
 
 def test_the_lengths_of_the_texts_are_read_before_the_rewrite(recorder: ModuleType) -> None:
