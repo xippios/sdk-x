@@ -314,16 +314,18 @@ class ReferencedPostType(StrEnum):
     Values of the ``type`` of each ``PostReferencedPosts`` item in X API v2's OpenAPI document,
     version 2.175, snapshot of 2026-12-02 (https://api.x.com/2/openapi.json). The document lists
     "retweeted", "quoted" and "replied_to". X types a repost "reposted", a value of its own that
-    the document does not list, where the request carries ``post.fields``. An answer carries it
-    as sent, since a package converts no value of upstream's data (sdk-core conventions §3).
+    the document does not list, where the request carries ``post.fields``.
     """
 
     RETWEETED = "retweeted"
     QUOTED = "quoted"
     REPLIED_TO = "replied_to"
-    # X's own value, which the docstring above names without its sources, since the adapters
-    # publish it (``docs/upstream/OBSERVED.md``, "A repost is referenced as reposted";
-    # https://github.com/xippios/sdk-x/issues/95).
+    # X's own value. An answer carries it as sent, since a package converts no value of
+    # upstream's data (sdk-core conventions §3;
+    # ``docs/upstream/OBSERVED.md``, "A repost is referenced as reposted";
+    # https://github.com/xippios/sdk-x/issues/95). The docstring above names the values and
+    # their document alone, since the adapters publish it (sdk-core conventions §8;
+    # https://github.com/xippios/sdk-x/issues/103).
     REPOSTED = "reposted"
 
 
