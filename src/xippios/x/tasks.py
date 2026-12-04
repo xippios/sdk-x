@@ -178,18 +178,20 @@ a lookup whose ``includes`` alone pass the bound. No tool pages its cut answer, 
 second run of its task would send X a second request (sdk-core ADR-0061, decision 9).
 
 Measured on the recorded fixtures as core serialises them (compact JSON, ``None`` fields
-included): a post is about 960 bytes besides its ``text``, at most 280 characters, and up to
-120 more with its ``author_id``, the ``in_reply_to_user_id`` of a reply and two
-``referenced_posts``, ids of 19 digits, a user about 840 besides its free texts (a
-``description`` of at most 160 characters, a ``name`` of 50, a ``location`` of 30) and a
-List's member, a user without ``url``, about 790, a count's bucket 77 bytes, the envelope about
-600. So 100 posts with 280-character ASCII texts take 100 x (1,080 + 280) + 600 = 136,600
-bytes, under 140,000 for the post tools, ``get_posts``' 100 ids among them; a long post's
-``note_post``, its whole text, can pass the bound with a few posts, and the page is cut with
-the note (https://github.com/xippios/sdk-x/issues/24). 100 users with the longest free texts
-take 100 x (840 + 240) + 600 = 108,600, under 160,000 for ``get_users``, which leaves room for
-non-ASCII text, and with ``expansions`` each user brings a post besides, 100 x (1,080 + 1,360)
-+ 600 = 244,600, so about 65 users with their posts fit; 100 members take 100 x (790 + 240) +
+included): a post is about 960 bytes besides its ``text``, and 125 more with its
+``author_id``, the ``in_reply_to_user_id`` of a reply and two ``referenced_posts``, ids of 19
+digits; its ``text`` held up to 302 characters where X sent no ``note_post``
+(``docs/upstream/OBSERVED.md``, "The text of a long post is cut"). A user is about 840 bytes
+besides its free texts (a ``description`` of at most 160 characters, a ``name`` of 50, a
+``location`` of 30), a List's member, a user without ``url``, about 790, a count's bucket 77
+bytes, the envelope about 600. So 100 posts with 302-character ASCII texts take
+100 x (960 + 125 + 302) + 600 = 139,300 bytes, under 140,000 for the post tools,
+``get_posts``' 100 ids among them; a long post's ``note_post``, its whole text, can pass the
+bound with a few posts, and the page is cut with the note
+(https://github.com/xippios/sdk-x/issues/24). 100 users with the longest free texts take
+100 x (840 + 240) + 600 = 108,600, under 160,000 for ``get_users``, which leaves room for
+non-ASCII text, and with ``expansions`` each user brings a post besides, 100 x (1,080 + 1,387)
++ 600 = 247,300, so about 65 users with their posts fit; 100 members take 100 x (790 + 240) +
 600 = 103,600, under the same 160,000 for ``get_list_members``. ``count_posts`` keeps the
 family's 64 KB: a page of 31 days of hours, 744 buckets, takes 744 x 78 + 400 = 58,432 bytes,
 and only minutes over more than about 14 hours (about 840 buckets) pass it; so does
