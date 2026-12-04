@@ -49,6 +49,9 @@ a list, so the page has one form however many of the usernames or ids X finds: w
 ``get_list_posts`` name one user or one List in their path, so a page without ``data`` whose
 every problem is ``resource-not-found`` is X's answer that it has none, and raises
 ``NotFoundError`` with X's words (conventions §5; https://github.com/xippios/sdk-x/issues/63).
+``get_list_members`` names one List in its path too, but returns X's page for a List id that X
+does not have and raises no ``NotFoundError``: no recording holds X's answer for the members of
+such a List, and the answer for its posts stands for no other operation's (conventions §10).
 """
 
 from collections.abc import Mapping, Sequence
@@ -631,10 +634,12 @@ async def get_list_members_async(
     ``id`` (which ``get_user_posts``, over MCP the tool ``x_get_user_posts``, takes),
     ``name``, ``username``, ``created_at``, ``description``, ``location``, ``protected``,
     ``public_metrics`` and ``verified_type``, and without ``url``; ``data.meta`` holds
-    ``result_count`` and the ``next_token`` of the next page, absent on the last.
-    Price: 0.010 USD a member returned, at most 1.00 USD a call
-    (https://docs.x.com/x-api/getting-started/pricing.md lists List reads at 0.005 USD a
-    resource without saying how a List's members are billed; counted as users).
+    ``result_count`` and the ``next_token`` of the next page, absent on the last. For a List
+    id X does not have, the task returns X's page as sent and raises no ``NotFoundError``,
+    unlike ``get_list_posts``; for a List's posts X answers such an id with a page without
+    ``data`` and with a problem in ``errors``. Price: 0.010 USD a member returned, at most
+    1.00 USD a call (https://docs.x.com/x-api/getting-started/pricing.md lists List reads at
+    0.005 USD a resource without saying how a List's members are billed; counted as users).
 
     Args:
         id: The List's id, up to 19 digits, e.g. ``"715919216927322112"`` (a List of
