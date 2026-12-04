@@ -1,7 +1,8 @@
 # ADR-0001: X as a metered, content-bearing source
 
 Status: Accepted · Date: 2026-10-30 · Decided by https://github.com/xippios/sdk-core/pull/36 ·
-Amended 2026-12-02 by https://github.com/xippios/sdk-x/issues/63
+Amended 2026-12-02 by https://github.com/xippios/sdk-x/issues/63 ·
+Amended 2026-12-04 by https://github.com/xippios/sdk-x/issues/30
 
 ## Context
 
@@ -219,3 +220,16 @@ page. The text above keeps the names of its day, and these points of it change:
   Its run of 2026-10-29 stays what decision 4 rests on. Account lists stay product data, never
   packaged, and what decision 5 says of the probe's list, cache and report falls away with the
   script.
+
+## Amendment 2026-12-04
+
+Amended by https://github.com/xippios/sdk-x/issues/30, on the maintainer's decision of
+2026-12-04: every live test can fail, and the nightly run reaches every task. The text above
+keeps the names of its day, and this point of it changes:
+
+- **Decision 2, the nightly call.** `live.yml` still makes at most one billable call a night,
+  but it is the live test whose turn it is, of the tasks that X bills, by the ordinal of the UTC
+  date, in place of the lookup of @XDevelopers, so that each runs in turn. The nightly run also
+  sends the tests of the usage and the credit balance, for which X's pricing page states no
+  price, and every other test skips there and runs on `workflow_dispatch` and locally.
+  `tests/test_tasks.py` holds the rule.

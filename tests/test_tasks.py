@@ -22,7 +22,8 @@ Answers no recording gave are built in memory from recorded ones,
 each with its kind of conventions §10: for the MCP result caps pages of 100 posts, with texts
 of 302 Latin characters and the longest fields the tasks ask for, and with texts of 280
 characters of three bytes, with and without a problem in ``errors``, lookups of 100 users, a
-page of 100 members, a page of 100 Lists, and 930 count buckets.
+page of 100 members, a page of 100 Lists, and 930 count buckets; and X's documented answer for a
+user or a List whose posts it withholds, composed in the shape of a recorded one.
 
 Before them stands the order of the arguments, after them the time in each task's ``meta`` and
 the adapters: the MCP server through core's in-process client (its text, the price in each
@@ -38,7 +39,7 @@ import inspect
 import json
 import re
 from collections.abc import Callable
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from types import ModuleType
@@ -50,7 +51,7 @@ import respx
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from mcp.client import Client
-from xippios.core import Answer, InvalidRequestError, NotFoundError, Result, ResultMeta
+from xippios.core import Answer, AuthError, InvalidRequestError, NotFoundError, Result, ResultMeta
 from xippios.core.testing import (
     ReplayFixture,
     assert_time_between,
@@ -535,6 +536,71 @@ def test_get_user_posts_unknown_id_is_not_found(replay_fixture: ReplayFixture) -
     assert sent_query(route) == recorded("get_users_posts", "unknown_id")
 
 
+def withheld(resource_type: str) -> dict[str, Any]:
+    """A page without ``data`` whose one problem is X's for content that it withholds, of
+    ``UNKNOWN``, an id that names nobody, so that no account is named.
+
+    NOT RECORDED: a problem of the OpenAPI document's ``NotAuthorizedForResourceProblem``, the
+    type that ``docs/upstream/pages/response-codes-and-errors.md`` documents for "private/protected
+    content", composed in the shape of X's recorded answer for an unknown id, a 200 without
+    ``data`` (``get_users_posts/unknown_id``), its title and detail the test's own (conventions
+    §10, kind 2).
+    """
+    return {
+        "errors": [
+            {
+                "detail": f"Not authorized to see the {resource_type} with id: [{UNKNOWN}].",
+                "parameter": "id",
+                "resource_id": UNKNOWN,
+                "resource_type": resource_type,
+                "title": "Authorization Error",
+                "type": "https://api.x.com/2/problems/not-authorized-for-resource",
+                "value": UNKNOWN,
+            }
+        ]
+    }
+
+
+def test_get_user_posts_of_a_withheld_user_is_an_auth_error(
+    respx_mock: respx.MockRouter,
+) -> None:
+    """X's documented answer for a protected user's posts raises ``AuthError`` with X's words and
+    the status that X sent, where 0.3.0 returned the page (https://github.com/xippios/sdk-x/issues/32).
+
+    NOT RECORDED: ``withheld``, served at the path of a user's posts (conventions §10, kind 2).
+    """
+    route = respx_mock.get(f"https://api.x.com/2/users/{UNKNOWN}/tweets").mock(
+        return_value=httpx.Response(200, json=withheld("user"))
+    )
+    with pytest.raises(AuthError) as raised:
+        tasks.get_user_posts(UNKNOWN)
+    assert str(raised.value) == (
+        f"X refused access (HTTP 200 from GET /2/users/{UNKNOWN}/tweets): "
+        f"Not authorized to see the user with id: [{UNKNOWN}]."
+    )
+    assert raised.value.status == 200
+    assert route.call_count == 1
+
+
+def test_a_page_with_posts_and_a_withheld_problem_is_returned(
+    respx_mock: respx.MockRouter,
+) -> None:
+    """A page with ``data`` is the page, whatever problems stand beside it ("Partial errors").
+
+    NOT RECORDED: ``get_users_posts/usda_ten`` with ``withheld``'s problem beside its posts
+    (conventions §10, kind 4).
+    """
+    answer = {**body("get_users_posts", "usda_ten"), **withheld("user")}
+    respx_mock.get(f"https://api.x.com/2/users/{USDA}/tweets").mock(
+        return_value=httpx.Response(200, json=answer)
+    )
+    page = tasks.get_user_posts(USDA).data
+    assert page.data is not None
+    assert [post.id for post in page.data] == [post["id"] for post in answer["data"]]
+    assert page.errors is not None
+    assert len(page.errors) == 1
+
+
 # get_posts
 
 
@@ -1005,6 +1071,26 @@ def test_get_list_posts_unknown_id_is_not_found(replay_fixture: ReplayFixture) -
     replay_fixture("get_lists_posts", "unknown_id")
     with pytest.raises(NotFoundError, match=r"Could not find list with id"):
         tasks.get_list_posts("9000000000000000000", max_results=10)
+
+
+def test_get_list_posts_of_a_withheld_list_is_an_auth_error(
+    respx_mock: respx.MockRouter,
+) -> None:
+    """X's documented answer for a private List's posts raises ``AuthError`` with X's words,
+    where 0.3.0 returned the page (https://github.com/xippios/sdk-x/issues/32).
+
+    NOT RECORDED: ``withheld``, served at the path of a List's posts (conventions §10, kind 2).
+    """
+    respx_mock.get(f"https://api.x.com/2/lists/{UNKNOWN}/tweets").mock(
+        return_value=httpx.Response(200, json=withheld("list"))
+    )
+    with pytest.raises(AuthError) as raised:
+        tasks.get_list_posts(UNKNOWN)
+    assert str(raised.value) == (
+        f"X refused access (HTTP 200 from GET /2/lists/{UNKNOWN}/tweets): "
+        f"Not authorized to see the list with id: [{UNKNOWN}]."
+    )
+    assert raised.value.status == 200
 
 
 # get_list_members
@@ -1759,6 +1845,23 @@ async def test_an_unknown_list_is_a_not_found_answer(replay_fixture: ReplayFixtu
 
 
 @pytest.mark.anyio
+async def test_a_withheld_user_is_an_auth_error_answer(respx_mock: respx.MockRouter) -> None:
+    """The ``AuthError`` of a user whose posts X withholds, as an agent reads it.
+
+    NOT RECORDED: ``withheld``, served at the path of a user's posts (conventions §10, kind 2).
+    """
+    respx_mock.get(f"https://api.x.com/2/users/{UNKNOWN}/tweets").mock(
+        return_value=httpx.Response(200, json=withheld("user"))
+    )
+    text = await mcp_call_text(server, "x_get_user_posts", {"id": UNKNOWN})
+    assert text == (
+        "error: AuthError: X refused access "
+        f"(HTTP 200 from GET /2/users/{UNKNOWN}/tweets): "
+        f"Not authorized to see the user with id: [{UNKNOWN}]."
+    )
+
+
+@pytest.mark.anyio
 async def test_an_unknown_user_of_the_owned_lists_is_a_not_found_answer(
     replay_fixture: ReplayFixture,
 ) -> None:
@@ -1898,25 +2001,76 @@ def live() -> ModuleType:
     return module
 
 
-def test_the_nightly_run_skips_all_but_the_lookup(
+def sent(live: ModuleType, day: date) -> set[str]:
+    """The tasks whose live test a run on ``day`` sends; every other one skips, giving the
+    nightly run's reason alone."""
+    tests: set[str] = set()
+    reasons: set[str] = set()
+    for task in tasks.__all__:
+        try:
+            live.skip_unless_its_turn(task, day)
+        except pytest.skip.Exception as skipped:
+            reasons.add(str(skipped.msg))
+        else:
+            tests.add(task)
+    assert all(re.fullmatch(r"the nightly run [^()]*locally", reason) for reason in reasons)
+    return tests
+
+
+def test_the_nightly_run_sends_one_billable_test_and_the_two_unpriced(
     live: ModuleType, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The scheduled run spends one billable call, ``test_get_users``'; the eight others
-    skip there, giving that reason alone, and run on ``workflow_dispatch`` and locally."""
+    """The scheduled run sends the live test of the task whose turn it is by the day's number,
+    one billable call, and those of the usage and the credit balance, for which X's pricing
+    page states no price; the nine others skip there (https://github.com/xippios/sdk-x/issues/30)."""
     monkeypatch.setenv("GITHUB_EVENT_NAME", "schedule")
-    with pytest.raises(pytest.skip.Exception, match=r"^the nightly run [^()]*locally$"):
-        live.not_in_the_nightly_run()
+    for night in range(len(tasks.__all__)):
+        day = date(2026, 12, 5) + timedelta(days=night)
+        assert live.tonight(day) in live.BILLABLE
+        assert sent(live, day) == {live.tonight(day), *live.UNPRICED}
+
+
+def test_every_task_runs_within_ten_nights(
+    live: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The turn goes round the ten billable tasks, one a night, so that any ten nights in a row
+    send each of their tests once and every live test, across a year's end and a leap day too."""
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "schedule")
+    assert len(live.BILLABLE) == 10
+    for first in (date(2026, 12, 27), date(2028, 2, 25)):
+        days = [first + timedelta(days=night) for night in range(10)]
+        assert sorted(live.tonight(day) for day in days) == sorted(live.BILLABLE)
+        assert set().union(*(sent(live, day) for day in days)) == set(tasks.__all__)
+
+
+def test_the_nightly_run_reads_every_night_what_x_states_no_price_for(live: ModuleType) -> None:
+    """``UNPRICED`` are the tasks whose docstring says that X's pricing page states no price,
+    and ``BILLABLE`` the others, in the order of ``tasks.__all__``."""
+    unpriced = {
+        task
+        for task in tasks.__all__
+        if "pricing.md states none"
+        in " ".join((inspect.getdoc(getattr(tasks, task)) or "").split())
+    }
+    assert set(live.UNPRICED) == unpriced == {"get_usage", "get_usage_credits"}
+    assert tuple(task for task in tasks.__all__ if task not in unpriced) == live.BILLABLE
+
+
+def test_a_run_off_the_schedule_sends_every_live_test(
+    live: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A run on ``workflow_dispatch``, on another event and a local one skip none."""
     for event in ("workflow_dispatch", "push"):
         monkeypatch.setenv("GITHUB_EVENT_NAME", event)
-        live.not_in_the_nightly_run()
-    monkeypatch.delenv("GITHUB_EVENT_NAME")
-    live.not_in_the_nightly_run()
+        assert sent(live, date(2026, 12, 5)) == set(tasks.__all__)
+    monkeypatch.delenv("GITHUB_EVENT_NAME", raising=False)
+    assert sent(live, date(2026, 12, 5)) == set(tasks.__all__)
 
 
-def test_every_task_has_one_live_test(live: ModuleType) -> None:
-    """One smoke test per task and no other, and only ``test_get_users`` runs nightly."""
+def test_every_task_has_one_live_test_that_takes_its_turn(live: ModuleType) -> None:
+    """One smoke test per task and no other, each through the fixture that skips it on the
+    nights that are not its turn."""
     names = {name for name in dir(live) if name.startswith("test_")}
     assert names == {f"test_{task}" for task in tasks.__all__}
-    source = (Path(__file__).parent / "test_live.py").read_text(encoding="utf-8")
-    calls = re.findall(r"^    not_in_the_nightly_run\(\)$", source, flags=re.MULTILINE)
-    assert len(calls) == len(tasks.__all__) - 1
+    marks = [(mark.name, mark.args) for mark in live.pytestmark]
+    assert ("usefixtures", ("nightly_turn",)) in marks

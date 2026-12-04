@@ -53,7 +53,10 @@ finds: what it finds in ``data`` and a problem in ``errors`` for each that it do
 ``get_user_posts``, ``get_user_owned_lists`` and ``get_list_posts`` name one user or one List in
 their path, so a page without ``data`` whose every problem is ``resource-not-found`` is X's
 answer that it has none, and raises ``NotFoundError`` with X's words (conventions §5;
-https://github.com/xippios/sdk-x/issues/63).
+https://github.com/xippios/sdk-x/issues/63). ``get_user_posts`` and ``get_list_posts`` raise
+``AuthError`` with X's words for such a page whose every problem is
+``not-authorized-for-resource``, X's documented answer for a protected user's posts or a private
+List's, where 0.3.0 returned the page (conventions §5; https://github.com/xippios/sdk-x/issues/32).
 ``get_list_members`` names one List in its path too, but returns X's page for a List id that X
 does not have and raises no ``NotFoundError``: no recording holds X's answer for the members of
 such a List, and the answer for its posts stands for no other operation's (conventions §10).
@@ -63,7 +66,7 @@ from collections.abc import Mapping, Sequence
 from datetime import datetime
 from typing import Any, Literal
 
-from xippios.core import Answer, NotFoundError, Result, ResultCap, ResultMeta, sync
+from xippios.core import Answer, AuthError, NotFoundError, Result, ResultCap, ResultMeta, sync
 
 from xippios.x import api
 from xippios.x._client import SOURCE
@@ -84,6 +87,7 @@ from xippios.x.models import (
     Granularity,
     ListField,
     PostField,
+    Problem,
     SearchPostsRecentResponse,
     SortOrder,
     UsageField,
@@ -299,6 +303,7 @@ RECENT_COUNTS_QUERY_LIMIT = 512
 (``pages/rate-limits.md``), where the OpenAPI document allows 4,096, Enterprise's."""
 
 _NOT_FOUND = "resource-not-found"
+_WITHHELD = "not-authorized-for-resource"
 
 
 def _values(fields: Sequence[Any]) -> list[str]:
@@ -333,9 +338,35 @@ def _absent(where: str, page: _NAMED_IN_THE_PATH) -> None:
     """
     if page.data or not page.errors:
         return
-    if all(problem.type.rstrip("/").rsplit("/", 1)[-1] == _NOT_FOUND for problem in page.errors):
+    if all(_kind(problem) == _NOT_FOUND for problem in page.errors):
         said = "; ".join(problem.detail for problem in page.errors)
         raise NotFoundError(f"X found nothing (HTTP 200 from {where}): {said}", source=SOURCE)
+
+
+def _withheld(where: str, page: GetUsersPostsResponse | GetListsPostsResponse) -> None:
+    """Raise ``AuthError`` for a page without ``data`` whose problems all withhold content.
+
+    ``not-authorized-for-resource`` is X's documented problem for "private/protected content"
+    (``docs/upstream/pages/response-codes-and-errors.md``), a protected user's posts or a private
+    List's: the page is empty while the posts exist, so the error says that X keeps them from the
+    key, where 0.3.0 returned the page (https://github.com/xippios/sdk-x/issues/32). No recording
+    holds it, so it is read in the form of X's answer for an unknown id, a 200 without ``data``
+    (``docs/upstream/OBSERVED.md``, "An unknown id in the path is a 200 without data"); where X
+    answers with a 403 instead, ``classify`` leaves it to core, which raises ``AuthError`` too.
+    ``where`` is the request's method and path, as for ``_absent``.
+    """
+    if page.data or not page.errors:
+        return
+    if all(_kind(problem) == _WITHHELD for problem in page.errors):
+        said = "; ".join(problem.detail for problem in page.errors)
+        raise AuthError(
+            f"X refused access (HTTP 200 from {where}): {said}", status=200, source=SOURCE
+        )
+
+
+def _kind(problem: Problem) -> str:
+    """The last segment of a problem's type, ``resource-not-found`` say."""
+    return problem.type.rstrip("/").rsplit("/", 1)[-1]
 
 
 def _query(query: str, limit: int) -> str:
@@ -450,8 +481,9 @@ async def get_user_posts_async(
     ``data.meta`` holds ``result_count``, ``newest_id``, ``oldest_id`` and the
     ``next_token`` of the next page, absent on the last. X may return fewer posts than
     ``max_results`` while more exist. ``since_id`` reads only the posts after one read before.
-    A user id X does not find raises ``NotFoundError``. Price: 0.005 USD a post returned, at
-    most 0.50 USD a call.
+    A user id X does not find raises ``NotFoundError``, and a user whose posts X withholds, a
+    protected one say, ``AuthError`` with X's words. Price: 0.005 USD a post returned, at most
+    0.50 USD a call.
 
     Args:
         id: The user's id, up to 19 digits, from the ``data[].id`` of ``get_users`` (over
@@ -487,6 +519,7 @@ async def get_user_posts_async(
         post_fields=POST_FIELDS,
     )
     _absent(f"GET /2/users/{id}/tweets", answer.payload)
+    _withheld(f"GET /2/users/{id}/tweets", answer.payload)
     request = {
         "id": id,
         "max_results": max_results,
@@ -798,8 +831,9 @@ async def get_list_posts_async(
     repost, quote or reply its ``referenced_posts`` (type and id), and a long post its whole
     text in ``note_post``; ``data.meta`` holds ``result_count`` and the ``next_token`` of
     the next page, absent on the last. X may return fewer posts than ``max_results`` while
-    more exist. A List id X does not find raises
-    ``NotFoundError``. Price: 0.005 USD a post returned, at most 0.50 USD a call
+    more exist. A List id X does not find raises ``NotFoundError``, and a List whose posts X
+    withholds, a private one say, ``AuthError`` with X's words. Price: 0.005 USD a post
+    returned, at most 0.50 USD a call
     (https://docs.x.com/x-api/getting-started/pricing.md lists List reads at 0.005 USD a
     resource without saying how a List's posts are billed; counted as posts).
 
@@ -817,6 +851,7 @@ async def get_list_posts_async(
         id, max_results=max_results, pagination_token=pagination_token, post_fields=POST_FIELDS
     )
     _absent(f"GET /2/lists/{id}/tweets", answer.payload)
+    _withheld(f"GET /2/lists/{id}/tweets", answer.payload)
     request = {
         "id": id,
         "max_results": max_results,

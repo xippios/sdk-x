@@ -24,7 +24,7 @@ semantics; a wrapper is never written from memory of the API. What X does but ne
 stands in `docs/upstream/OBSERVED.md`, each note with its request and its date, and the
 docstring where the code reads it cites the note.
 
-Release 0.3.0 ships under ADR-0001 of this repository, X as a metered, content-bearing source
+Release 0.4.0 ships under ADR-0001 of this repository, X as a metered, content-bearing source
 (`docs/adr/0001-x-metered-content-source.md`), and sdk-core's conventions 1.31.
 
 ## Layout
@@ -96,23 +96,28 @@ the sections below say what the code does with them.
 
 ### Spend
 
-X bills the users and posts of a successful answer and a count by its request, and no failed
-request (`docs/upstream/pages/usage-and-billing.md`). The prices are those of
+X bills the users, posts and Lists of a successful answer and a count by its request, and no
+failed request (`docs/upstream/pages/usage-and-billing.md`). The prices are those of
 `docs/upstream/pages/pricing.md` in the snapshot that `docs/upstream/FETCHED.md` dates, and
-each task's docstring gives its own, with how the package counts what that page leaves open.
-The hard stop is the spending limit of a billing cycle in X's Developer Console: once it is
-reached, X blocks every request until the next cycle (ADR-0001, decision 2). A recording and a
-live run spend credits too, so a script that spends prints its estimate before its first
-request.
+each task's docstring gives its own, with how the package counts what that page leaves open:
+a List's posts and members as posts and users, the upper bound. The page states no price for
+the usage and the credit balance. There are two hard stops. The spending limit of a billing
+cycle in X's Developer Console blocks every request once it is reached, until the next cycle
+(ADR-0001, decision 2), and an empty credit balance stops the service until credits are added
+(`docs/upstream/pages/pricing.md`, "Credit balance"); `get_usage_credits` reads the credits
+left, `total_balance`, and not the room under the limit. A recording and a live run spend
+credits too, so a script that spends prints its estimate before its first request.
 
 ### Fixtures and X content
 
 Fixtures are recorded from @XDevelopers, @USDA and @FAO alone, and the recorder rewrites every
-`text` and `description` and the `name`, `username` and `location` of every other user before
-the write; ids, times and counts stay as sent (ADR-0001, decision 3; sdk-core ADR-0066,
-decision 1). Three fixtures hold other accounts' objects by nature, the members and the posts
-of a List that @XDevelopers owns and the replies of a conversation that @USDA started, under
-the same rewrite.
+`text` and `description`, the `name`, `username` and `location` of every other user, the `name`
+of every List and the strings of a long post's entities before the write; ids, times and counts
+stay as sent (ADR-0001, decision 3; sdk-core ADR-0066, decision 1). The credit balance is the
+paying account's money, so the recorder writes invented figures in its place that keep the
+document's sums (https://github.com/xippios/sdk-x/issues/26). Three fixtures hold other
+accounts' objects by nature, the members and the posts of a List that @XDevelopers owns and the
+replies of a conversation that @USDA started, under the same rewrite.
 
 The terms behind it are those of the X Developer Agreement
 (`docs/upstream/terms/developer-agreement.md`). Posts, their ids and profile information are
@@ -134,39 +139,44 @@ the key in the environment through direnv:
 `direnv exec . uv run scripts/record_fixture.py <wrapper> <case> key=value ...`. It sends one
 request through the package's client with core's `record`, which scrubs the exchange, runs
 the script's `step` on it and writes `tests/fixtures/<wrapper>/<case>.json` once, never over
-an existing file (sdk-core ADR-0066). Its docstring holds these rules in full, but for the
-exception that the spend names:
+an existing file (sdk-core ADR-0066). It serves the thirteen wrappers (`WRAPPERS`), and its
+docstring holds these rules in full:
 
 - **The guard.** A request that names another account than the three, its usernames, ids or
-  query, is refused before it is sent. A search is `from:<one of the three>`, alone or with
-  `-is:retweet` and `-is:reply`, or a conversation that a post of theirs started, and a List
-  is one of `LISTS`. `--unknown` admits one other username, user id or List id for an error
-  case, and the answer is not written where it found someone.
+  query, is refused before it is sent. Users by id, a user's posts and a user's Lists name one
+  of the three's ids, posts by id a post of theirs that a fixture holds, a search is
+  `from:<one of the three>`, alone or with `-is:retweet` and `-is:reply`, or a conversation
+  that a post of theirs started, and a List is one of `LISTS`. `--unknown` admits one other
+  username, user id or List id for an error case, and the answer is not written where it found
+  someone.
 - **The fields.** An expansion or a field that could bring another account's object, or a
   value that the rewrite does not cover, is outside `ADMITTED` and refused before the request.
   A field that a task is to ask for is admitted there first, with its rewrite where it holds
-  free text.
+  free text: the tasks' `post.fields`, `author_id`, `in_reply_to_user_id` and
+  `referenced_posts` among them, ids alone, and `note_post`, whose entities the rewrite covers;
+  every `list.fields` value; and under `tweet.fields` the same post fields in the guides' names,
+  for a recording where X refuses them in `post.fields`. A List's members are other accounts,
+  so `url` is refused for them (`NOT_ADMITTED_FOR`).
 - **The rewrite.** `step` writes a placeholder for each value that it rewrites and returns
   each value that it replaced, and core refuses the write where one is left anywhere in the
   fixture. The unrewritten body is never written, and an answer with nothing to rewrite stays
-  byte for byte.
-- **The spend.** The script prints its estimate before the request, an upper bound but for a
-  user's posts without `max_results`, for which X documents no default and the script counts 10
-  (https://github.com/xippios/sdk-x/issues/72). `--wrong-key` sends an invalid key, for the
+  byte for byte. Before the rewrite it prints the length of each `text`, a `note_post`'s among
+  them, and never a text (https://github.com/xippios/sdk-x/issues/24).
+- **The spend.** The script prints its estimate before the request, an upper bound: a page sent
+  without `max_results` counts at the document's default, and a user's posts, for which it
+  states none, at its maximum, 100 (https://github.com/xippios/sdk-x/issues/72). The usage and
+  the credit balance count nothing (`UNPRICED`). `--wrong-key` sends an invalid key, for the
   401, which bills nothing.
 
 The fixtures that were recorded before core's recorder dropped the headers that only identify
 a request carry X's, `x-transaction-id`, which detect-secrets reads as a secret: hence the
 audited entries of `.secrets.baseline`, but for the one of an example in the OpenAPI document.
-A new fixture carries none and needs no entry for it.
-The two page-2 fixtures, `search_posts_recent/usda_ten_page_2` and
-`get_posts_counts_all/usda_by_day_page_2`, were recorded before the cursors were declared
-data, so their URL reads `next_token=REDACTED`: a test compares the rest of their query with
-them, and the token with the one that it sent.
+A new fixture carries none and needs no entry for it, and a fixture recorded again takes its
+entries out of the baseline.
 
 ### The task layer
 
-Six tasks in `tasks.py`, in the order of `__all__`, each one call of one wrapper that returns
+Twelve tasks in `tasks.py`, in the order of `__all__`, each one call of one wrapper that returns
 X's page as sent in `Result.data`, the wrapper's response model: nothing is ranked, stored,
 projected or collected across pages. The nouns are the OpenAPI document's, posts, users and
 Lists, never "tweet" or "account" (ADR-0001, decision 4).
@@ -174,71 +184,107 @@ Lists, never "tweet" or "account" (ADR-0001, decision 4).
 | Task | Wrapper | What X bills |
 | --- | --- | --- |
 | `get_users(usernames, *, expansions=None)` | `get_users_by_usernames` | each user found, up to 100, and with `expansions` each user's most recent post |
-| `get_user_posts(id, *, max_results=10, pagination_token=None, start_time=None, end_time=None)` | `get_users_posts` | each post returned, 5 to 100 a page |
-| `search_recent_posts(query, *, max_results=10, next_token=None, start_time=None, end_time=None)` | `search_posts_recent` | each post returned, 10 to 100 a page |
-| `count_posts(query, *, granularity="hour", next_token=None, start_time=None, end_time=None)` | `get_posts_counts_all` | the request, for one page of up to 31 days |
+| `get_users_by_ids(ids, *, expansions=None)` | `get_users_by_ids` | likewise |
+| `get_user_posts(id, *, max_results=10, pagination_token=None, start_time=None, end_time=None, since_id=None, until_id=None, exclude=None)` | `get_users_posts` | each post returned, 5 to 100 a page |
+| `get_posts(ids)` | `get_posts_by_ids` | each post found, up to 100 |
+| `search_recent_posts(query, *, max_results=10, next_token=None, start_time=None, end_time=None, since_id=None, until_id=None, sort_order=None)` | `search_posts_recent` | each post returned, 10 to 100 a page |
+| `count_posts(query, *, granularity="hour", next_token=None, start_time=None, end_time=None, since_id=None, until_id=None)` | `get_posts_counts_all` | the request, for one page of up to 31 days |
+| `count_recent_posts(query, *, granularity="hour", next_token=None, start_time=None, end_time=None, since_id=None, until_id=None)` | `get_posts_counts_recent` | the request, over the last seven days |
+| `get_user_owned_lists(id, *, max_results=10, pagination_token=None)` | `get_users_owned_lists` | each List returned, 1 to 100 a page |
 | `get_list_posts(id, *, max_results=10, pagination_token=None)` | `get_lists_posts` | each post returned, 1 to 100 a page |
+| `get_list_members(id, *, max_results=10, pagination_token=None)` | `get_lists_members` | each member returned, 1 to 100 a page, counted as a user |
 | `get_usage(*, days=7)` | `get_usage` | nothing that the pricing page states |
+| `get_usage_credits()` | `get_usage_credits` | nothing that the pricing page states |
 
-The wrappers `get_posts_by_ids`, `get_posts_counts_recent` and `get_lists_members` have no
-task (README, `## Scope`). The docstring of `tasks.py` holds what the tasks share, the spend,
-the fields, the paging and the `meta`, and that of `MCP_CAPS` the arithmetic of the caps. The
-choices behind them:
+The wrapper `get_users_followed_lists` has no task: X answered its recorded request with HTTP
+403, `client-not-enrolled`, at the app's level of access (README, `## Scope`;
+https://github.com/xippios/sdk-x/issues/92). The docstring of `tasks.py` holds what the tasks
+share, the spend, the fields, the paging, the `meta` and the answers without data, and that of
+`MCP_CAPS` the arithmetic of the caps. The choices behind them:
 
 - **Arguments.** What identifies the answer is positional, and every other argument is
-  keyword-only, the paging token before the times (sdk-core ADR-0061, decision 5). A default
-  is X's own where the document states one, but for a List's posts, 10 where X's is 100,
-  since X bills each post (ADR-0001, the amendment of 2026-12-02). A user's posts, for which
+  keyword-only, the paging token before the times (sdk-core ADR-0061, decision 5), and the ids,
+  the posts left out and the order after them, under X's names
+  (https://github.com/xippios/sdk-x/issues/25). A default is X's own where the document states
+  one, but for a page of a List's posts, of its members and of a user's Lists, 10 where X's is
+  100, since X bills each item (ADR-0001, the amendment of 2026-12-02). A user's posts, for which
   the document states no default, take the same 10 (sdk-core ADR-0060, decision 8, amendment
-  2026-12-02).
-- **Fields.** They are fixed, `USER_FIELDS` and `POST_FIELDS`, the sets that the fixtures were
-  recorded with, and every usage field. `expansions` of `get_users` takes
-  `most_recent_post_id` alone, which no other task takes
-  (https://github.com/xippios/sdk-x/issues/62).
+  2026-12-02). A list argument makes a task's HTTP route a `POST` with a JSON body, so a list
+  added to a task that had none moves its route (sdk-core ADR-0007).
+- **Fields.** They are fixed: `USER_FIELDS`, `MEMBER_FIELDS`, `USER_FIELDS` without `url`,
+  `POST_FIELDS` and every `list.fields` and `usage.fields` value. `POST_FIELDS` gives each post
+  its `author_id`, the `in_reply_to_user_id` of a reply, its `referenced_posts` by id and a long
+  post's whole text in `note_post` (https://github.com/xippios/sdk-x/issues/24). `expansions`
+  of `get_users` and `get_users_by_ids` takes `most_recent_post_id` alone, which no other task
+  takes (https://github.com/xippios/sdk-x/issues/62).
 - **A conversation** has no task: it is the caller's
   `search_recent_posts("conversation_id:<id>")` (ADR-0001, the amendment of 2026-12-02).
-- **Counts.** One task counts, over the full archive
-  (https://github.com/xippios/sdk-x/pull/8).
+- **Counts.** Two tasks count, `count_posts` over the full archive
+  (https://github.com/xippios/sdk-x/pull/8) and `count_recent_posts` over the last seven days
+  (https://github.com/xippios/sdk-x/issues/22).
 - **Queries.** A query goes to X as given. One that is longer than X's guides allow a
-  pay-per-usage app is refused before the call (`SEARCH_QUERY_LIMIT`, `COUNTS_QUERY_LIMIT`),
-  while the wrappers keep the OpenAPI document's own bound, Enterprise's.
-- **Absence.** `get_users` asks for a list and returns X's page however many of the usernames
-  X finds, none included, with a problem in `errors` for each that it does not.
-  `get_user_posts` and `get_list_posts` name one user or one List and raise `NotFoundError`
-  where X has none (https://github.com/xippios/sdk-x/issues/63). A search without a match is
-  an empty page.
+  pay-per-usage app is refused before the call (`SEARCH_QUERY_LIMIT`, `COUNTS_QUERY_LIMIT`,
+  `RECENT_COUNTS_QUERY_LIMIT`), while the wrappers keep the OpenAPI document's own bound,
+  Enterprise's.
+- **Refusals.** Beside the bounds of each argument, a call is refused before its request only
+  where the document says so: `since_id` beside `start_time` and `until_id` beside `end_time`
+  in the recent search, and a `since_id` not below `until_id` in a user's posts
+  (https://github.com/xippios/sdk-x/issues/25).
+- **Absence.** `get_users`, `get_users_by_ids` and `get_posts` ask for a list and return X's
+  page however many X finds, none included, with a problem in `errors` for each that it does
+  not. `get_user_posts`, `get_user_owned_lists` and `get_list_posts` name one user or one List
+  and raise `NotFoundError` where X has none (https://github.com/xippios/sdk-x/issues/63), while
+  `get_list_members` returns X's page, since no recording holds X's answer for the members of
+  a List that it lacks. A search without a match is an empty page.
+- **Withheld posts.** `get_user_posts` and `get_list_posts` raise `AuthError` with X's words for
+  a page without `data` whose every problem is `not-authorized-for-resource`, X's documented
+  answer for a protected user's posts or a private List's (conventions §5;
+  https://github.com/xippios/sdk-x/issues/32). No recording holds it, so the tests build it in
+  the shape of the recorded answer for an unknown id.
 - **`meta`.** `retrieved_at` is the time of the wrapper's `Answer`. `published_at`, `vintage`
   and `total` are `None`: X states no release time, no release identifier and no count of all
   matches (sdk-core ADR-0041, decision 1; sdk-core ADR-0034).
 - **MCP caps.** A tool's result is one page, which `MCP_CAPS` lets return whole with its
-  `next_token` for text in Latin script. A change of `USER_FIELDS` or `POST_FIELDS` measures
-  it again on the fixtures. No tool pages its cut answer, since a second run of its task would
-  be billed again (sdk-core ADR-0038, decision 4; sdk-core ADR-0061, decision 9).
+  `next_token` for text in Latin script, a page of 100 posts among them; a long post's
+  `note_post` can pass the bound, and the page is cut with the note. A change of `USER_FIELDS`,
+  `POST_FIELDS` or `LIST_FIELDS` measures it again on the fixtures. No tool pages its cut
+  answer, since a second run of its task would be billed again (sdk-core ADR-0038, decision 4;
+  sdk-core ADR-0061, decision 9).
 
 ### Live tests
 
-`tests/test_live.py` has one smoke test for each task, one request each. The nightly run
-(`GITHUB_EVENT_NAME` `schedule`) spends one billable call, the lookup of @XDevelopers in
-`test_get_users` (ADR-0001, decision 2). The five others call `not_in_the_nightly_run()`
-first, which skips them there, and run on `workflow_dispatch` and locally
-(https://github.com/xippios/sdk-x/pull/8).
+`tests/test_live.py` has one smoke test for each task, one request each, and each fails on an
+empty page: the search reads @USDA, @FAO and @XDevelopers together, and the tests of a user's
+posts, a List's posts, its members and a user's Lists expect one item at least. A run on
+`workflow_dispatch` or a local one sends all twelve. The nightly run (`GITHUB_EVENT_NAME`
+`schedule`) spends one billable call, at most one a night as ADR-0001's decision 2 has it: the
+test of the task whose turn it is by the day's ordinal number (`tonight`), so that each of the
+ten that X bills runs once in ten nights. It reads the usage and the credit balance besides
+(`UNPRICED`), and the nine other tests skip there, through the fixture `nightly_turn`
+(ADR-0001, decision 2, amendment of 2026-12-04; https://github.com/xippios/sdk-x/issues/30). A
+new task joins the turn by its test, named `test_<task>`, and `tests/test_tasks.py` holds the
+rule.
 
 ### Paths, names and errors
 
 - **Paths.** `BASE_URL` already holds the `/2` of the document's paths, so a wrapper calls
   `/tweets`, never `/2/tweets`.
 - **Names.** The OpenAPI document writes `post` where X's guides write `tweet`
-  (`post.fields`, `referenced_posts`, `most_recent_post_id`), and the document's names are the
-  ones that a wrapper sends and a model carries. A model accepts the guides' spelling too, by
-  `validation_alias`, so a page reads the same whichever X sent, and `dump_upstream` writes
-  the document's names (`models.py`).
+  (`post.fields`, `referenced_posts`, `note_post`, `most_recent_post_id`), and the document's
+  names are the ones that a wrapper sends and a model carries. A model accepts the guides'
+  spelling too, by `validation_alias`, so a page reads the same whichever X sent, and
+  `dump_upstream` writes the document's names (`models.py`). X takes `author_id`,
+  `in_reply_to_user_id` and `referenced_posts` in `post.fields`, though the document lists
+  them as expansions alone (`docs/upstream/OBSERVED.md`, "The author, the reply and the
+  reference are taken in post.fields").
 - **Value sets.** The enumerations of `models.py` are written by hand from the document, and
   `tests/test_api.py` reads each against it (sdk-core ADR-0061, decision 12).
 - **Errors.** `classify` maps X's problems and its `{"errors": [...]}` bodies, once, and its
   docstring holds the mapping (conventions §5). A usage cap is a `RateLimitError` whose
   `retry_after` is the longest billing cycle, 31 days, since X's answer does not say when the
-  cycle ends; `get_usage` gives the day, `cap_reset_day`.
+  cycle ends; its text names `get_usage`, over MCP `x_get_usage`, which gives the day,
+  `cap_reset_day` (https://github.com/xippios/sdk-x/issues/44).
 - **A 200 is never an error.** X puts a username or an id that it does not find into `errors`
   of an HTTP 200 ("Partial errors", `docs/upstream/pages/response-codes-and-errors.md`). The
-  wrapper returns the page as sent (sdk-core ADR-0028), and the task decides on absence (The
-  task layer above).
+  wrapper returns the page as sent (sdk-core ADR-0028), and the task decides on absence and on
+  withheld posts (The task layer above).
