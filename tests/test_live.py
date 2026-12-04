@@ -12,12 +12,12 @@ usage and the credit balance (no price).
 The nightly run (``GITHUB_EVENT_NAME`` ``schedule``) sends three requests: the test of one of the
 ten tasks that X bills, ``tonight``'s, whose turn comes by the day's number, so that each of them
 runs once in ten nights, 0.005 to 0.050 USD, and those of the two for which X's pricing page states
-no price, ``UNPRICED``; the nine others skip there (``skip_unless_its_turn``), on the maintainer's
-decision of 2026-12-04 (https://github.com/xippios/sdk-x/issues/30). After a run, xippios-core's
-testing plugin prints the requests it sent in one line, ``requests sent by the live run: <n>``: in
-the log of ``live.yml``, that line is the count a release cites (``/release-prep``). The tests
-assert shapes and counts, never a payload, which ``--tb=short`` keeps out of a public log only in
-part.
+no price, ``UNPRICED``; the nine others skip there (``skip_unless_its_turn``), as ADR-0001's
+decision 2 has it since its amendment of 2026-12-04 (https://github.com/xippios/sdk-x/issues/30).
+After a run, xippios-core's testing plugin prints the requests it sent in one line, ``requests sent
+by the live run: <n>``: in the log of ``live.yml``, that line is the count a release cites
+(``/release-prep``). The tests assert shapes and counts, never a payload, which ``--tb=short``
+keeps out of a public log only in part.
 """
 
 import os

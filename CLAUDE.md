@@ -101,10 +101,12 @@ failed request (`docs/upstream/pages/usage-and-billing.md`). The prices are thos
 `docs/upstream/pages/pricing.md` in the snapshot that `docs/upstream/FETCHED.md` dates, and
 each task's docstring gives its own, with how the package counts what that page leaves open:
 a List's posts and members as posts and users, the upper bound. The page states no price for
-the usage and the credit balance. The hard stop is the spending limit of a billing cycle in X's
-Developer Console: once it is reached, X blocks every request until the next cycle (ADR-0001,
-decision 2), and `get_usage_credits` reads what is left before it. A recording and a live run
-spend credits too, so a script that spends prints its estimate before its first request.
+the usage and the credit balance. There are two hard stops. The spending limit of a billing
+cycle in X's Developer Console blocks every request once it is reached, until the next cycle
+(ADR-0001, decision 2), and an empty credit balance stops the service until credits are added
+(`docs/upstream/pages/pricing.md`, "Credit balance"); `get_usage_credits` reads the credits
+left, `total_balance`, and not the room under the limit. A recording and a live run spend
+credits too, so a script that spends prints its estimate before its first request.
 
 ### Fixtures and X content
 
@@ -225,8 +227,8 @@ share, the spend, the fields, the paging, the `meta` and the answers without dat
   `RECENT_COUNTS_QUERY_LIMIT`), while the wrappers keep the OpenAPI document's own bound,
   Enterprise's.
 - **Refusals.** Beside the bounds of each argument, a call is refused before its request only
-  where the document says so: `since_id` beside `start_time` in the recent search, and a
-  `since_id` not below `until_id` in a user's posts
+  where the document says so: `since_id` beside `start_time` and `until_id` beside `end_time`
+  in the recent search, and a `since_id` not below `until_id` in a user's posts
   (https://github.com/xippios/sdk-x/issues/25).
 - **Absence.** `get_users`, `get_users_by_ids` and `get_posts` ask for a list and return X's
   page however many X finds, none included, with a problem in `errors` for each that it does
@@ -259,8 +261,9 @@ posts, a List's posts, its members and a user's Lists expect one item at least. 
 test of the task whose turn it is by the day's ordinal number (`tonight`), so that each of the
 ten that X bills runs once in ten nights. It reads the usage and the credit balance besides
 (`UNPRICED`), and the nine other tests skip there, through the fixture `nightly_turn`
-(https://github.com/xippios/sdk-x/issues/30). A new task joins the turn by its test, named
-`test_<task>`, and `tests/test_tasks.py` holds the rule.
+(ADR-0001, decision 2, amendment of 2026-12-04; https://github.com/xippios/sdk-x/issues/30). A
+new task joins the turn by its test, named `test_<task>`, and `tests/test_tasks.py` holds the
+rule.
 
 ### Paths, names and errors
 
