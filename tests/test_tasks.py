@@ -22,7 +22,8 @@ Answers no recording gave are built in memory from recorded ones,
 each with its kind of conventions §10: for the MCP result caps pages of 100 posts, with texts
 of 302 Latin characters and the longest fields the tasks ask for, and with texts of 280
 characters of three bytes, with and without a problem in ``errors``, lookups of 100 users, a
-page of 100 members, a page of 100 Lists, and 930 count buckets.
+page of 100 members, a page of 100 Lists, and 930 count buckets; and X's documented answer for a
+user or a List whose posts it withholds, composed in the shape of a recorded one.
 
 Before them stands the order of the arguments, after them the time in each task's ``meta`` and
 the adapters: the MCP server through core's in-process client (its text, the price in each
@@ -50,7 +51,7 @@ import respx
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from mcp.client import Client
-from xippios.core import Answer, InvalidRequestError, NotFoundError, Result, ResultMeta
+from xippios.core import Answer, AuthError, InvalidRequestError, NotFoundError, Result, ResultMeta
 from xippios.core.testing import (
     ReplayFixture,
     assert_time_between,
@@ -535,6 +536,71 @@ def test_get_user_posts_unknown_id_is_not_found(replay_fixture: ReplayFixture) -
     assert sent_query(route) == recorded("get_users_posts", "unknown_id")
 
 
+def withheld(resource_type: str) -> dict[str, Any]:
+    """A page without ``data`` whose one problem is X's for content that it withholds, of
+    ``UNKNOWN``, an id that names nobody, so that no account is named.
+
+    NOT RECORDED: a problem of the OpenAPI document's ``NotAuthorizedForResourceProblem``, the
+    type that ``docs/upstream/pages/response-codes-and-errors.md`` documents for "private/protected
+    content", composed in the shape of X's recorded answer for an unknown id, a 200 without
+    ``data`` (``get_users_posts/unknown_id``), its title and detail the test's own (conventions
+    §10, kind 2).
+    """
+    return {
+        "errors": [
+            {
+                "detail": f"Not authorized to see the {resource_type} with id: [{UNKNOWN}].",
+                "parameter": "id",
+                "resource_id": UNKNOWN,
+                "resource_type": resource_type,
+                "title": "Authorization Error",
+                "type": "https://api.x.com/2/problems/not-authorized-for-resource",
+                "value": UNKNOWN,
+            }
+        ]
+    }
+
+
+def test_get_user_posts_of_a_withheld_user_is_an_auth_error(
+    respx_mock: respx.MockRouter,
+) -> None:
+    """X's documented answer for a protected user's posts raises ``AuthError`` with X's words and
+    the status that X sent, where 0.3.0 returned the page (https://github.com/xippios/sdk-x/issues/32).
+
+    NOT RECORDED: ``withheld``, served at the path of a user's posts (conventions §10, kind 2).
+    """
+    route = respx_mock.get(f"https://api.x.com/2/users/{UNKNOWN}/tweets").mock(
+        return_value=httpx.Response(200, json=withheld("user"))
+    )
+    with pytest.raises(AuthError) as raised:
+        tasks.get_user_posts(UNKNOWN)
+    assert str(raised.value) == (
+        f"X refused access (HTTP 200 from GET /2/users/{UNKNOWN}/tweets): "
+        f"Not authorized to see the user with id: [{UNKNOWN}]."
+    )
+    assert raised.value.status == 200
+    assert route.call_count == 1
+
+
+def test_a_page_with_posts_and_a_withheld_problem_is_returned(
+    respx_mock: respx.MockRouter,
+) -> None:
+    """A page with ``data`` is the page, whatever problems stand beside it ("Partial errors").
+
+    NOT RECORDED: ``get_users_posts/usda_ten`` with ``withheld``'s problem beside its posts
+    (conventions §10, kind 4).
+    """
+    answer = {**body("get_users_posts", "usda_ten"), **withheld("user")}
+    respx_mock.get(f"https://api.x.com/2/users/{USDA}/tweets").mock(
+        return_value=httpx.Response(200, json=answer)
+    )
+    page = tasks.get_user_posts(USDA).data
+    assert page.data is not None
+    assert [post.id for post in page.data] == [post["id"] for post in answer["data"]]
+    assert page.errors is not None
+    assert len(page.errors) == 1
+
+
 # get_posts
 
 
@@ -1005,6 +1071,26 @@ def test_get_list_posts_unknown_id_is_not_found(replay_fixture: ReplayFixture) -
     replay_fixture("get_lists_posts", "unknown_id")
     with pytest.raises(NotFoundError, match=r"Could not find list with id"):
         tasks.get_list_posts("9000000000000000000", max_results=10)
+
+
+def test_get_list_posts_of_a_withheld_list_is_an_auth_error(
+    respx_mock: respx.MockRouter,
+) -> None:
+    """X's documented answer for a private List's posts raises ``AuthError`` with X's words,
+    where 0.3.0 returned the page (https://github.com/xippios/sdk-x/issues/32).
+
+    NOT RECORDED: ``withheld``, served at the path of a List's posts (conventions §10, kind 2).
+    """
+    respx_mock.get(f"https://api.x.com/2/lists/{UNKNOWN}/tweets").mock(
+        return_value=httpx.Response(200, json=withheld("list"))
+    )
+    with pytest.raises(AuthError) as raised:
+        tasks.get_list_posts(UNKNOWN)
+    assert str(raised.value) == (
+        f"X refused access (HTTP 200 from GET /2/lists/{UNKNOWN}/tweets): "
+        f"Not authorized to see the list with id: [{UNKNOWN}]."
+    )
+    assert raised.value.status == 200
 
 
 # get_list_members
@@ -1755,6 +1841,23 @@ async def test_an_unknown_list_is_a_not_found_answer(replay_fixture: ReplayFixtu
         "error: NotFoundError: X found nothing "
         "(HTTP 200 from GET /2/lists/9000000000000000000/tweets): "
         "Could not find list with id: [9000000000000000000]."
+    )
+
+
+@pytest.mark.anyio
+async def test_a_withheld_user_is_an_auth_error_answer(respx_mock: respx.MockRouter) -> None:
+    """The ``AuthError`` of a user whose posts X withholds, as an agent reads it.
+
+    NOT RECORDED: ``withheld``, served at the path of a user's posts (conventions §10, kind 2).
+    """
+    respx_mock.get(f"https://api.x.com/2/users/{UNKNOWN}/tweets").mock(
+        return_value=httpx.Response(200, json=withheld("user"))
+    )
+    text = await mcp_call_text(server, "x_get_user_posts", {"id": UNKNOWN})
+    assert text == (
+        "error: AuthError: X refused access "
+        f"(HTTP 200 from GET /2/users/{UNKNOWN}/tweets): "
+        f"Not authorized to see the user with id: [{UNKNOWN}]."
     )
 
 
