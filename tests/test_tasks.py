@@ -670,6 +670,18 @@ def test_get_list_members_refuses_before_the_call(
     assert not respx_mock.calls
 
 
+@pytest.mark.anyio
+async def test_the_members_tool_says_what_an_unknown_list_returns() -> None:
+    """No recording holds X's answer for the members of a List that it does not have, so the
+    task returns the page as sent, where ``get_list_posts`` raises ``NotFoundError``, and the
+    tool's description, which an agent reads, says so
+    (https://github.com/xippios/sdk-x/pull/88#pullrequestreview-6187352933)."""
+    (tool,) = [tool for tool in await server.list_tools() if tool.name == "x_get_list_members"]
+    text = " ".join((tool.description or "").split())
+    assert "For a List id X does not have, the task returns X's page as sent" in text
+    assert "raises no ``NotFoundError``, unlike ``get_list_posts``" in text
+
+
 # get_usage
 
 
