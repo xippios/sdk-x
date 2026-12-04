@@ -1,17 +1,19 @@
 """Live smoke tests, one per task, skipped unless XIPPIOS_LIVE_TESTS=1 (conventions §10).
 
-Each test calls its task once, one request, and spends X credits, at the prices of
-``docs/upstream/pages/pricing.md`` in the snapshot that ``FETCHED.md`` dates. The nightly run
-(``GITHUB_EVENT_NAME`` ``schedule``) spends one billable call, ``test_get_users``' lookup of
-@XDevelopers, about 0.010 USD (https://github.com/xippios/sdk-x/pull/1); the other five skip
-there (``not_in_the_nightly_run``) and run on ``workflow_dispatch`` and locally
-(https://github.com/xippios/sdk-x/pull/8), together at most about 0.09 USD: five posts of
-@XDevelopers' (0.025), a recent search of ten posts at most (0.050), one full-archive count
-(0.010), one post of a List (0.005) and the usage (no price). After a run, xippios-core's
+Each test calls its task once, one request, nine requests in a run on ``workflow_dispatch`` or a
+local one, and spends X credits, at the prices of ``docs/upstream/pages/pricing.md`` in the
+snapshot that ``FETCHED.md`` dates. The nightly run (``GITHUB_EVENT_NAME`` ``schedule``) sends one
+request, ``test_get_users``' lookup of @XDevelopers, about 0.010 USD
+(https://github.com/xippios/sdk-x/pull/1); the other eight skip there
+(``not_in_the_nightly_run``) and run on ``workflow_dispatch`` and locally
+(https://github.com/xippios/sdk-x/pull/8), together at most about 0.11 USD: five posts of
+@XDevelopers' (0.025), one post by its id (0.005), a recent search of ten posts at most (0.050),
+one full-archive count (0.010), one recent count (0.005), one post of a List (0.005), one member
+of the List, counted as a user (0.010), and the usage (no price). After a run, xippios-core's
 testing plugin prints the requests it sent in one line, ``requests sent by the live run: <n>``:
-in the log of ``live.yml``, that line is the count a release cites (``/release-prep``), so this
-header states none. They assert shapes and counts, never a payload, which ``--tb=short`` keeps
-out of a public log only in part.
+in the log of ``live.yml``, that line is the count a release cites (``/release-prep``). They
+assert shapes and counts, never a payload, which ``--tb=short`` keeps out of a public log only in
+part.
 """
 
 import os
@@ -25,6 +27,9 @@ pytestmark = pytest.mark.live
 
 XDEVELOPERS = "2244994945"
 """@XDevelopers' user id, as ``get_users_by_usernames/three_accounts`` records it."""
+XDEVELOPERS_POST = "2114879022433800258"
+"""@XDevelopers' most recent post at recording, as ``get_posts_by_ids/most_recent_three`` records
+it."""
 LIST_ID = "715919216927322112"
 """A List @XDevelopers owns, the List fixtures' (``scripts/record_fixture.py``, ``LISTS``)."""
 
@@ -56,6 +61,14 @@ def test_get_user_posts() -> None:
     assert all(post.created_at is not None for post in result.data.data or [])
 
 
+def test_get_posts() -> None:
+    """One post of @XDevelopers' by its id, about 0.005 USD."""
+    not_in_the_nightly_run()
+    result = tasks.get_posts([XDEVELOPERS_POST])
+    assert result.meta.endpoint == "getPostsByIds"
+    assert [post.id for post in result.data.data or []] == [XDEVELOPERS_POST]
+
+
 def test_search_recent_posts() -> None:
     not_in_the_nightly_run()
     result = tasks.search_recent_posts("from:XDevelopers")
@@ -79,11 +92,34 @@ def test_count_posts() -> None:
     assert result.data.meta.total_post_count == sum(b.post_count for b in buckets)
 
 
+def test_count_recent_posts() -> None:
+    """Hourly buckets of the last seven days, upstream's default, about 0.005 USD: none longer
+    than an hour, their sum the page's total."""
+    not_in_the_nightly_run()
+    result = tasks.count_recent_posts("from:XDevelopers")
+    assert result.meta.endpoint == "getPostsCountsRecent"
+    assert result.meta.request["granularity"] == "hour"
+    buckets = result.data.data
+    assert buckets
+    assert len(buckets) <= 7 * 24 + 1
+    assert all(timedelta(0) < b.end - b.start <= timedelta(hours=1) for b in buckets)
+    assert result.data.meta is not None
+    assert result.data.meta.total_post_count == sum(b.post_count for b in buckets)
+
+
 def test_get_list_posts() -> None:
     not_in_the_nightly_run()
     result = tasks.get_list_posts(LIST_ID, max_results=1)
     assert result.meta.endpoint == "getListsPosts"
     assert len(result.data.data or []) <= 1
+
+
+def test_get_list_members() -> None:
+    """One member of the List, about 0.010 USD, counted as a user."""
+    not_in_the_nightly_run()
+    result = tasks.get_list_members(LIST_ID, max_results=1)
+    assert result.meta.endpoint == "getListsMembers"
+    assert len(result.data.data or []) == 1
 
 
 def test_get_usage() -> None:

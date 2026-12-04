@@ -5,25 +5,27 @@ fixture it replays, which ``sent_query`` compares; the fixtures are the wrappers
 on 2026-10-29 from @XDevelopers, @USDA and @FAO and from a List @XDevelopers owns, their
 free text rewritten: ``get_users`` replays ``get_users_by_usernames``' ``partial_errors``
 and, with the expansion ``most_recent_post_id``, ``xdevelopers_post_fields``;
-``get_user_posts`` ``get_users_posts/usda_ten`` and ``unknown_id``;
-``search_recent_posts`` ``search_posts_recent/usda_ten``, ``usda_ten_page_2``,
-``usda_conversation`` and ``unbalanced_parenthesis``; ``count_posts``
-``get_posts_counts_all/usda_by_day`` and ``usda_by_day_page_2``; ``get_list_posts``
-``get_lists_posts/xdevelopers_list_ten`` and ``unknown_id``; ``get_usage``
+``get_user_posts`` ``get_users_posts/usda_ten`` and ``unknown_id``; ``get_posts``
+``get_posts_by_ids/most_recent_three``; ``search_recent_posts``
+``search_posts_recent/usda_ten``, ``usda_ten_page_2``, ``usda_conversation`` and
+``unbalanced_parenthesis``; ``count_posts`` ``get_posts_counts_all/usda_by_day`` and
+``usda_by_day_page_2``; ``count_recent_posts`` ``get_posts_counts_recent/usda_by_day``;
+``get_list_posts`` ``get_lists_posts/xdevelopers_list_ten`` and ``unknown_id``;
+``get_list_members`` ``get_lists_members/xdevelopers_list_ten``; ``get_usage``
 ``get_usage/seven_days``. The two page-2 fixtures were recorded while core's rule still
 took ``next_token`` for a credential, so their recorded query reads it ``REDACTED``: a test
 compares the rest of the query with them and the token with the one it passed, until a
 recording writes them again. Answers no recording gave are built in memory from recorded
 ones, each with its kind of conventions §10: a lookup that finds no username, and for the MCP
 result caps pages of 100 posts with 280-character texts, in Latin and in a script of three
-bytes a character, with and without a problem in ``errors``, lookups of 100 users, and 930 and
-744 count buckets.
+bytes a character, with and without a problem in ``errors``, lookups of 100 users, a page of 100
+members, and 930 and 744 count buckets.
 
 Before them stands the order of the arguments, after them the time in each task's ``meta`` and
 the adapters: the MCP server through core's in-process client (its text, the price in each
 tool's description, its default page against the OpenAPI document's, its caps, a whole page and a
 cut one, the error answers) and the HTTP router (an answer, a refusal as a problem); then the live
-tests' nightly rule. That the adapters serve the six tasks is the family check's
+tests' nightly rule. That the adapters serve the nine tasks is the family check's
 (``tests/test_family.py``).
 """
 
@@ -80,10 +82,14 @@ USER_FIELDS = [
     "verified_type",
     "url",
 ]
+MEMBER_FIELDS = [field for field in USER_FIELDS if field != "url"]
 USDA = "61853389"
 LIST_ID = "715919216927322112"
 CONVERSATION = "2115806101480337475"
 """@USDA's most recent post at recording, the post that started the recorded conversation."""
+POSTS = ["2114879022433800258", CONVERSATION, "2115789000682180921"]
+"""The most recent posts of @XDevelopers, @USDA and @FAO at recording, as
+``get_users_by_usernames/three_accounts`` gives them, in the order of ``most_recent_three``."""
 
 
 def recorded(wrapper: str, case: str) -> dict[str, str]:
@@ -125,9 +131,12 @@ def call[T](task: Callable[[], Result[T]]) -> tuple[Result[T], datetime, datetim
 SIGNATURES = {
     "get_users": (["usernames"], ["expansions"]),
     "get_user_posts": (["id"], ["max_results", "pagination_token", "start_time", "end_time"]),
+    "get_posts": (["ids"], []),
     "search_recent_posts": (["query"], ["max_results", "next_token", "start_time", "end_time"]),
     "count_posts": (["query"], ["granularity", "next_token", "start_time", "end_time"]),
+    "count_recent_posts": (["query"], ["granularity", "next_token", "start_time", "end_time"]),
     "get_list_posts": (["id"], ["max_results", "pagination_token"]),
+    "get_list_members": (["id"], ["max_results", "pagination_token"]),
     "get_usage": ([], ["days"]),
 }
 """The positional and the keyword-only arguments of each task, in their order."""
@@ -323,6 +332,45 @@ def test_get_user_posts_unknown_id_is_not_found(replay_fixture: ReplayFixture) -
     assert sent_query(route) == recorded("get_users_posts", "unknown_id")
 
 
+# get_posts
+
+
+def test_get_posts(replay_fixture: ReplayFixture) -> None:
+    """Three posts by id, one of each recorded account, with the fields that every task that
+    returns posts asks for (https://github.com/xippios/sdk-x/issues/21)."""
+    route = replay_fixture("get_posts_by_ids", "most_recent_three")
+    result, before, after = call(lambda: tasks.get_posts(POSTS))
+    assert sent_query(route) == recorded("get_posts_by_ids", "most_recent_three")
+    assert_meta(result.meta, "getPostsByIds", before, after)
+    assert result.meta.request == {"ids": POSTS, "post.fields": POST_FIELDS}
+    page = result.data
+    assert page.data is not None
+    assert page.meta is not None
+    assert [post.id for post in page.data] == POSTS
+    assert page.meta.result_count == 3
+    assert {post.text for post in page.data} == {TEXT}
+    assert page.data[0].created_at == datetime(2026, 10, 27, 0, 37, 6, tzinfo=UTC)
+    assert page.errors is None
+
+
+@pytest.mark.parametrize(
+    ("ids", "problem"),
+    [
+        ([], "ids takes 1 to 100 values, not 0"),
+        ([str(n) for n in range(101)], "ids takes 1 to 100 values, not 101"),
+        (["@USDA"], "ids: '@USDA' does not match [0-9]{1,19}"),
+        (POSTS[0], f"ids is a list of values, e.g. [{POSTS[0]!r}], not one string"),
+    ],
+)
+def test_get_posts_refuses_before_the_call(
+    respx_mock: respx.MockRouter, ids: Any, problem: str
+) -> None:
+    with pytest.raises(InvalidRequestError) as raised:
+        tasks.get_posts(ids)
+    assert str(raised.value) == f"{problem}. Nothing was sent."
+    assert not respx_mock.calls
+
+
 # search_recent_posts
 
 
@@ -461,6 +509,76 @@ def test_count_posts_refuses_a_long_query(respx_mock: respx.MockRouter) -> None:
     assert not respx_mock.calls
 
 
+# count_recent_posts
+
+
+def test_count_recent_posts(replay_fixture: ReplayFixture) -> None:
+    """The last seven days by day, eight buckets, oldest first, whose sum is the page's total
+    (https://github.com/xippios/sdk-x/issues/22)."""
+    route = replay_fixture("get_posts_counts_recent", "usda_by_day")
+    result, before, after = call(
+        lambda: tasks.count_recent_posts("from:USDA", granularity=Granularity.DAY)
+    )
+    assert sent_query(route) == recorded("get_posts_counts_recent", "usda_by_day")
+    assert_meta(result.meta, "getPostsCountsRecent", before, after)
+    assert result.meta.request == {"query": "from:USDA", "granularity": "day"}
+    page = result.data
+    assert page.data is not None
+    assert page.meta is not None
+    assert len(page.data) == 8
+    assert [bucket.start for bucket in page.data] == sorted(bucket.start for bucket in page.data)
+    assert page.meta.total_post_count == sum(bucket.post_count for bucket in page.data) == 56
+    assert page.meta.next_token is None
+
+
+def test_count_recent_posts_sends_the_token_and_the_times(replay_fixture: ReplayFixture) -> None:
+    """Upstream's default granularity, ``hour``, is the task's and is sent; the token and the
+    times go out as the wrapper sends them, and ``meta.request`` keeps the token as sent.
+
+    The answer is the recorded daily page, since no other page of the recent counts was
+    recorded, and the test asserts what was sent alone (conventions §10, kind 3)."""
+    route = replay_fixture("get_posts_counts_recent", "usda_by_day")
+    assert tasks.count_recent_posts("from:USDA").meta.request == {
+        "query": "from:USDA",
+        "granularity": "hour",
+    }
+    assert sent_query(route) == {"query": "from:USDA", "granularity": "hour"}
+    result = tasks.count_recent_posts(
+        "from:USDA",
+        granularity=Granularity.MINUTE,
+        next_token="the-next-page-of-the-test",
+        start_time=datetime(2026, 10, 28, tzinfo=UTC),
+        end_time=datetime(2026, 10, 28, 12, tzinfo=UTC),
+    )
+    sent = {
+        "query": "from:USDA",
+        "granularity": "minute",
+        "next_token": "the-next-page-of-the-test",
+        "start_time": "2026-10-28T00:00:00Z",
+        "end_time": "2026-10-28T12:00:00Z",
+    }
+    assert sent_query(route) == sent
+    assert result.meta.request == sent
+
+
+def test_count_recent_posts_takes_a_query_of_512_characters(
+    replay_fixture: ReplayFixture, respx_mock: respx.MockRouter
+) -> None:
+    """512 characters at most, as X's pages give the recent counts (``pages/post-counts.md``,
+    "Recent counts"; ``pages/rate-limits.md``), where the wrapper keeps the OpenAPI document's
+    4,096: 513 are refused before the call, 512 go out.
+
+    The answer to the query of 512 is the recorded daily page, and the test asserts what was
+    sent alone (conventions §10, kind 3)."""
+    with pytest.raises(InvalidRequestError) as raised:
+        tasks.count_recent_posts("from:USDA " + "x" * 503)
+    assert str(raised.value) == "query takes at most 512 characters, not 513. Nothing was sent."
+    assert not respx_mock.calls
+    route = replay_fixture("get_posts_counts_recent", "usda_by_day")
+    tasks.count_recent_posts("from:USDA " + "x" * 502)
+    assert len(sent_query(route)["query"]) == 512
+
+
 # get_list_posts
 
 
@@ -483,6 +601,73 @@ def test_get_list_posts_unknown_id_is_not_found(replay_fixture: ReplayFixture) -
     replay_fixture("get_lists_posts", "unknown_id")
     with pytest.raises(NotFoundError, match=r"Could not find list with id"):
         tasks.get_list_posts("9000000000000000000", max_results=10)
+
+
+# get_list_members
+
+
+def test_get_list_members(replay_fixture: ReplayFixture) -> None:
+    """One page of the eight members of a List of @XDevelopers', asked for the user fields
+    without ``url``, as the page was recorded, so that it replays as sent; every member is
+    another account, its free texts rewritten (https://github.com/xippios/sdk-x/issues/23)."""
+    route = replay_fixture("get_lists_members", "xdevelopers_list_ten")
+    result, before, after = call(lambda: tasks.get_list_members(LIST_ID))
+    assert sent_query(route) == recorded("get_lists_members", "xdevelopers_list_ten")
+    assert_meta(result.meta, "getListsMembers", before, after)
+    assert result.meta.request == {
+        "id": LIST_ID,
+        "max_results": 10,
+        "user.fields": MEMBER_FIELDS,
+    }
+    page = result.data
+    assert page.data is not None
+    assert page.meta is not None
+    assert len(page.data) == page.meta.result_count == 8
+    assert {user.username for user in page.data} == {"[username rewritten]"}
+    assert all(user.public_metrics is not None for user in page.data)
+    assert all(user.url is None for user in page.data)
+    assert page.meta.next_token is None
+
+
+def test_get_list_members_sends_the_page_size_and_the_token(
+    replay_fixture: ReplayFixture,
+) -> None:
+    """The size of the page and the paging token go out as the wrapper sends them, and
+    ``meta.request`` keeps the token as sent: X's cursors are data (``_client.py``).
+
+    The answer is the recorded first page of ten, since no other page of members was recorded,
+    and the test asserts what was sent alone (conventions §10, kind 3)."""
+    route = replay_fixture("get_lists_members", "xdevelopers_list_ten")
+    result = tasks.get_list_members(
+        LIST_ID, max_results=100, pagination_token="1710000000000000000"
+    )
+    assert sent_query(route) == {
+        "max_results": "100",
+        "pagination_token": "1710000000000000000",
+        "user.fields": ",".join(MEMBER_FIELDS),
+    }
+    assert result.meta.request["pagination_token"] == "1710000000000000000"
+
+
+@pytest.mark.parametrize(
+    ("arguments", "problem"),
+    [
+        ({"id": "not-an-id"}, "id: 'not-an-id' does not match [0-9]{1,19}"),
+        ({"id": LIST_ID, "max_results": 0}, "max_results takes an integer from 1 to 100, not 0"),
+        (
+            {"id": LIST_ID, "max_results": 101},
+            "max_results takes an integer from 1 to 100, not 101",
+        ),
+        ({"id": LIST_ID, "pagination_token": ""}, "pagination_token takes a non-empty string"),
+    ],
+)
+def test_get_list_members_refuses_before_the_call(
+    respx_mock: respx.MockRouter, arguments: dict[str, Any], problem: str
+) -> None:
+    with pytest.raises(InvalidRequestError) as raised:
+        tasks.get_list_members(**arguments)
+    assert str(raised.value) == f"{problem}. Nothing was sent."
+    assert not respx_mock.calls
 
 
 # get_usage
@@ -532,6 +717,7 @@ RETRIEVED = datetime(2026, 10, 29, 18, 0, tzinfo=UTC)
             lambda: tasks.get_users(["XDevelopers", "xippiosnouser01"]),
         ),
         ("get_users_posts", "usda_ten", lambda: tasks.get_user_posts(USDA)),
+        ("get_posts_by_ids", "most_recent_three", lambda: tasks.get_posts(POSTS)),
         ("search_posts_recent", "usda_ten", lambda: tasks.search_recent_posts("from:USDA")),
         (
             "get_posts_counts_all",
@@ -542,15 +728,24 @@ RETRIEVED = datetime(2026, 10, 29, 18, 0, tzinfo=UTC)
                 start_time=datetime(2026, 7, 31, tzinfo=UTC),
             ),
         ),
+        (
+            "get_posts_counts_recent",
+            "usda_by_day",
+            lambda: tasks.count_recent_posts("from:USDA", granularity=Granularity.DAY),
+        ),
         ("get_lists_posts", "xdevelopers_list_ten", lambda: tasks.get_list_posts(LIST_ID)),
+        ("get_lists_members", "xdevelopers_list_ten", lambda: tasks.get_list_members(LIST_ID)),
         ("get_usage", "seven_days", lambda: tasks.get_usage()),
     ],
     ids=[
         "get_users",
         "get_user_posts",
+        "get_posts",
         "search_recent_posts",
         "count_posts",
+        "count_recent_posts",
         "get_list_posts",
+        "get_list_members",
         "get_usage",
     ],
 )
@@ -599,19 +794,21 @@ async def test_every_tools_description_names_its_price() -> None:
 
 
 PAGE_SIZES = {
-    "x_get_user_posts": "/2/users/{id}/tweets",
-    "x_search_recent_posts": "/2/tweets/search/recent",
-    "x_get_list_posts": "/2/lists/{id}/tweets",
+    "x_get_user_posts": ("/2/users/{id}/tweets", "post"),
+    "x_search_recent_posts": ("/2/tweets/search/recent", "post"),
+    "x_get_list_posts": ("/2/lists/{id}/tweets", "post"),
+    "x_get_list_members": ("/2/lists/{id}/members", "member"),
 }
-"""The path of each tool that takes the size of a page, as the OpenAPI document writes it."""
+"""The path of each tool that takes the size of a page, as the OpenAPI document writes it, and
+what the page holds, which X bills one by one."""
 
 
 @pytest.mark.anyio
 async def test_a_default_page_is_xs_own_or_its_argument_says_why_it_is_not() -> None:
     """Where the document gives ``max_results`` another default than the package's, or none, the
-    argument's text names X's own, or says that X documents none, and the cost of each post
-    (sdk-core ADR-0060, decision 8, amendment 2026-12-02). Where the two are equal it says neither,
-    so a text that a refresh of the snapshot makes untrue fails there."""
+    argument's text names X's own, or says that X documents none, and the cost of each post or
+    member (sdk-core ADR-0060, decision 8, amendment 2026-12-02). Where the two are equal it says
+    neither, so a text that a refresh of the snapshot makes untrue fails there."""
     snapshot = Path(__file__).parents[1] / "docs" / "upstream" / "openapi" / "openapi.json"
     paths = json.loads(snapshot.read_text(encoding="utf-8"))["paths"]
     taken = {
@@ -621,7 +818,8 @@ async def test_a_default_page_is_xs_own_or_its_argument_says_why_it_is_not() -> 
     }
     assert set(taken) == set(PAGE_SIZES)
     for name, argument in taken.items():
-        parameters = paths[PAGE_SIZES[name]]["get"]["parameters"]
+        path, item = PAGE_SIZES[name]
+        parameters = paths[path]["get"]["parameters"]
         (size,) = [p["schema"] for p in parameters if p.get("name") == "max_results"]
         own = size.get("default")
         text = " ".join(argument["description"].split())
@@ -631,7 +829,7 @@ async def test_a_default_page_is_xs_own_or_its_argument_says_why_it_is_not() -> 
             continue
         assert argument["default"] < (own or size["maximum"]), name
         assert ("X documents none" if own is None else f"X's own is {own}") in text, name
-        assert "since X bills each post returned" in text, name
+        assert f"since X bills each {item} returned" in text, name
 
 
 @pytest.mark.anyio
@@ -657,24 +855,30 @@ async def test_the_adapters_name_public_pages_and_no_file_of_the_repository() ->
 
 def test_the_caps_hold_a_whole_page() -> None:
     """A page's list is its rows, cut past the byte bound to the row bound, which stays the
-    family's 200; the bytes hold 100 posts or 100 users as core serialises them,
-    ``count_posts`` keeps 64 KB, ``get_usage`` has no entry, and every note names the tool's
-    own parameters (https://github.com/xippios/sdk-x/pull/8)."""
+    family's 200; the bytes hold 100 posts or 100 users as core serialises them, the counts
+    keep 64 KB, ``get_usage`` has no entry, and every note names the tool's own parameters
+    (https://github.com/xippios/sdk-x/pull/8)."""
     caps = tasks.MCP_CAPS
     assert set(caps) == set(tasks.__all__) - {"get_usage"}
     assert {name: (cap.max_rows, cap.max_bytes) for name, cap in caps.items()} == {
         "get_users": (200, 160_000),
         "get_user_posts": (200, 128_000),
+        "get_posts": (200, 128_000),
         "search_recent_posts": (200, 128_000),
         "count_posts": (200, 65_536),
+        "count_recent_posts": (200, 65_536),
         "get_list_posts": (200, 128_000),
+        "get_list_members": (200, 160_000),
     }
     tokens = {
         "get_users": "usernames",
         "get_user_posts": "pagination_token",
+        "get_posts": "ids",
         "search_recent_posts": "next_token",
         "count_posts": "start_time",
+        "count_recent_posts": "start_time",
         "get_list_posts": "pagination_token",
+        "get_list_members": "pagination_token",
     }
     for name, cap in caps.items():
         assert cap.note is not None
@@ -727,6 +931,30 @@ async def test_a_page_of_100_posts_comes_whole(respx_mock: respx.MockRouter) -> 
     assert "note" not in payload
     assert len(payload["data"]["data"]) == 100
     assert payload["data"]["meta"]["next_token"] == answer["meta"]["next_token"]
+
+
+@pytest.mark.anyio
+async def test_a_page_of_100_members_comes_whole(respx_mock: respx.MockRouter) -> None:
+    """100 members with the longest free texts that a user holds, a ``description`` of 160
+    characters, a ``name`` of 50 and a ``location`` of 30, fit ``get_list_members``' 160,000
+    bytes: the page comes whole, its ``next_token`` with it.
+
+    NOT RECORDED: ``get_lists_members/xdevelopers_list_ten``'s first member under 100 ids, its
+    free texts at their longest, and a ``next_token`` in its ``meta`` (conventions §10, kind 4).
+    """
+    answer = body("get_lists_members", "xdevelopers_list_ten")
+    member = {**answer["data"][0], "description": "x" * 160, "name": "x" * 50, "location": "x" * 30}
+    answer["data"] = [{**member, "id": str(1000 + n)} for n in range(100)]
+    answer["meta"] = {"result_count": 100, "next_token": "1710000000000000000"}
+    respx_mock.get(f"https://api.x.com/2/lists/{LIST_ID}/members").mock(
+        return_value=httpx.Response(200, json=answer)
+    )
+    text = await mcp_call_text(server, "x_get_list_members", {"id": LIST_ID, "max_results": 100})
+    assert 65_536 < len(text.encode()) <= 160_000, "over the default, under the tool's own"
+    payload = json.loads(text)
+    assert "note" not in payload
+    assert len(payload["data"]["data"]) == 100
+    assert payload["data"]["meta"]["next_token"] == "1710000000000000000"
 
 
 def posts_past_the_bound() -> Any:
@@ -962,6 +1190,24 @@ def test_count_posts_route_end_to_end(replay_fixture: ReplayFixture, http: TestC
     assert len(answer.json()["data"]["data"]) == 31
 
 
+def test_get_posts_route_end_to_end(replay_fixture: ReplayFixture, http: TestClient) -> None:
+    """A list of ids makes the route a ``POST`` with a JSON body (sdk-core ADR-0007)."""
+    route = replay_fixture("get_posts_by_ids", "most_recent_three")
+    answer = http.post("/x/get_posts", json={"ids": POSTS})
+    assert answer.status_code == 200
+    assert sent_query(route) == recorded("get_posts_by_ids", "most_recent_three")
+    assert answer.json()["meta"]["endpoint"] == "getPostsByIds"
+    assert [post["id"] for post in answer.json()["data"]["data"]] == POSTS
+
+
+def test_get_list_members_route_end_to_end(replay_fixture: ReplayFixture, http: TestClient) -> None:
+    route = replay_fixture("get_lists_members", "xdevelopers_list_ten")
+    answer = http.get("/x/get_list_members", params={"id": LIST_ID})
+    assert answer.status_code == 200
+    assert sent_query(route) == recorded("get_lists_members", "xdevelopers_list_ten")
+    assert len(answer.json()["data"]["data"]) == 8
+
+
 def test_get_users_route_end_to_end(replay_fixture: ReplayFixture, http: TestClient) -> None:
     replay_fixture("get_users_by_usernames", "xdevelopers_post_fields")
     answer = http.post(
@@ -1001,7 +1247,7 @@ def live() -> ModuleType:
 def test_the_nightly_run_skips_all_but_the_lookup(
     live: ModuleType, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The scheduled run spends one billable call, ``test_get_users``'; the five others
+    """The scheduled run spends one billable call, ``test_get_users``'; the eight others
     skip there, giving that reason alone, and run on ``workflow_dispatch`` and locally."""
     monkeypatch.setenv("GITHUB_EVENT_NAME", "schedule")
     with pytest.raises(pytest.skip.Exception, match=r"^the nightly run [^()]*locally$"):
