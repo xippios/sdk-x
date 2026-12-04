@@ -1,0 +1,97 @@
+{
+  "recorded_at": "2026-12-04T11:18:34.252550Z",
+  "request": {
+    "body": null,
+    "body_base64": false,
+    "content_type": null,
+    "method": "GET",
+    "url": "https://api.x.com/2/tweets/search/recent?query=from%3AFAO+-is%3Aretweet+-is%3Areply&max_results=10&post.fields=created_at%2Clang%2Cpublic_metrics%2Cconversation_id%2Cauthor_id%2Cin_reply_to_user_id%2Creferenced_posts%2Cnote_post&start_time=2026-12-02T11%3A18%3A00Z&end_time=2026-12-02T11%3A18%3A01Z"
+  },
+  "response": {
+    "body": "{\"meta\":{\"result_count\":0}}",
+    "body_base64": false,
+    "headers": [
+      [
+        "date",
+        "Fri, 04 Dec 2026 11:18:34 GMT"
+      ],
+      [
+        "content-type",
+        "application/json; charset=utf-8"
+      ],
+      [
+        "perf",
+        "7402827104"
+      ],
+      [
+        "server",
+        "cloudflare envoy"
+      ],
+      [
+        "api-version",
+        "2.175"
+      ],
+      [
+        "cache-control",
+        "no-cache, no-store, max-age=0"
+      ],
+      [
+        "x-access-level",
+        "read"
+      ],
+      [
+        "x-frame-options",
+        "SAMEORIGIN"
+      ],
+      [
+        "x-xss-protection",
+        "0"
+      ],
+      [
+        "x-rate-limit-limit",
+        "450"
+      ],
+      [
+        "x-rate-limit-reset",
+        "1796384003"
+      ],
+      [
+        "content-disposition",
+        "attachment; filename=json.json"
+      ],
+      [
+        "x-content-type-options",
+        "nosniff"
+      ],
+      [
+        "x-rate-limit-remaining",
+        "446"
+      ],
+      [
+        "x-response-time",
+        "101"
+      ],
+      [
+        "strict-transport-security",
+        "max-age=631138519; includeSubdomains"
+      ],
+      [
+        "x-served-by",
+        "t4_a"
+      ],
+      [
+        "cf-cache-status",
+        "DYNAMIC"
+      ],
+      [
+        "vary",
+        "accept-encoding"
+      ],
+      [
+        "alt-svc",
+        "h3=\":443\"; ma=86400"
+      ]
+    ],
+    "status": 200
+  }
+}

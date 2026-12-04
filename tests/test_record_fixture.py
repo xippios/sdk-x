@@ -11,6 +11,7 @@ into ``tests/fixtures/``.
 
 import importlib.util
 import json
+import shutil
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -31,6 +32,19 @@ SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "record_fixture.py"
 FIXTURES = Path(__file__).parent / "fixtures"
 ACCOUNT_IDS = {"2244994945", "61853389", "19649135"}
 LIST_ID = "715919216927322112"
+USDA = "61853389"
+FOUR = (
+    "created_at,lang,public_metrics,conversation_id,"
+    "author_id,in_reply_to_user_id,referenced_posts,note_post"
+)
+"""The post fields of the tasks with the four of https://github.com/xippios/sdk-x/issues/24, in
+the OpenAPI document's names under ``post.fields``."""
+GUIDES = (
+    "created_at,lang,public_metrics,conversation_id,"
+    "author_id,in_reply_to_user_id,referenced_tweets,note_tweet"
+)
+"""The same fields in the names of ``tweet.fields``, which the OpenAPI document gives its stream
+operations and the guide on fields writes (``pages/fields.md``)."""
 MADE_UP_KEY = "made-up-key-for-the-recorder-test"  # pragma: allowlist secret
 
 
@@ -90,10 +104,10 @@ def unrewritten(fixture: Fixture) -> tuple[Fixture, list[str]]:
 
 
 def test_every_recorded_fixture_passes_the_step_unchanged(recorder: ModuleType) -> None:
-    """The 24 recorded fixtures hold placeholders where X sent text, which the step leaves and
+    """The 30 recorded fixtures hold placeholders where X sent text, which the step leaves and
     does not call replaced: core would find each of them and refuse the write."""
     paths = sorted(FIXTURES.glob("*/*.json"))
-    assert len(paths) == 24
+    assert len(paths) == 30
     for path in paths:
         fixture = load_fixture(path)
         step = recorder.step(path.parent.name, unknown=path.stem == "unknown_id")
@@ -118,7 +132,7 @@ def test_the_rewrite_gives_every_recorded_body_back(recorder: ModuleType) -> Non
         assert sorted(replaced) == sorted(made_up), path.stem
         after = stepped(recorder, path.parent.name, fixture)
         assert after.response.body == recorded.response.body, path.stem
-    assert rewritten == 12
+    assert rewritten == 14
 
 
 def test_the_rewrite_keeps_what_names_the_three_accounts(recorder: ModuleType) -> None:
@@ -161,6 +175,120 @@ def test_the_rewrite_reaches_other_users_and_mentions(recorder: ModuleType) -> N
     assert mention == {"start": 0, "end": 15, "username": "[username rewritten]", "id": "12"}
     assert after["data"][1]["name"] == "Dept. of Agriculture"
     assert "made_up_handle" not in rewritten.model_dump_json()
+
+
+def with_note(fixture: Fixture, entities: dict[str, Any]) -> Fixture:
+    """``fixture``'s first post with a made-up ``note_post``, its text and ``entities``, in the
+    shape of the OpenAPI document's ``PostNotePost``, URL entities with the fields X adds.
+
+    The post is an input of the test, not an answer from X.
+    """
+    body = json.loads(fixture.response.body)
+    body["data"][0]["note_post"] = {"text": "Made-up long text " * 20, "entities": entities}
+    return with_body(fixture, body)
+
+
+NOTE_ENTITIES: dict[str, Any] = {
+    "hashtags": [{"start": 0, "end": 10, "tag": "MadeUpTag"}],
+    "cashtags": [{"start": 11, "end": 18, "tag": "MADEUP"}],
+    "mentions": [
+        {"start": 19, "end": 34, "username": "made_up_handle", "id": "12"},
+        {"start": 35, "end": 40, "username": "USDA", "id": USDA},
+    ],
+    "urls": [
+        {
+            "start": 41,
+            "end": 64,
+            "url": "https://t.co/madeup",
+            "expanded_url": "https://example.org/made-up-page",
+            "display_url": "example.org/made-up-page",
+            "unwound_url": "https://example.org/made-up-unwound",
+            "title": "Made-up title",
+            "description": "Made-up summary",
+            "status": 200,
+            "images": [{"url": "https://images.example/made-up.jpg", "width": 1, "height": 1}],
+        }
+    ],
+    "annotations": [
+        {"start": 0, "end": 3, "probability": 0.5, "type": "Other", "normalized_text": "Made-up"}
+    ],
+}
+
+
+def test_the_rewrite_reaches_a_notes_tags_mentions_and_urls(recorder: ModuleType) -> None:
+    """Every string of a long post's ``note_post`` entities is rewritten but an ``id`` and the
+    handle of one of the three, and the step names each value that it replaced; positions,
+    statuses and sizes stay as sent."""
+    fixture = with_note(loaded("get_users_posts", "usda_ten"), NOTE_ENTITIES)
+    _, replaced = recorder.step("get_users_posts", unknown=False)(fixture)
+    assert "MadeUpTag" in replaced
+    assert "https://images.example/made-up.jpg" in replaced
+    after = stepped(recorder, "get_users_posts", fixture)
+    note = json.loads(after.response.body)["data"][0]["note_post"]
+    assert note["text"] == "[text rewritten]"
+    entities = note["entities"]
+    assert entities["hashtags"] == [{"start": 0, "end": 10, "tag": "[tag rewritten]"}]
+    assert entities["cashtags"] == [{"start": 11, "end": 18, "tag": "[tag rewritten]"}]
+    assert entities["mentions"] == [
+        {"start": 19, "end": 34, "username": "[username rewritten]", "id": "12"},
+        {"start": 35, "end": 40, "username": "USDA", "id": USDA},
+    ]
+    (link,) = entities["urls"]
+    assert link == {
+        "start": 41,
+        "end": 64,
+        "url": "[url rewritten]",
+        "expanded_url": "[url rewritten]",
+        "display_url": "[url rewritten]",
+        "unwound_url": "[url rewritten]",
+        "title": "[value rewritten]",
+        "description": "[description rewritten]",
+        "status": 200,
+        "images": [{"url": "[url rewritten]", "width": 1, "height": 1}],
+    }
+    (annotation,) = entities["annotations"]
+    assert (annotation["type"], annotation["normalized_text"]) == (
+        "[value rewritten]",
+        "[value rewritten]",
+    )
+    written = after.model_dump_json()
+    for made_up in ("Made-up", "MadeUp", "MADEUP", "made_up", "madeup", "example"):
+        assert made_up not in written, made_up
+
+
+def test_a_notes_tag_that_names_one_of_the_three_does_not_stop_the_write(
+    recorder: ModuleType,
+) -> None:
+    """A hashtag #USDA in a search ``from:USDA`` is rewritten, and the step does not hand core a
+    handle of the three, which stays as sent in the request's query and in their objects."""
+    fixture = with_note(
+        loaded("search_posts_recent", "usda_ten"),
+        {"hashtags": [{"start": 0, "end": 5, "tag": "USDA"}]},
+    )
+    _, replaced = recorder.step("search_posts_recent", unknown=False)(fixture)
+    assert "USDA" not in replaced
+    after = stepped(recorder, "search_posts_recent", fixture)
+    note = json.loads(after.response.body)["data"][0]["note_post"]
+    assert note["entities"]["hashtags"] == [{"start": 0, "end": 5, "tag": "[tag rewritten]"}]
+
+
+def test_the_lengths_of_the_texts_are_read_before_the_rewrite(recorder: ModuleType) -> None:
+    """Each ``text`` by its place in the body, a note's among them, and its length in
+    characters, never the text."""
+    body = {
+        "data": [
+            {"id": "1", "text": "é" * 280, "note_post": {"text": "a" * 1203}},
+            {"id": "2", "text": "short"},
+        ],
+        "includes": {"posts": [{"id": "3", "text": "b" * 17}]},
+    }
+    assert recorder.text_lengths(body) == [
+        ("data[0].text", 280),
+        ("data[0].note_post.text", 1203),
+        ("data[1].text", 5),
+        ("includes.posts[0].text", 17),
+    ]
+    assert recorder.text_lengths({"data": {"cap_reset_day": 1}}) == []
 
 
 @pytest.mark.parametrize(
@@ -263,7 +391,26 @@ def test_the_three_accounts_ids_come_from_the_recorded_answers(recorder: ModuleT
             "refused",
         ),
         ("get_users_posts", {"id": "61853389", "post.fields": "lang,entities"}, False, "entities"),
-        ("get_posts_by_ids", {"ids": "1", "post.fields": "note_post"}, False, "note_post is"),
+        (
+            "get_posts_by_ids",
+            {"ids": "1", "post.fields": "context_annotations"},
+            False,
+            "context_annotations is",
+        ),
+        ("get_users_posts", {"id": USDA, "tweet.fields": "entities"}, False, "entities is"),
+        (
+            "get_users_posts",
+            {"id": USDA, "tweet.fields": "referenced_posts"},
+            False,
+            "tweet.fields referenced_posts is refused",
+        ),
+        ("get_usage", {"days": "7", "tweet.fields": "lang"}, False, "takes no tweet.fields"),
+        (
+            "get_posts_counts_all",
+            {"query": "from:USDA", "tweet.fields": "lang"},
+            False,
+            "takes no tweet.fields",
+        ),
         ("get_posts_by_ids", {"ids": "1", "post.fields": "withheld"}, False, "withheld is"),
         ("search_posts_recent", {"query": "from:someone"}, False, "returns the posts it matches"),
         ("search_posts_recent", {"query": "from:USDA OR from:someone"}, False, "posts it matches"),
@@ -364,6 +511,28 @@ def test_requests_beyond_the_three_accounts_are_refused(
             False,
         ),
         ("get_users_posts", {"id": "61853389", "user.fields": "url"}, False),
+        ("get_users_posts", {"id": USDA, "max_results": "10", "post.fields": FOUR}, False),
+        ("get_users_posts", {"id": USDA, "max_results": "10", "tweet.fields": GUIDES}, False),
+        ("search_posts_recent", {"query": "from:USDA", "post.fields": FOUR}, False),
+        ("search_posts_recent", {"query": "from:USDA", "tweet.fields": GUIDES}, False),
+        ("get_lists_posts", {"id": LIST_ID, "post.fields": FOUR}, False),
+        ("get_lists_posts", {"id": LIST_ID, "tweet.fields": GUIDES}, False),
+        ("get_posts_by_ids", {"ids": "2115806101480337475", "post.fields": FOUR}, False),
+        ("get_posts_by_ids", {"ids": "2115806101480337475", "tweet.fields": GUIDES}, False),
+        (
+            "get_users_by_usernames",
+            {"usernames": "XDevelopers", "expansions": "most_recent_post_id", "post.fields": FOUR},
+            False,
+        ),
+        (
+            "get_users_by_usernames",
+            {
+                "usernames": "XDevelopers",
+                "expansions": "most_recent_post_id",
+                "tweet.fields": GUIDES,
+            },
+            False,
+        ),
     ],
 )
 def test_requests_for_the_three_accounts_pass(
@@ -375,7 +544,8 @@ def test_requests_for_the_three_accounts_pass(
 def test_every_recorded_request_passes_the_guard(recorder: ModuleType) -> None:
     """The query of each recorded fixture, read back, is one the recorder admits today;
     ``most_recent_post_id`` is the one expansion any of them sends (``most_recent_three``
-    re-recorded without ``referenced_posts``, https://github.com/xippios/sdk-x/pull/4)."""
+    re-recorded without the expansion ``referenced_posts``, https://github.com/xippios/sdk-x/pull/4,
+    and recorded again with the field of that name)."""
     assert recorder.ADMITTED["expansions"] == {"most_recent_post_id"}
     expansions: set[str] = set()
     for path in sorted(FIXTURES.glob("*/*.json")):
@@ -383,7 +553,7 @@ def test_every_recorded_request_passes_the_guard(recorder: ModuleType) -> None:
         params = dict(url.params)
         if path.parent.name in ("get_users_posts", "get_lists_posts", "get_lists_members"):
             params["id"] = url.path.split("/")[3]
-        unknown = path.stem in ("partial_errors", "unknown_id", "username_too_long")
+        unknown = path.stem in ("partial_errors", "nobody", "unknown_id", "username_too_long")
         assert recorder.refusal(path.parent.name, params, unknown=unknown) is None, path.stem
         expansions.update(item for item in params.get("expansions", "").split(",") if item)
     assert expansions == {"most_recent_post_id"}
@@ -534,6 +704,50 @@ def test_main_records_rewrites_and_writes_once(
     assert "2 values rewritten" in out
     assert "exists; fixtures are recorded once" in out
     assert placeholder_api_key not in out
+
+
+def test_main_prints_the_lengths_of_the_texts_and_never_a_text(
+    recorder: ModuleType,
+    scratch: Path,
+    placeholder_api_key: str,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """The lengths that show what ``text`` holds for a long post, printed before the rewrite,
+    with the four fields of https://github.com/xippios/sdk-x/issues/24 sent as asked; the
+    recorded lookups give the guard @USDA's id.
+
+    NOT RECORDED: two posts of @USDA, a long one with its ``note_post``, composed from the
+    OpenAPI document's ``Post`` in the shape of ``get_users_posts/usda_ten`` (conventions §10,
+    kind 2).
+    """
+    sent = {
+        "data": [
+            {
+                "id": "1",
+                "author_id": USDA,
+                "text": "Made-up start " * 20,
+                "note_post": {"text": "Made-up whole text " * 70},
+            },
+            {"id": "2", "author_id": USDA, "text": "Made-up reply", "in_reply_to_user_id": "12"},
+        ],
+        "meta": {"result_count": 2},
+    }
+    shutil.copytree(FIXTURES / "get_users_by_usernames", scratch / "get_users_by_usernames")
+    argv = ["get_users_posts", "made_up", f"id={USDA}", "max_results=5", f"post.fields={FOUR}"]
+    with respx.mock(assert_all_called=True) as router:
+        route = router.get(f"https://api.x.com/2/users/{USDA}/tweets").mock(
+            return_value=httpx.Response(200, json=sent)
+        )
+        assert recorder.main(argv) == 0
+    assert route.calls.last.request.url.params["post.fields"] == FOUR
+    out = capsys.readouterr().out
+    assert (
+        "text lengths before the rewrite: data[0].text 280, data[0].note_post.text 1330, "
+        "data[1].text 13"
+    ) in out
+    assert "Made-up" not in out
+    written = (scratch / "get_users_posts" / "made_up.json").read_text(encoding="utf-8")
+    assert "Made-up" not in written
 
 
 def test_main_sends_the_wrong_key_and_records_the_401(

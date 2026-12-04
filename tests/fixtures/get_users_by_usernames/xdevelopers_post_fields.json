@@ -1,19 +1,19 @@
 {
-  "recorded_at": "2026-10-29T15:45:19.321644Z",
+  "recorded_at": "2026-12-04T11:18:26.601612Z",
   "request": {
     "body": null,
     "body_base64": false,
     "content_type": null,
     "method": "GET",
-    "url": "https://api.x.com/2/users/by?usernames=XDevelopers&user.fields=created_at%2Cdescription%2Clocation%2Cprotected%2Cpublic_metrics%2Cverified_type%2Curl&expansions=most_recent_post_id&post.fields=created_at%2Clang%2Cpublic_metrics%2Cconversation_id"
+    "url": "https://api.x.com/2/users/by?usernames=XDevelopers&user.fields=created_at%2Cdescription%2Clocation%2Cprotected%2Cpublic_metrics%2Cverified_type%2Curl&expansions=most_recent_post_id&post.fields=created_at%2Clang%2Cpublic_metrics%2Cconversation_id%2Cauthor_id%2Cin_reply_to_user_id%2Creferenced_posts%2Cnote_post"
   },
   "response": {
-    "body": "{\"data\":[{\"created_at\":\"2013-12-14T04:35:55.000Z\",\"description\":\"[description rewritten]\",\"id\":\"2244994945\",\"location\":\"127.0.0.1\",\"most_recent_post_id\":\"2114879022433800258\",\"name\":\"Developers\",\"protected\":false,\"public_metrics\":{\"followers_count\":697766,\"following_count\":770,\"like_count\":2764,\"listed_count\":2983,\"media_count\":832,\"post_count\":4381},\"url\":\"https://t.co/NIwHVIVyrN\",\"username\":\"XDevelopers\",\"verified_type\":\"business\"}],\"includes\":{\"posts\":[{\"conversation_id\":\"2114879022433800258\",\"created_at\":\"2026-10-27T00:37:06.000Z\",\"edit_history_post_ids\":[\"2114879022433800258\"],\"id\":\"2114879022433800258\",\"lang\":\"en\",\"public_metrics\":{\"bookmark_count\":334,\"impression_count\":74312,\"like_count\":991,\"quote_count\":21,\"reply_count\":96,\"repost_count\":55},\"text\":\"[text rewritten]\"}]}}",
+    "body": "{\"data\":[{\"created_at\":\"2013-12-14T04:35:55.000Z\",\"description\":\"[description rewritten]\",\"id\":\"2244994945\",\"location\":\"127.0.0.1\",\"most_recent_post_id\":\"2128640866881318977\",\"name\":\"Developers\",\"protected\":false,\"public_metrics\":{\"followers_count\":695378,\"following_count\":770,\"like_count\":2769,\"listed_count\":2990,\"media_count\":832,\"post_count\":4396},\"url\":\"https://t.co/NIwHVIVyrN\",\"username\":\"XDevelopers\",\"verified_type\":\"business\"}],\"includes\":{\"posts\":[{\"author_id\":\"2244994945\",\"conversation_id\":\"2128640733284385105\",\"created_at\":\"2026-12-04T00:01:45.000Z\",\"edit_history_post_ids\":[\"2128640866881318977\"],\"id\":\"2128640866881318977\",\"in_reply_to_user_id\":\"1716450569358098432\",\"lang\":\"qme\",\"public_metrics\":{\"bookmark_count\":1,\"impression_count\":291,\"like_count\":4,\"quote_count\":0,\"reply_count\":1,\"repost_count\":0},\"referenced_posts\":[{\"id\":\"2128640733284385105\",\"type\":\"replied_to\"}],\"text\":\"[text rewritten]\"}]}}",
     "body_base64": false,
     "headers": [
       [
         "date",
-        "Thu, 29 Oct 2026 15:45:19 GMT"
+        "Fri, 04 Dec 2026 11:18:28 GMT"
       ],
       [
         "content-type",
@@ -29,7 +29,7 @@
       ],
       [
         "api-version",
-        "2.173"
+        "2.175"
       ],
       [
         "cache-control",
@@ -44,10 +44,6 @@
         "SAMEORIGIN"
       ],
       [
-        "x-transaction-id",
-        "e1a189dfd0c5a2a2"
-      ],
-      [
         "x-xss-protection",
         "0"
       ],
@@ -57,7 +53,7 @@
       ],
       [
         "x-rate-limit-reset",
-        "1793289479"
+        "1796384007"
       ],
       [
         "content-disposition",
@@ -69,23 +65,11 @@
       ],
       [
         "x-rate-limit-remaining",
-        "1996"
-      ],
-      [
-        "set-cookie",
-        "REDACTED"
-      ],
-      [
-        "set-cookie",
-        "REDACTED"
+        "1999"
       ],
       [
         "x-response-time",
-        "52"
-      ],
-      [
-        "origin-cf-ray",
-        "a5234e7cb92d576e-ATL"
+        "133"
       ],
       [
         "strict-transport-security",
@@ -104,8 +88,8 @@
         "DYNAMIC"
       ],
       [
-        "cf-ray",
-        "a5234e7cb92d576e-ZRH"
+        "alt-svc",
+        "h3=\":443\"; ma=86400"
       ]
     ],
     "status": 200

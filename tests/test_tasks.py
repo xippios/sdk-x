@@ -2,24 +2,22 @@
 
 Each task is called through its sync facade and sends exactly the recorded query of the
 fixture it replays, which ``sent_query`` compares; the fixtures are the wrappers', recorded
-on 2026-10-29 from @XDevelopers, @USDA and @FAO and from a List @XDevelopers owns, their
-free text rewritten: ``get_users`` replays ``get_users_by_usernames``' ``partial_errors``
-and, with the expansion ``most_recent_post_id``, ``xdevelopers_post_fields``;
-``get_user_posts`` ``get_users_posts/usda_ten`` and ``unknown_id``; ``get_posts``
-``get_posts_by_ids/most_recent_three``; ``search_recent_posts``
-``search_posts_recent/usda_ten``, ``usda_ten_page_2``, ``usda_conversation`` and
-``unbalanced_parenthesis``; ``count_posts`` ``get_posts_counts_all/usda_by_day`` and
-``usda_by_day_page_2``; ``count_recent_posts`` ``get_posts_counts_recent/usda_by_day``;
+on 2026-10-29 and 2026-12-04 from @XDevelopers, @USDA and @FAO and from a List @XDevelopers
+owns, their free text rewritten: ``get_users`` replays ``get_users_by_usernames``'
+``partial_errors`` and ``nobody`` and, with the expansion ``most_recent_post_id``,
+``xdevelopers_post_fields``; ``get_user_posts`` ``get_users_posts/usda_ten``,
+``usda_ten_page_2`` and ``unknown_id``; ``get_posts`` ``get_posts_by_ids/most_recent_three``;
+``search_recent_posts`` ``search_posts_recent/usda_ten``, ``usda_ten_page_2``,
+``usda_conversation``, ``fao_none`` and ``unbalanced_parenthesis``; ``count_posts``
+``get_posts_counts_all/usda_by_day``, ``usda_by_hour``, ``usda_by_hour_page_2`` and
+``usda_by_minute``; ``count_recent_posts`` ``get_posts_counts_recent/usda_by_day``;
 ``get_list_posts`` ``get_lists_posts/xdevelopers_list_ten`` and ``unknown_id``;
 ``get_list_members`` ``get_lists_members/xdevelopers_list_ten``; ``get_usage``
-``get_usage/seven_days``. The two page-2 fixtures were recorded while core's rule still
-took ``next_token`` for a credential, so their recorded query reads it ``REDACTED``: a test
-compares the rest of the query with them and the token with the one it passed, until a
-recording writes them again. Answers no recording gave are built in memory from recorded
-ones, each with its kind of conventions §10: a lookup that finds no username, and for the MCP
-result caps pages of 100 posts with 280-character texts, in Latin and in a script of three
-bytes a character, with and without a problem in ``errors``, lookups of 100 users, a page of 100
-members, and 930 and 744 count buckets.
+``get_usage/seven_days``. Answers no recording gave are built in memory from recorded ones,
+each with its kind of conventions §10: for the MCP result caps pages of 100 posts, with texts
+of 302 Latin characters and the longest fields the tasks ask for, and with texts of 280
+characters of three bytes, with and without a problem in ``errors``, lookups of 100 users, a
+page of 100 members, and 930 count buckets.
 
 Before them stands the order of the arguments, after them the time in each task's ``meta`` and
 the adapters: the MCP server through core's in-process client (its text, the price in each
@@ -35,7 +33,7 @@ import inspect
 import json
 import re
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -72,7 +70,16 @@ from xippios.x.models import (
 
 FIXTURES = Path(__file__).parent / "fixtures"
 TEXT = "[text rewritten]"
-POST_FIELDS = ["created_at", "lang", "public_metrics", "conversation_id"]
+POST_FIELDS = [
+    "created_at",
+    "lang",
+    "public_metrics",
+    "conversation_id",
+    "author_id",
+    "in_reply_to_user_id",
+    "referenced_posts",
+    "note_post",
+]
 USER_FIELDS = [
     "created_at",
     "description",
@@ -85,9 +92,9 @@ USER_FIELDS = [
 MEMBER_FIELDS = [field for field in USER_FIELDS if field != "url"]
 USDA = "61853389"
 LIST_ID = "715919216927322112"
-CONVERSATION = "2115806101480337475"
-"""@USDA's most recent post at recording, the post that started the recorded conversation."""
-POSTS = ["2114879022433800258", CONVERSATION, "2115789000682180921"]
+CONVERSATION = "2128575426490441855"
+"""@USDA's most recent post on 2026-12-04, the post that started the recorded conversation."""
+POSTS = ["2114879022433800258", "2115806101480337475", "2115789000682180921"]
 """The most recent posts of @XDevelopers, @USDA and @FAO at recording, as
 ``get_users_by_usernames/three_accounts`` gives them, in the order of ``most_recent_three``."""
 
@@ -98,12 +105,6 @@ def recorded(wrapper: str, case: str) -> dict[str, str]:
 
 def body(wrapper: str, case: str) -> Any:
     return json.loads(load_fixture(fixture_path(FIXTURES, wrapper, case)).response.body)
-
-
-def without_token(query: dict[str, str]) -> dict[str, str]:
-    """``query`` without ``next_token``, which a page-2 fixture recorded ``REDACTED``; it goes
-    with the recording of https://github.com/xippios/sdk-x/issues/31."""
-    return {name: value for name, value in query.items() if name != "next_token"}
 
 
 def assert_meta(meta: ResultMeta, endpoint: str, before: datetime, after: datetime) -> None:
@@ -211,23 +212,17 @@ def test_get_users_with_the_most_recent_post(replay_fixture: ReplayFixture) -> N
     assert page.includes is not None
     assert page.includes.posts is not None
     (post,) = page.includes.posts
-    assert post.id == page.data[0].most_recent_post_id == "2114879022433800258"
+    assert post.id == page.data[0].most_recent_post_id == "2128640866881318977"
     assert post.created_at is not None
+    assert (post.author_id, post.in_reply_to_user_id) == ("2244994945", "1716450569358098432")
 
 
-def test_get_users_finding_nobody_returns_the_page(respx_mock: respx.MockRouter) -> None:
-    """No username found: X's page without ``data``, its ``errors`` naming each, as the page
-    does where X found some.
-
-    NOT RECORDED: ``get_users_by_usernames/partial_errors`` without its ``data`` (conventions
-    §10, kind 4).
-    """
-    answer = body("get_users_by_usernames", "partial_errors")
-    del answer["data"]
-    respx_mock.get("https://api.x.com/2/users/by").mock(
-        return_value=httpx.Response(200, json=answer)
-    )
+def test_get_users_finding_nobody_returns_the_page(replay_fixture: ReplayFixture) -> None:
+    """No username found: X's HTTP 200 without ``data``, its ``errors`` naming each, as the
+    page does where X found some."""
+    route = replay_fixture("get_users_by_usernames", "nobody")
     page = tasks.get_users(["xippiosnouser01"]).data
+    assert sent_query(route) == recorded("get_users_by_usernames", "nobody")
     assert page.data is None
     assert page.errors is not None
     assert [problem.resource_id for problem in page.errors] == ["xippiosnouser01"]
@@ -278,7 +273,9 @@ async def test_the_tool_names_the_expansion_it_takes() -> None:
 
 
 def test_get_user_posts(replay_fixture: ReplayFixture) -> None:
-    """One page of @USDA's posts, newest first, each with its own ``created_at``."""
+    """One page of @USDA's posts, newest first, each with its own ``created_at``, its author
+    and what it references; seven where ten were asked for, with the token of the next page,
+    which X's guides allow (``pages/pagination.md``, "Notes")."""
     route = replay_fixture("get_users_posts", "usda_ten")
     result, before, after = call(lambda: tasks.get_user_posts(USDA))
     assert sent_query(route) == recorded("get_users_posts", "usda_ten")
@@ -287,9 +284,12 @@ def test_get_user_posts(replay_fixture: ReplayFixture) -> None:
     page = result.data
     assert page.data is not None
     assert page.meta is not None
-    assert len(page.data) == page.meta.result_count == 9
-    assert page.data[0].created_at == datetime(2026, 10, 29, 14, 0, 59, tzinfo=UTC)
+    assert len(page.data) == page.meta.result_count == 7
+    assert page.data[0].created_at == datetime(2026, 12, 3, 19, 41, 43, tzinfo=UTC)
     assert {post.text for post in page.data} == {TEXT}
+    assert {post.author_id for post in page.data} == {USDA}
+    assert page.data[1].referenced_posts is not None
+    assert [ref.type for ref in page.data[1].referenced_posts] == ["retweeted"]
     assert page.meta.next_token
 
 
@@ -297,9 +297,9 @@ def test_get_user_posts_sends_the_token_and_the_times(replay_fixture: ReplayFixt
     """The paging token and the times go out as the wrapper sends them, and ``meta.request``
     keeps the token as sent: X's cursors are data (``_client.py``).
 
-    The answer is the recorded first page, since no second page of the user's was recorded,
-    and the test asserts what was sent alone (conventions §10, kind 3)."""
-    route = replay_fixture("get_users_posts", "usda_ten")
+    The answer is the recorded second page, which was asked for without times, and the test
+    asserts what was sent alone (conventions §10, kind 3)."""
+    route = replay_fixture("get_users_posts", "usda_ten_page_2")
     token = GetUsersPostsResponse.model_validate(body("get_users_posts", "usda_ten")).meta
     assert token is not None
     assert token.next_token is not None
@@ -319,6 +319,25 @@ def test_get_user_posts_sends_the_token_and_the_times(replay_fixture: ReplayFixt
     }
     assert result.meta.request["pagination_token"] == token.next_token
     assert result.meta.request["start_time"] == "2026-10-01T00:00:00Z"
+
+
+def test_get_user_posts_second_page(replay_fixture: ReplayFixture) -> None:
+    """The first page's ``next_token`` leads to the ten posts before, and the second page
+    names the way back in ``previous_token``."""
+    first = GetUsersPostsResponse.model_validate(body("get_users_posts", "usda_ten"))
+    assert first.meta is not None
+    assert first.meta.next_token is not None
+    assert first.meta.oldest_id is not None
+    route = replay_fixture("get_users_posts", "usda_ten_page_2")
+    result = tasks.get_user_posts(USDA, pagination_token=first.meta.next_token)
+    assert sent_query(route) == recorded("get_users_posts", "usda_ten_page_2")
+    assert result.meta.request["pagination_token"] == first.meta.next_token
+    page = result.data
+    assert page.data is not None
+    assert page.meta is not None
+    assert len(page.data) == 10
+    assert all(int(post.id) < int(first.meta.oldest_id) for post in page.data)
+    assert page.meta.previous_token
 
 
 def test_get_user_posts_unknown_id_is_not_found(replay_fixture: ReplayFixture) -> None:
@@ -350,6 +369,7 @@ def test_get_posts(replay_fixture: ReplayFixture) -> None:
     assert page.meta.result_count == 3
     assert {post.text for post in page.data} == {TEXT}
     assert page.data[0].created_at == datetime(2026, 10, 27, 0, 37, 6, tzinfo=UTC)
+    assert [post.author_id for post in page.data] == ["2244994945", USDA, "19649135"]
     assert page.errors is None
 
 
@@ -387,7 +407,7 @@ def test_search_recent_posts(replay_fixture: ReplayFixture) -> None:
     page = result.data
     assert page.data is not None
     assert len(page.data) == 10
-    assert page.data[0].created_at == datetime(2026, 10, 29, 17, 14, 54, tzinfo=UTC)
+    assert page.data[0].created_at == datetime(2026, 12, 3, 19, 41, 43, tzinfo=UTC)
 
 
 def test_search_recent_posts_second_page(replay_fixture: ReplayFixture) -> None:
@@ -399,12 +419,29 @@ def test_search_recent_posts_second_page(replay_fixture: ReplayFixture) -> None:
     assert first.meta.oldest_id is not None
     route = replay_fixture("search_posts_recent", "usda_ten_page_2")
     result = tasks.search_recent_posts("from:USDA", next_token=first.meta.next_token)
-    sent = sent_query(route)
-    assert without_token(sent) == without_token(recorded("search_posts_recent", "usda_ten_page_2"))
-    assert sent["next_token"] == first.meta.next_token
+    assert sent_query(route) == recorded("search_posts_recent", "usda_ten_page_2")
     assert result.meta.request["next_token"] == first.meta.next_token
     assert result.data.data is not None
     assert all(int(post.id) < int(first.meta.oldest_id) for post in result.data.data)
+
+
+def test_search_recent_posts_without_a_match_is_an_empty_page(
+    replay_fixture: ReplayFixture,
+) -> None:
+    """A second in which @FAO posted nothing: X's HTTP 200 with a count of 0 and no ``data``,
+    no error."""
+    route = replay_fixture("search_posts_recent", "fao_none")
+    result = tasks.search_recent_posts(
+        "from:FAO -is:retweet -is:reply",
+        start_time=datetime(2026, 12, 2, 11, 18, tzinfo=UTC),
+        end_time=datetime(2026, 12, 2, 11, 18, 1, tzinfo=UTC),
+    )
+    assert sent_query(route) == recorded("search_posts_recent", "fao_none")
+    page = result.data
+    assert page.data is None
+    assert page.meta is not None
+    assert page.meta.result_count == 0
+    assert page.meta.next_token is None
 
 
 def test_search_recent_posts_refuses_a_long_query(respx_mock: respx.MockRouter) -> None:
@@ -425,7 +462,8 @@ def test_search_recent_posts_refused_query(replay_fixture: ReplayFixture) -> Non
 
 def test_search_recent_posts_of_a_conversation(replay_fixture: ReplayFixture) -> None:
     """``conversation_id:<id>``, the query that the docstring shows, finds the post that
-    started the conversation and its replies, every one with its ``conversation_id``."""
+    started the conversation and its replies, every one with its ``conversation_id``, and each
+    reply names the user it answers and the post it replies to."""
     assert "conversation_id:" in (tasks.search_recent_posts.__doc__ or "")
     route = replay_fixture("search_posts_recent", "usda_conversation")
     query = f"conversation_id:{CONVERSATION}"
@@ -440,7 +478,14 @@ def test_search_recent_posts_of_a_conversation(replay_fixture: ReplayFixture) ->
     page = result.data
     assert page.data is not None
     assert {post.conversation_id for post in page.data} == {CONVERSATION}
-    assert CONVERSATION in {post.id for post in page.data}
+    assert all(post.author_id for post in page.data)
+    assert page.data[-1].id == CONVERSATION
+    assert page.data[-1].author_id == USDA
+    assert page.data[-1].in_reply_to_user_id is None
+    for reply in page.data[:-1]:
+        assert reply.in_reply_to_user_id is not None
+        assert reply.referenced_posts is not None
+        assert "replied_to" in {ref.type for ref in reply.referenced_posts}
 
 
 # count_posts
@@ -469,37 +514,66 @@ def test_count_posts(replay_fixture: ReplayFixture) -> None:
     assert page.meta.next_token
 
 
+def test_count_posts_counts_by_hour_by_default(replay_fixture: ReplayFixture) -> None:
+    """Upstream's default granularity, ``hour``, is the task's, and is sent: the page holds
+    the 744 hours of 31 days, the most recent first, and the token of the hours before."""
+    route = replay_fixture("get_posts_counts_all", "usda_by_hour")
+    result = tasks.count_posts("from:USDA", start_time=datetime(2026, 10, 25, tzinfo=UTC))
+    assert sent_query(route) == recorded("get_posts_counts_all", "usda_by_hour")
+    assert result.meta.request == {
+        "query": "from:USDA",
+        "granularity": "hour",
+        "start_time": "2026-10-25T00:00:00Z",
+    }
+    page = result.data
+    assert page.data is not None
+    assert page.meta is not None
+    assert len(page.data) == 744
+    assert page.data[0].start == datetime(2026, 11, 3, 12, tzinfo=UTC)
+    assert page.meta.total_post_count == sum(bucket.post_count for bucket in page.data)
+    assert page.meta.next_token
+
+
 def test_count_posts_second_page(replay_fixture: ReplayFixture) -> None:
-    first = GetPostsCountsAllResponse.model_validate(body("get_posts_counts_all", "usda_by_day"))
+    """The first hourly page's ``next_token`` leads to the hours between ``start_time`` and
+    that page, which end where it starts."""
+    first = GetPostsCountsAllResponse.model_validate(body("get_posts_counts_all", "usda_by_hour"))
     assert first.meta is not None
     assert first.meta.next_token is not None
     assert first.data is not None
-    route = replay_fixture("get_posts_counts_all", "usda_by_day_page_2")
+    route = replay_fixture("get_posts_counts_all", "usda_by_hour_page_2")
     result = tasks.count_posts(
         "from:USDA",
-        granularity=Granularity.DAY,
-        start_time=datetime(2026, 7, 31, tzinfo=UTC),
+        start_time=datetime(2026, 10, 25, tzinfo=UTC),
         next_token=first.meta.next_token,
     )
-    sent = sent_query(route)
-    assert without_token(sent) == without_token(
-        recorded("get_posts_counts_all", "usda_by_day_page_2")
-    )
-    assert sent["next_token"] == first.meta.next_token
+    assert sent_query(route) == recorded("get_posts_counts_all", "usda_by_hour_page_2")
     assert result.meta.request["next_token"] == first.meta.next_token
-    assert result.data.data is not None
-    assert result.data.data[-1].end <= first.data[0].start
+    page = result.data
+    assert page.data is not None
+    assert page.meta is not None
+    assert len(page.data) == 228
+    assert page.data[0].start == datetime(2026, 10, 25, tzinfo=UTC)
+    assert page.data[-1].end == first.data[0].start
+    assert page.meta.next_token is None
 
 
-def test_count_posts_counts_by_hour_by_default(replay_fixture: ReplayFixture) -> None:
-    """Upstream's default granularity, ``hour``, is the task's, and is sent.
-
-    The answer is the recorded daily page, since no hourly page was recorded, and the test
-    asserts what was sent alone (conventions §10, kind 3)."""
-    route = replay_fixture("get_posts_counts_all", "usda_by_day")
-    result = tasks.count_posts("from:USDA")
-    assert sent_query(route) == {"query": "from:USDA", "granularity": "hour"}
-    assert result.meta.request == {"query": "from:USDA", "granularity": "hour"}
+def test_count_posts_by_minute(replay_fixture: ReplayFixture) -> None:
+    """Two hours by minute: 120 buckets, each of one minute, in one page."""
+    route = replay_fixture("get_posts_counts_all", "usda_by_minute")
+    result = tasks.count_posts(
+        "from:USDA",
+        granularity=Granularity.MINUTE,
+        start_time=datetime(2026, 12, 3, 12, tzinfo=UTC),
+        end_time=datetime(2026, 12, 3, 14, tzinfo=UTC),
+    )
+    assert sent_query(route) == recorded("get_posts_counts_all", "usda_by_minute")
+    page = result.data
+    assert page.data is not None
+    assert page.meta is not None
+    assert len(page.data) == 120
+    assert {bucket.end - bucket.start for bucket in page.data} == {timedelta(minutes=1)}
+    assert page.meta.next_token is None
 
 
 def test_count_posts_refuses_a_long_query(respx_mock: respx.MockRouter) -> None:
@@ -583,6 +657,8 @@ def test_count_recent_posts_takes_a_query_of_512_characters(
 
 
 def test_get_list_posts(replay_fixture: ReplayFixture) -> None:
+    """Nine posts of the List's members where ten were asked for, three of them long, whose
+    whole text comes in ``note_post``, rewritten as their ``text`` is."""
     route = replay_fixture("get_lists_posts", "xdevelopers_list_ten")
     result, before, after = call(lambda: tasks.get_list_posts(LIST_ID))
     assert sent_query(route) == recorded("get_lists_posts", "xdevelopers_list_ten")
@@ -591,7 +667,10 @@ def test_get_list_posts(replay_fixture: ReplayFixture) -> None:
     page = result.data
     assert page.data is not None
     assert len(page.data) == 9
-    assert page.data[0].created_at == datetime(2026, 10, 28, 23, 1, 39, tzinfo=UTC)
+    assert page.data[0].created_at == datetime(2026, 12, 3, 21, 38, 42, tzinfo=UTC)
+    long_posts = [post for post in page.data if post.note_post is not None]
+    assert {post.note_post.text for post in long_posts if post.note_post} == {TEXT}
+    assert len(long_posts) == 3
 
 
 def test_get_list_posts_unknown_id_is_not_found(replay_fixture: ReplayFixture) -> None:
@@ -874,12 +953,12 @@ def test_the_caps_hold_a_whole_page() -> None:
     assert set(caps) == set(tasks.__all__) - {"get_usage"}
     assert {name: (cap.max_rows, cap.max_bytes) for name, cap in caps.items()} == {
         "get_users": (200, 160_000),
-        "get_user_posts": (200, 128_000),
-        "get_posts": (200, 128_000),
-        "search_recent_posts": (200, 128_000),
+        "get_user_posts": (200, 140_000),
+        "get_posts": (200, 140_000),
+        "search_recent_posts": (200, 140_000),
         "count_posts": (200, 65_536),
         "count_recent_posts": (200, 65_536),
-        "get_list_posts": (200, 128_000),
+        "get_list_posts": (200, 140_000),
         "get_list_members": (200, 160_000),
     }
     tokens = {
@@ -905,9 +984,24 @@ async def test_get_user_posts_tool_end_to_end(replay_fixture: ReplayFixture) -> 
     assert payload["meta"]["endpoint"] == "getUsersPosts"
     assert payload["meta"]["published_at"] is None
     assert payload["meta"]["request"]["max_results"] == 10
-    assert len(payload["data"]["data"]) == 9
+    assert len(payload["data"]["data"]) == 7
     assert payload["data"]["meta"]["next_token"]
     assert "note" not in payload
+
+
+@pytest.mark.anyio
+async def test_a_recorded_page_of_100_posts_comes_whole(replay_fixture: ReplayFixture) -> None:
+    """@XDevelopers' 100 posts as X sent them, its long posts' ``note_post`` among them, fit
+    the post tools' 140,000 bytes: the page comes whole, its ``next_token`` with it."""
+    route = replay_fixture("get_users_posts", "xdevelopers_hundred")
+    text = await mcp_call_text(server, "x_get_user_posts", {"id": "2244994945", "max_results": 100})
+    assert sent_query(route) == recorded("get_users_posts", "xdevelopers_hundred")
+    assert 65_536 < len(text.encode()) <= 140_000
+    payload = json.loads(text)
+    assert "note" not in payload
+    assert len(payload["data"]["data"]) == 100
+    assert sum(post["note_post"] is not None for post in payload["data"]["data"]) == 2
+    assert payload["data"]["meta"]["next_token"]
 
 
 @pytest.mark.anyio
@@ -923,14 +1017,30 @@ async def test_get_users_tool_end_to_end(replay_fixture: ReplayFixture) -> None:
 
 @pytest.mark.anyio
 async def test_a_page_of_100_posts_comes_whole(respx_mock: respx.MockRouter) -> None:
-    """100 posts with 280-character texts, the longest ``text`` holds, fit the post tools'
-    128,000 bytes: the page comes whole, its ``next_token`` with it.
+    """100 posts with 302-character texts, the longest that X sent without a ``note_post``
+    (``docs/upstream/OBSERVED.md``, "The text of a long post is cut"), each a reply that quotes
+    a post, the most that its fields name, fit the post tools' 140,000 bytes: the page comes
+    whole, its ``next_token`` with it.
 
-    NOT RECORDED: ``search_posts_recent/usda_ten``, its ten posts ten times over, each text
-    280 letters (conventions §10, kind 4).
+    NOT RECORDED: ``search_posts_recent/usda_ten``, its ten posts ten times over without a
+    ``note_post``, each text 302 letters, and each answering a user of a 19-digit id and
+    referencing two posts of 19-digit ids (conventions §10, kind 4).
     """
     answer = body("search_posts_recent", "usda_ten")
-    answer["data"] = [{**post, "text": "x" * 280} for post in answer["data"] * 10]
+    longest = {
+        "text": "x" * 302,
+        "author_id": "1" * 19,
+        "in_reply_to_user_id": "2" * 19,
+        "referenced_posts": [
+            {"type": "replied_to", "id": "3" * 19},
+            {"type": "quoted", "id": "4" * 19},
+        ],
+    }
+    posts = [
+        {name: value for name, value in post.items() if name != "note_post"}
+        for post in answer["data"]
+    ]
+    answer["data"] = [{**post, **longest} for post in posts * 10]
     answer["meta"]["result_count"] = len(answer["data"])
     respx_mock.get("https://api.x.com/2/tweets/search/recent").mock(
         return_value=httpx.Response(200, json=answer)
@@ -938,7 +1048,7 @@ async def test_a_page_of_100_posts_comes_whole(respx_mock: respx.MockRouter) -> 
     text = await mcp_call_text(
         server, "x_search_recent_posts", {"query": "from:USDA", "max_results": 100}
     )
-    assert 65_536 < len(text.encode()) <= 128_000, "over the default, under the tool's own"
+    assert 65_536 < len(text.encode()) <= 140_000, len(text.encode())
     payload = json.loads(text)
     assert "note" not in payload
     assert len(payload["data"]["data"]) == 100
@@ -971,7 +1081,7 @@ async def test_a_page_of_100_members_comes_whole(respx_mock: respx.MockRouter) -
 
 def posts_past_the_bound() -> Any:
     """``search_posts_recent/usda_ten``'s ten posts ten times over, each text 280 characters
-    of three bytes, 179 KB as core serialises them: past the post tools' 128,000 bytes."""
+    of three bytes, 193 KB as core serialises them: past the post tools' 140,000 bytes."""
     answer = body("search_posts_recent", "usda_ten")
     answer["data"] = [{**post, "text": "\u4e2d" * 280} for post in answer["data"] * 10]
     answer["meta"]["result_count"] = len(answer["data"])
@@ -982,7 +1092,7 @@ def posts_past_the_bound() -> Any:
 async def test_a_page_past_its_byte_bound_keeps_the_posts_that_fit(
     respx_mock: respx.MockRouter,
 ) -> None:
-    """The same 100 posts in a script of three bytes a character pass the 128,000 bytes:
+    """The same 100 posts in a script of three bytes a character pass the 140,000 bytes:
     the posts that fit come, the page's other fields whole, its ``next_token`` kept, which
     leads past the posts the cut left out, and the note names the tool's parameters.
 
@@ -996,7 +1106,7 @@ async def test_a_page_past_its_byte_bound_keeps_the_posts_that_fit(
     text = await mcp_call_text(
         server, "x_search_recent_posts", {"query": "from:USDA", "max_results": 100}
     )
-    assert len(text.encode()) <= 128_000
+    assert len(text.encode()) <= 140_000
     payload = json.loads(text)
     shown = len(payload["data"]["data"])
     assert 0 < shown < 100
@@ -1007,7 +1117,7 @@ async def test_a_page_past_its_byte_bound_keeps_the_posts_that_fit(
     assert payload["meta"]["endpoint"] == "searchPostsRecent"
     note = tasks.MCP_CAPS["search_recent_posts"].note
     assert payload["note"] == (
-        f"showing {shown} of 100 rows (cap: 200 rows or 128000 bytes); {note}"
+        f"showing {shown} of 100 rows (cap: 200 rows or 140000 bytes); {note}"
     )
 
 
@@ -1043,21 +1153,19 @@ async def test_minute_counts_over_a_long_range_are_cut_with_the_note(
 
 
 @pytest.mark.anyio
-async def test_a_month_of_hour_counts_comes_whole(respx_mock: respx.MockRouter) -> None:
+async def test_a_month_of_hour_counts_comes_whole(replay_fixture: ReplayFixture) -> None:
     """744 buckets, a page of 31 days by hour, fit the 64 KB ``count_posts`` keeps and
-    come whole, past the family's 200 rows, since rows are cut only past the byte bound.
-
-    NOT RECORDED: ``get_posts_counts_all/usda_by_day``, its 31 buckets 24 times over
-    (conventions §10, kind 4).
-    """
-    answer = body("get_posts_counts_all", "usda_by_day")
-    answer["data"] = answer["data"] * 24
-    respx_mock.get("https://api.x.com/2/tweets/counts/all").mock(
-        return_value=httpx.Response(200, json=answer)
+    come whole, past the family's 200 rows, since rows are cut only past the byte bound."""
+    route = replay_fixture("get_posts_counts_all", "usda_by_hour")
+    text = await mcp_call_text(
+        server, "x_count_posts", {"query": "from:USDA", "start_time": "2026-10-25T00:00:00Z"}
     )
-    payload = await mcp_call(server, "x_count_posts", {"query": "from:USDA"})
+    assert sent_query(route) == recorded("get_posts_counts_all", "usda_by_hour")
+    assert 0 < len(text.encode()) <= 65_536
+    payload = json.loads(text)
     assert "note" not in payload
     assert len(payload["data"]["data"]) == 744
+    assert payload["data"]["meta"]["next_token"]
 
 
 def problem() -> Any:
@@ -1084,7 +1192,7 @@ async def test_a_page_with_errors_past_its_byte_bound_is_a_preview(
     )
     assert set(payload) == {"note", "preview"}
     note = tasks.MCP_CAPS["search_recent_posts"].note
-    assert payload["note"].endswith(f"over the cap of 128000; {note}")
+    assert payload["note"].endswith(f"over the cap of 140000; {note}")
     assert answer["meta"]["next_token"] not in payload["preview"]
 
 

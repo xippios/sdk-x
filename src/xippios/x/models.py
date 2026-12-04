@@ -151,15 +151,18 @@ class UserExpansion(StrEnum):
 
 
 class PostField(StrEnum):
-    """A field of a Post for ``post.fields``, e.g. "created_at", "lang", "public_metrics".
+    """A field of a Post for ``post.fields``, e.g. "created_at", "author_id", "note_post".
 
     Values of ``PostFieldsParameter`` in X API v2's OpenAPI document, version 2.175, snapshot of
-    2026-12-02 (https://api.x.com/2/openapi.json).
+    2026-12-02 (https://api.x.com/2/openapi.json). Three fields of its ``Post`` that the
+    parameter does not list, "author_id", "in_reply_to_user_id" and "referenced_posts", X takes
+    in ``post.fields`` too.
     """
 
     ARTICLE = "article"
     ARTICLE_TITLE = "article_title"
     ATTACHMENTS = "attachments"
+    AUTHOR_ID = "author_id"
     CARD_URI = "card_uri"
     COMMUNITY_ID = "community_id"
     CONTEXT_ANNOTATIONS = "context_annotations"
@@ -170,6 +173,7 @@ class PostField(StrEnum):
     ENTITIES = "entities"
     GEO = "geo"
     ID = "id"
+    IN_REPLY_TO_USER_ID = "in_reply_to_user_id"
     LANG = "lang"
     MATCHED_MEDIA_NOTES = "matched_media_notes"
     MEDIA_METADATA = "media_metadata"
@@ -181,6 +185,7 @@ class PostField(StrEnum):
     POSSIBLY_SENSITIVE = "possibly_sensitive"
     PROMOTED_METRICS = "promoted_metrics"
     PUBLIC_METRICS = "public_metrics"
+    REFERENCED_POSTS = "referenced_posts"
     REPLY_SETTINGS = "reply_settings"
     SCOPES = "scopes"
     SOURCE = "source"
@@ -254,12 +259,22 @@ class ReferencedPostType(StrEnum):
     """How a Post references another: "retweeted", "quoted" or "replied_to".
 
     Values of the ``type`` of each ``PostReferencedPosts`` item in X API v2's OpenAPI document,
-    version 2.175, snapshot of 2026-12-02 (https://api.x.com/2/openapi.json).
+    version 2.175, snapshot of 2026-12-02 (https://api.x.com/2/openapi.json). X writes a repost
+    "reposted", which reads as "retweeted".
     """
 
     RETWEETED = "retweeted"
     QUOTED = "quoted"
     REPLIED_TO = "replied_to"
+
+    @classmethod
+    def _missing_(cls, value: object) -> "ReferencedPostType | None":
+        """X's ``reposted`` for the document's ``retweeted``, the other spelling of one value.
+
+        X answers so where the request carries ``post.fields`` (``docs/upstream/OBSERVED.md``,
+        "A repost is referenced as reposted"), and ``dump_upstream`` writes the document's.
+        """
+        return cls.RETWEETED if value == "reposted" else None
 
 
 class PostWithheldScope(StrEnum):
@@ -460,7 +475,7 @@ class PostReferencedPost(UpstreamModel):
 
     Attributes:
         id: The referenced Post's id.
-        type: ``retweeted``, ``quoted`` or ``replied_to``.
+        type: ``retweeted`` (X's ``reposted``), ``quoted`` or ``replied_to``.
     """
 
     id: str

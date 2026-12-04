@@ -65,7 +65,8 @@ its usernames, ids and query, and refuses before any request one that names anot
 
 An expansion brings other objects into an answer, and a field can carry values that
 describe other accounts. So the recorder also refuses, before any request, every
-``expansions``, ``user.fields`` and ``post.fields`` value outside ``ADMITTED``:
+``expansions``, ``user.fields``, ``post.fields`` and ``tweet.fields`` value outside
+``ADMITTED``:
 
 - ``expansions``: ``most_recent_post_id`` alone, which brings a post of the requested user and
   no user object. ``referenced_posts`` is refused, since it brings the posts a post reposts,
@@ -79,12 +80,22 @@ describe other accounts. So the recorder also refuses, before any request, every
   requested users' only. ``get_lists_members`` is the exception (``NOT_ADMITTED_FOR``):
   its user objects are the List's members, other accounts, whose ``url`` the rewrite does
   not cover, so it refuses ``url``.
-- ``post.fields``: the tasks' ``POST_FIELDS`` with ``id`` and ``text``.
+- ``post.fields``: the tasks' ``POST_FIELDS`` with ``id`` and ``text``, and the four of
+  https://github.com/xippios/sdk-x/issues/24: ``author_id``, ``in_reply_to_user_id`` and
+  ``referenced_posts``, ids alone, which the Developer Policy permits, and ``note_post``, the
+  whole text of a long post, which the rewrite covers with its entities.
+- ``tweet.fields``: the same values in the names of the guides, ``referenced_tweets`` and
+  ``note_tweet``, as the OpenAPI document gives them for its stream operations and the guide on
+  fields writes them (``pages/fields.md``). No operation that the recorder serves names this
+  parameter in the document: it is admitted so that a recording can ask for the same page
+  under ``tweet.fields`` where X refuses the first three of the four in ``post.fields``
+  (https://github.com/xippios/sdk-x/issues/24).
 
 The refusals exclude the values that describe other accounts and that the rewrite does not
 cover: ``profile_image_url``, ``entities`` (whose URL entities' ``title``, ``expanded_url``
 and ``display_url`` can carry a handle), ``withheld`` and the pinned post ids among them;
-they stay refused until the rewrite covers them.
+they stay refused until the rewrite covers them. The entities of a ``note_post`` (or
+``note_tweet``) come with it and are rewritten (below).
 
 The rewrite. X's Developer Agreement, III.A (d), forbids distributing X Content to third
 parties beyond what it permits, and the Developer Policy permits Post, Direct Message and
@@ -101,7 +112,12 @@ them. The keys are found at any depth of a JSON response body, ``includes``, ``e
 - every ``description`` (a user's bio) becomes ``[description rewritten]``;
 - in every object with a ``username`` (a user, a mention) that is not one of the three,
   in any letter case: ``username`` becomes ``[username rewritten]``, ``name`` ``[name
-  rewritten]`` and ``location`` ``[location rewritten]``.
+  rewritten]`` and ``location`` ``[location rewritten]``;
+- in the ``entities`` of a ``note_post`` or ``note_tweet``, its hashtags, cashtags, mentions
+  and URLs and whatever else X puts there, every string but an ``id`` and the handle of one
+  of the three: a ``tag`` becomes ``[tag rewritten]``, a ``url``, ``expanded_url``,
+  ``display_url`` or ``unwound_url`` ``[url rewritten]``, a ``description`` and another
+  user's ``username`` as above, and any other, a URL's ``title`` say, ``[value rewritten]``.
 
 Only text values are rewritten, so every placeholder is a string where a string was, and a
 value that is its placeholder already stays. Ids, times, metrics, ``lang``, booleans, enum
@@ -111,12 +127,19 @@ written compact, as X sends it. The step returns each value that it replaced, wi
 white space around it, and core refuses the write where one is left in the URL, a header or
 the body, a decoded string of it included, the message naming the place and never the value
 (ADR-0066, decision 2). A value that only a placeholder holds, the word "rewritten" say, is
-refused too. The unrewritten body is never written.
+refused too. A replaced value that is the handle of one of the three, a hashtag #USDA say, is
+not handed to core, since the handle stays as sent in the request's query and in their
+objects. The unrewritten body is never written.
+
+Before the rewrite the step prints the length in characters of each ``text`` of the answer,
+a ``note_post``'s among them, by its place in the body, and never a text, so that a recording
+shows what ``text`` holds for a post whose whole text is longer
+(https://github.com/xippios/sdk-x/issues/24).
 
 The key is read from ``X_API_KEY`` inside the script only, for core's
 ``Scrub(secrets=[key])``, whose verify refuses an exchange that still holds it, and never
-printed. Only the status, the method and path, the counts of what the answer holds and the
-``x-rate-limit-*`` headers are printed.
+printed. Only the status, the method and path, the counts of what the answer holds, the
+lengths of its texts and the ``x-rate-limit-*`` headers are printed.
 """
 
 import argparse
@@ -167,9 +190,15 @@ PLACEHOLDERS = {
     "username": "[username rewritten]",
     "name": "[name rewritten]",
     "location": "[location rewritten]",
+    "tag": "[tag rewritten]",
+    "url": "[url rewritten]",
+    "value": "[value rewritten]",
 }
-"""What the rewrite writes, by key; each keeps the value a string."""
+"""What the rewrite writes, by key, ``value`` for any other string of a note's entities; each
+keeps the value a string."""
 _OF_OTHER_USERS = ("username", "name", "location")
+_NOTES = ("note_post", "note_tweet")
+_URL_KEYS = frozenset({"url", "expanded_url", "display_url", "unwound_url"})
 
 ADMITTED = {
     "expansions": frozenset({"most_recent_post_id"}),
@@ -189,7 +218,32 @@ ADMITTED = {
         }
     ),
     "post.fields": frozenset(
-        {"conversation_id", "created_at", "id", "lang", "public_metrics", "text"}
+        {
+            "author_id",
+            "conversation_id",
+            "created_at",
+            "id",
+            "in_reply_to_user_id",
+            "lang",
+            "note_post",
+            "public_metrics",
+            "referenced_posts",
+            "text",
+        }
+    ),
+    "tweet.fields": frozenset(
+        {
+            "author_id",
+            "conversation_id",
+            "created_at",
+            "id",
+            "in_reply_to_user_id",
+            "lang",
+            "note_tweet",
+            "public_metrics",
+            "referenced_tweets",
+            "text",
+        }
     ),
 }
 """The values the recorder sends for these parameters; any other is refused (docstring).
@@ -220,7 +274,8 @@ class Operation:
     """One wrapped operation: its path relative to ``BASE_URL`` and the parameters taken.
 
     ``params`` are the OpenAPI document's names, the ones that the wrappers send
-    (``CLAUDE.md``, Paths, names and errors).
+    (``CLAUDE.md``, Paths, names and errors), and ``tweet.fields``, the guides' name, beside each
+    ``post.fields`` (the docstring).
     """
 
     operation_id: str
@@ -232,12 +287,12 @@ WRAPPERS = {
     "get_users_by_usernames": Operation(
         "getUsersByUsernames",
         "/users/by",
-        frozenset({"usernames", "user.fields", "expansions", "post.fields"}),
+        frozenset({"usernames", "user.fields", "expansions", "post.fields", "tweet.fields"}),
     ),
     "get_posts_by_ids": Operation(
         "getPostsByIds",
         "/tweets",
-        frozenset({"ids", "post.fields", "expansions", "user.fields"}),
+        frozenset({"ids", "post.fields", "tweet.fields", "expansions", "user.fields"}),
     ),
     "get_users_posts": Operation(
         "getUsersPosts",
@@ -250,6 +305,7 @@ WRAPPERS = {
                 "start_time",
                 "end_time",
                 "post.fields",
+                "tweet.fields",
                 "expansions",
                 "user.fields",
             }
@@ -277,6 +333,7 @@ WRAPPERS = {
                 "until_id",
                 "sort_order",
                 "post.fields",
+                "tweet.fields",
                 "expansions",
                 "user.fields",
             }
@@ -293,14 +350,30 @@ WRAPPERS = {
         "getListsPosts",
         "/lists/{id}/tweets",
         frozenset(
-            {"id", "max_results", "pagination_token", "post.fields", "expansions", "user.fields"}
+            {
+                "id",
+                "max_results",
+                "pagination_token",
+                "post.fields",
+                "tweet.fields",
+                "expansions",
+                "user.fields",
+            }
         ),
     ),
     "get_lists_members": Operation(
         "getListsMembers",
         "/lists/{id}/members",
         frozenset(
-            {"id", "max_results", "pagination_token", "user.fields", "expansions", "post.fields"}
+            {
+                "id",
+                "max_results",
+                "pagination_token",
+                "user.fields",
+                "expansions",
+                "post.fields",
+                "tweet.fields",
+            }
         ),
     ),
     "get_usage": Operation("getUsage", "/usage/tweets", frozenset({"days", "usage.fields"})),
@@ -521,6 +594,33 @@ def estimate(wrapper: str, params: dict[str, str], *, wrong_key: bool) -> tuple[
     return cost, uncounted
 
 
+def _replace(key: str, value: str, replaced: list[str]) -> str:
+    """The placeholder of ``key`` for ``value``, which goes into ``replaced`` unless it is one."""
+    placeholder = PLACEHOLDERS[key]
+    if value != placeholder and value.strip().lower() not in _ACCOUNTS:
+        replaced.append(value.strip())
+    return placeholder
+
+
+def _entities(node: Any, replaced: list[str]) -> Any:
+    """A note's ``entities`` with every string rewritten but an ``id`` and a handle of the three."""
+    if isinstance(node, list):
+        return [_entities(item, replaced) for item in node]
+    if not isinstance(node, dict):
+        return node
+    result: dict[str, Any] = {}
+    for key, value in node.items():
+        if not isinstance(value, str):
+            result[key] = _entities(value, replaced)
+        elif key == "id" or (key == "username" and value.lower() in _ACCOUNTS):
+            result[key] = value
+        elif key in _URL_KEYS:
+            result[key] = _replace("url", value, replaced)
+        else:
+            result[key] = _replace(key if key in PLACEHOLDERS else "value", value, replaced)
+    return result
+
+
 def _rewrite(node: Any, replaced: list[str]) -> Any:
     """``node`` with the rewrite applied, each value that it replaced appended to ``replaced``."""
     if isinstance(node, list):
@@ -531,13 +631,37 @@ def _rewrite(node: Any, replaced: list[str]) -> Any:
     result: dict[str, Any] = {}
     for key, value in node.items():
         rewritten = key in ("text", "description") or (other and key in _OF_OTHER_USERS)
-        if not (rewritten and isinstance(value, str)):
+        if rewritten and isinstance(value, str):
+            result[key] = _replace(key, value, replaced)
+        elif key in _NOTES and isinstance(value, dict):
+            note = _rewrite({k: v for k, v in value.items() if k != "entities"}, replaced)
+            if "entities" in value:
+                note["entities"] = _entities(value["entities"], replaced)
+            result[key] = {k: note[k] for k in value}
+        else:
             result[key] = _rewrite(value, replaced)
-            continue
-        result[key] = PLACEHOLDERS[key]
-        if value != PLACEHOLDERS[key]:
-            replaced.append(value.strip())
     return result
+
+
+def text_lengths(node: Any, place: str = "") -> list[tuple[str, int]]:
+    """Each ``text`` string of a decoded body by its place, and its length in characters.
+
+    The place reads as ``data[0].note_post.text``; the text itself is never returned.
+    """
+    if isinstance(node, list):
+        return [
+            found for i, item in enumerate(node) for found in text_lengths(item, f"{place}[{i}]")
+        ]
+    if not isinstance(node, dict):
+        return []
+    found: list[tuple[str, int]] = []
+    for key, value in node.items():
+        where = f"{place}.{key}" if place else key
+        if key == "text" and isinstance(value, str):
+            found.append((where, len(value)))
+        else:
+            found += text_lengths(value, where)
+    return found
 
 
 def rewrite(fixture: Fixture) -> tuple[Fixture, list[str]]:
@@ -581,15 +705,23 @@ def unknown_answered(wrapper: str, fixture: Fixture) -> str | None:
 def step(wrapper: str, *, unknown: bool) -> Callable[[Fixture], tuple[Fixture, list[str]]]:
     """The step that core's ``record`` runs on the scrubbed fixture, before its write.
 
-    It rewrites (``rewrite``) and gives core each value that it replaced, which core then
-    looks for in what it would write. It refuses, with ``ValueError``, an answer to
-    ``--unknown`` that found someone and a fixture over ``MAX_FIXTURE_BYTES``.
+    It prints the length of each ``text`` (``text_lengths``), rewrites (``rewrite``) and gives
+    core each value that it replaced, which core then looks for in what it would write. It
+    refuses, with ``ValueError``, an answer to ``--unknown`` that found someone and a fixture
+    over ``MAX_FIXTURE_BYTES``.
     """
 
     def run(fixture: Fixture) -> tuple[Fixture, list[str]]:
         found = unknown_answered(wrapper, fixture) if unknown else None
         if found:
             raise ValueError(found)
+        try:
+            lengths = text_lengths(json.loads(fixture.response.body))
+        except ValueError:
+            lengths = []
+        if lengths:
+            listed = ", ".join(f"{place} {length}" for place, length in lengths)
+            print(f"text lengths before the rewrite: {listed}")  # noqa: T201
         rewritten, replaced = rewrite(fixture)
         if len(fixture_text(rewritten).encode("utf-8")) > MAX_FIXTURE_BYTES:
             raise ValueError("the fixture is over 256 KiB; narrow the request")

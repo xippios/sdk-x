@@ -1,19 +1,19 @@
 {
-  "recorded_at": "2026-10-29T15:44:06.885940Z",
+  "recorded_at": "2026-12-04T11:18:19.815190Z",
   "request": {
     "body": null,
     "body_base64": false,
     "content_type": null,
     "method": "GET",
-    "url": "https://api.x.com/2/users/61853389/tweets?max_results=10&post.fields=created_at%2Clang%2Cpublic_metrics%2Cconversation_id"
+    "url": "https://api.x.com/2/users/61853389/tweets?max_results=10&post.fields=created_at%2Clang%2Cpublic_metrics%2Cconversation_id%2Cauthor_id%2Cin_reply_to_user_id%2Creferenced_posts%2Cnote_post"
   },
   "response": {
-    "body": "{\"data\":[{\"conversation_id\":\"2115806101480337475\",\"created_at\":\"2026-10-29T14:00:59.000Z\",\"edit_history_post_ids\":[\"2115805884466995409\",\"2115806101480337475\"],\"id\":\"2115806101480337475\",\"lang\":\"en\",\"public_metrics\":{\"bookmark_count\":2,\"impression_count\":4333,\"like_count\":35,\"quote_count\":2,\"reply_count\":4,\"repost_count\":7},\"text\":\"[text rewritten]\"},{\"conversation_id\":\"2115790542068199863\",\"created_at\":\"2026-10-29T12:59:09.000Z\",\"edit_history_post_ids\":[\"2115790542068199863\"],\"id\":\"2115790542068199863\",\"lang\":\"en\",\"public_metrics\":{\"bookmark_count\":0,\"impression_count\":598,\"like_count\":0,\"quote_count\":0,\"reply_count\":0,\"repost_count\":218},\"text\":\"[text rewritten]\"},{\"conversation_id\":\"2115790527102923232\",\"created_at\":\"2026-10-29T12:59:05.000Z\",\"edit_history_post_ids\":[\"2115790527102923232\"],\"id\":\"2115790527102923232\",\"lang\":\"en\",\"public_metrics\":{\"bookmark_count\":0,\"impression_count\":538,\"like_count\":0,\"quote_count\":0,\"reply_count\":0,\"repost_count\":36},\"text\":\"[text rewritten]\"},{\"conversation_id\":\"2115527413287555281\",\"created_at\":\"2026-10-28T19:33:34.000Z\",\"edit_history_post_ids\":[\"2115527413287555281\"],\"id\":\"2115527413287555281\",\"lang\":\"en\",\"public_metrics\":{\"bookmark_count\":0,\"impression_count\":931,\"like_count\":0,\"quote_count\":0,\"reply_count\":0,\"repost_count\":3},\"text\":\"[text rewritten]\"},{\"conversation_id\":\"2115527355284541738\",\"created_at\":\"2026-10-28T19:33:20.000Z\",\"edit_history_post_ids\":[\"2115527355284541738\"],\"id\":\"2115527355284541738\",\"lang\":\"en\",\"public_metrics\":{\"bookmark_count\":0,\"impression_count\":629,\"like_count\":0,\"quote_count\":0,\"reply_count\":0,\"repost_count\":94},\"text\":\"[text rewritten]\"},{\"conversation_id\":\"2115513412839153934\",\"created_at\":\"2026-10-28T18:37:56.000Z\",\"edit_history_post_ids\":[\"2115513412839153934\"],\"id\":\"2115513412839153934\",\"lang\":\"en\",\"public_metrics\":{\"bookmark_count\":0,\"impression_count\":933,\"like_count\":0,\"quote_count\":0,\"reply_count\":0,\"repost_count\":21},\"text\":\"[text rewritten]\"},{\"conversation_id\":\"2115498608460169256\",\"created_at\":\"2026-10-28T17:39:06.000Z\",\"edit_history_post_ids\":[\"2115498608460169256\"],\"id\":\"2115498608460169256\",\"lang\":\"en\",\"public_metrics\":{\"bookmark_count\":0,\"impression_count\":806,\"like_count\":0,\"quote_count\":0,\"reply_count\":0,\"repost_count\":21},\"text\":\"[text rewritten]\"},{\"conversation_id\":\"2115496107258101794\",\"created_at\":\"2026-10-28T17:29:10.000Z\",\"edit_history_post_ids\":[\"2115496107258101794\"],\"id\":\"2115496107258101794\",\"lang\":\"en\",\"public_metrics\":{\"bookmark_count\":0,\"impression_count\":757,\"like_count\":0,\"quote_count\":0,\"reply_count\":0,\"repost_count\":52},\"text\":\"[text rewritten]\"},{\"conversation_id\":\"2115496079043318086\",\"created_at\":\"2026-10-28T17:29:03.000Z\",\"edit_history_post_ids\":[\"2115496079043318086\"],\"id\":\"2115496079043318086\",\"lang\":\"en\",\"public_metrics\":{\"bookmark_count\":0,\"impression_count\":667,\"like_count\":0,\"quote_count\":0,\"reply_count\":0,\"repost_count\":41},\"text\":\"[text rewritten]\"}],\"meta\":{\"newest_id\":\"2115806101480337475\",\"next_token\":\"7140dibdnow9c7btwp0g7849820ht9hksst1xyioo1kxi\",\"oldest_id\":\"2115496079043318086\",\"result_count\":9}}",
+    "body": "{\"data\":[{\"author_id\":\"61853389\",\"conversation_id\":\"2128575426490441855\",\"created_at\":\"2026-12-03T19:41:43.000Z\",\"edit_history_post_ids\":[\"2128575426490441855\"],\"id\":\"2128575426490441855\",\"lang\":\"en\",\"public_metrics\":{\"bookmark_count\":3,\"impression_count\":3342,\"like_count\":27,\"quote_count\":1,\"reply_count\":2,\"repost_count\":7},\"text\":\"[text rewritten]\"},{\"author_id\":\"61853389\",\"conversation_id\":\"2128541350270546108\",\"created_at\":\"2026-12-03T17:26:18.000Z\",\"edit_history_post_ids\":[\"2128541350270546108\"],\"id\":\"2128541350270546108\",\"lang\":\"en\",\"public_metrics\":{\"bookmark_count\":0,\"impression_count\":815,\"like_count\":0,\"quote_count\":0,\"reply_count\":0,\"repost_count\":28},\"referenced_posts\":[{\"id\":\"2128506082091835701\",\"type\":\"reposted\"}],\"text\":\"[text rewritten]\"},{\"author_id\":\"61853389\",\"conversation_id\":\"2128541236118061171\",\"created_at\":\"2026-12-03T17:25:51.000Z\",\"edit_history_post_ids\":[\"2128540953980059876\",\"2128541236118061171\"],\"id\":\"2128541236118061171\",\"lang\":\"en\",\"note_post\":{\"entities\":{\"mentions\":[{\"end\":19,\"id\":\"1886776365673803776\",\"start\":8,\"username\":\"[username rewritten]\"},{\"end\":32,\"id\":\"1894822897257943040\",\"start\":25,\"username\":\"[username rewritten]\"}],\"urls\":[{\"display_url\":\"[url rewritten]\",\"end\":282,\"expanded_url\":\"[url rewritten]\",\"start\":259,\"url\":\"[url rewritten]\"}]},\"text\":\"[text rewritten]\"},\"public_metrics\":{\"bookmark_count\":1,\"impression_count\":5516,\"like_count\":28,\"quote_count\":2,\"reply_count\":1,\"repost_count\":6},\"text\":\"[text rewritten]\"},{\"author_id\":\"61853389\",\"conversation_id\":\"2128530893597811094\",\"created_at\":\"2026-12-03T16:44:45.000Z\",\"edit_history_post_ids\":[\"2128530567272464417\",\"2128530701696082035\",\"2128530893597811094\"],\"id\":\"2128530893597811094\",\"lang\":\"en\",\"note_post\":{\"entities\":{\"hashtags\":[{\"end\":329,\"start\":300,\"tag\":\"[tag rewritten]\"}],\"urls\":[{\"display_url\":\"[url rewritten]\",\"end\":299,\"expanded_url\":\"[url rewritten]\",\"start\":276,\"url\":\"[url rewritten]\"}]},\"text\":\"[text rewritten]\"},\"public_metrics\":{\"bookmark_count\":6,\"impression_count\":3811,\"like_count\":85,\"quote_count\":4,\"reply_count\":7,\"repost_count\":31},\"text\":\"[text rewritten]\"},{\"author_id\":\"61853389\",\"conversation_id\":\"2128244848515776792\",\"created_at\":\"2026-12-02T21:48:07.000Z\",\"edit_history_post_ids\":[\"2128244848515776792\"],\"id\":\"2128244848515776792\",\"lang\":\"en\",\"note_post\":{\"entities\":{\"mentions\":[{\"end\":58,\"id\":\"44783853\",\"start\":51,\"username\":\"[username rewritten]\"}],\"urls\":[{\"display_url\":\"[url rewritten]\",\"end\":321,\"expanded_url\":\"[url rewritten]\",\"start\":298,\"url\":\"[url rewritten]\"}]},\"text\":\"[text rewritten]\"},\"public_metrics\":{\"bookmark_count\":27,\"impression_count\":115953,\"like_count\":239,\"quote_count\":19,\"reply_count\":39,\"repost_count\":52},\"text\":\"[text rewritten]\"},{\"author_id\":\"61853389\",\"conversation_id\":\"2128236644528709996\",\"created_at\":\"2026-12-02T21:15:31.000Z\",\"edit_history_post_ids\":[\"2128236644528709996\"],\"id\":\"2128236644528709996\",\"lang\":\"en\",\"public_metrics\":{\"bookmark_count\":3,\"impression_count\":8894,\"like_count\":33,\"quote_count\":2,\"reply_count\":1,\"repost_count\":8},\"text\":\"[text rewritten]\"},{\"author_id\":\"61853389\",\"conversation_id\":\"2128236015957508235\",\"created_at\":\"2026-12-02T21:13:01.000Z\",\"edit_history_post_ids\":[\"2128236015957508235\"],\"id\":\"2128236015957508235\",\"lang\":\"en\",\"public_metrics\":{\"bookmark_count\":8,\"impression_count\":13574,\"like_count\":30,\"quote_count\":2,\"reply_count\":2,\"repost_count\":7},\"text\":\"[text rewritten]\"}],\"meta\":{\"newest_id\":\"2128575426490441855\",\"next_token\":\"7140dibdnow9c7btwp0gmk3rr5esg1ubfzmc7f2k03j1x\",\"oldest_id\":\"2128236015957508235\",\"result_count\":7}}",
     "body_base64": false,
     "headers": [
       [
         "date",
-        "Thu, 29 Oct 2026 15:44:05 GMT"
+        "Fri, 04 Dec 2026 11:18:20 GMT"
       ],
       [
         "content-type",
@@ -28,8 +28,16 @@
         "cloudflare envoy"
       ],
       [
+        "set-cookie",
+        "REDACTED"
+      ],
+      [
+        "set-cookie",
+        "REDACTED"
+      ],
+      [
         "api-version",
-        "2.173"
+        "2.175"
       ],
       [
         "cache-control",
@@ -44,10 +52,6 @@
         "SAMEORIGIN"
       ],
       [
-        "x-transaction-id",
-        "cd0203d0e2db573b"
-      ],
-      [
         "x-xss-protection",
         "0"
       ],
@@ -57,7 +61,7 @@
       ],
       [
         "x-rate-limit-reset",
-        "1793289543"
+        "1796384000"
       ],
       [
         "content-disposition",
@@ -69,23 +73,11 @@
       ],
       [
         "x-rate-limit-remaining",
-        "9998"
-      ],
-      [
-        "set-cookie",
-        "REDACTED"
-      ],
-      [
-        "set-cookie",
-        "REDACTED"
+        "9999"
       ],
       [
         "x-response-time",
-        "100"
-      ],
-      [
-        "origin-cf-ray",
-        "a5234caedfa2039b-ATL"
+        "99"
       ],
       [
         "strict-transport-security",
@@ -96,16 +88,16 @@
         "t4_a"
       ],
       [
-        "vary",
-        "accept-encoding"
-      ],
-      [
         "cf-cache-status",
         "DYNAMIC"
       ],
       [
-        "cf-ray",
-        "a5234caedfa2039b-ZRH"
+        "vary",
+        "accept-encoding"
+      ],
+      [
+        "alt-svc",
+        "h3=\":443\"; ma=86400"
       ]
     ],
     "status": 200

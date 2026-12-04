@@ -115,21 +115,21 @@ of the tools and the paging (https://github.com/xippios/sdk-x/issues/29)."""
 MCP_CAPS: Mapping[str, ResultCap] = {
     "get_users": ResultCap(
         max_bytes=160_000,
-        note="ask for fewer usernames in a call, about 70 with expansions, to see the rest",
+        note="ask for fewer usernames in a call, about 65 with expansions, to see the rest",
     ),
     "get_user_posts": ResultCap(
-        max_bytes=128_000,
+        max_bytes=140_000,
         note=(
             "ask for fewer posts with max_results, or narrow start_time and end_time, and page "
             "on with pagination_token to see the rest"
         ),
     ),
     "get_posts": ResultCap(
-        max_bytes=128_000,
+        max_bytes=140_000,
         note="ask for fewer ids in a call to see the rest",
     ),
     "search_recent_posts": ResultCap(
-        max_bytes=128_000,
+        max_bytes=140_000,
         note=(
             "ask for fewer posts with max_results, or narrow start_time and end_time, and page "
             "on with next_token to see the rest"
@@ -150,7 +150,7 @@ MCP_CAPS: Mapping[str, ResultCap] = {
         ),
     ),
     "get_list_posts": ResultCap(
-        max_bytes=128_000,
+        max_bytes=140_000,
         note=(
             "ask for fewer posts with max_results and page on with pagination_token to see the rest"
         ),
@@ -178,20 +178,26 @@ a lookup whose ``includes`` alone pass the bound. No tool pages its cut answer, 
 second run of its task would send X a second request (sdk-core ADR-0061, decision 9).
 
 Measured on the recorded fixtures as core serialises them (compact JSON, ``None`` fields
-included): a post is about 960 bytes besides its ``text``, at most 280 characters, a user
-about 840 besides its free texts (a ``description`` of at most 160 characters, a ``name``
-of 50, a ``location`` of 30) and a List's member, a user without ``url``, about 790, a count's
-bucket 77 bytes, the envelope about 600. So 100 posts with 280-character ASCII texts take
-100 x (960 + 280) + 600 = 124,600 bytes, under 128,000 for the post tools, ``get_posts``'
-100 ids among them; 100 users with the longest free texts 100 x (840 + 240) + 600 = 108,600,
-under 160,000 for ``get_users``, which leaves room for non-ASCII text, and with
-``expansions`` each user brings a post besides, 100 x (1,080 + 1,240) + 600 = 232,600, so
-about 70 users with their posts fit; 100 members 100 x (790 + 240) + 600 = 103,600, under the
-same 160,000 for ``get_list_members``. ``count_posts`` keeps the family's 64 KB: a page of 31
-days of hours, 744 buckets, takes 744 x 78 + 400 = 58,432 bytes, and only minutes over more
-than about 14 hours (about 840 buckets) pass it; so does ``count_recent_posts``, whose seven
-days of hours, about 168 buckets, take about 13,500. ``get_usage``, at most 90 days, stays
-under the default and has no entry. Each note names the tool's own parameters.
+included): a post is about 960 bytes besides its ``text``, and 125 more with its
+``author_id``, the ``in_reply_to_user_id`` of a reply and two ``referenced_posts``, ids of 19
+digits; its ``text`` held up to 302 characters where X sent no ``note_post``
+(``docs/upstream/OBSERVED.md``, "The text of a long post is cut"). A user is about 840 bytes
+besides its free texts (a ``description`` of at most 160 characters, a ``name`` of 50, a
+``location`` of 30), a List's member, a user without ``url``, about 790, a count's bucket 77
+bytes, the envelope about 600. So 100 posts with 302-character ASCII texts take
+100 x (960 + 125 + 302) + 600 = 139,300 bytes, under 140,000 for the post tools,
+``get_posts``' 100 ids among them; a long post's ``note_post``, its whole text, can pass the
+bound with a few posts, and the page is cut with the note
+(https://github.com/xippios/sdk-x/issues/24). 100 users with the longest free texts take
+100 x (840 + 240) + 600 = 108,600, under 160,000 for ``get_users``, which leaves room for
+non-ASCII text, and with ``expansions`` each user brings a post besides, 100 x (1,080 + 1,387)
++ 600 = 247,300, so about 65 users with their posts fit; 100 members take 100 x (790 + 240) +
+600 = 103,600, under the same 160,000 for ``get_list_members``. ``count_posts`` keeps the
+family's 64 KB: a page of 31 days of hours, 744 buckets, takes 744 x 78 + 400 = 58,432 bytes,
+and only minutes over more than about 14 hours (about 840 buckets) pass it; so does
+``count_recent_posts``, whose seven days of hours, about 168 buckets, take about 13,500.
+``get_usage``, at most 90 days, stays under the default and has no entry. Each note names the
+tool's own parameters.
 """
 
 USER_FIELDS = (
@@ -222,9 +228,20 @@ POST_FIELDS = (
     PostField.LANG,
     PostField.PUBLIC_METRICS,
     PostField.CONVERSATION_ID,
+    PostField.AUTHOR_ID,
+    PostField.IN_REPLY_TO_USER_ID,
+    PostField.REFERENCED_POSTS,
+    PostField.NOTE_POST,
 )
 """The ``post.fields`` every task that returns posts asks for beyond ``id`` and ``text``,
-with which X answers in the document's names (https://github.com/xippios/sdk-x/pull/8)."""
+with which X answers in the document's names (https://github.com/xippios/sdk-x/pull/8).
+
+The last four give a post its author, the user that it answers, the posts that it reposts,
+quotes or answers, by id, and the whole text of a long post, whose ``text`` X cuts
+(https://github.com/xippios/sdk-x/issues/24). X takes the first three in ``post.fields``,
+though the document lists them as expansions alone (``docs/upstream/OBSERVED.md``, "The
+author, the reply and the reference are taken in post.fields" and "The text of a long post is
+cut"); as fields they bring ids and none of the objects that X bills."""
 
 USAGE_FIELDS = tuple(UsageField)
 """Every ``usage.fields`` value: ``get_usage`` returns the whole ``Usage``."""
@@ -310,7 +327,7 @@ async def get_users_async(
         usernames: 1 to 100 handles without ``@``, each up to 15 letters, digits or
             underscores, e.g. ``["USDA", "FAO", "XDevelopers"]``.
         expansions: ``["most_recent_post_id"]`` puts each user's most recent post, with
-            its ``created_at``, ``lang``, ``public_metrics`` and ``conversation_id``, into
+            the fields that the post tasks ask for, its ``author_id`` among them, into
             ``includes.posts``; ``None``, the default, leaves it out. No other value is
             taken.
     """
@@ -343,7 +360,9 @@ async def get_user_posts_async(
 
     One request (``GET /2/users/{id}/tweets``). The posts are in ``data``, each with
     ``id``, ``text``, ``created_at``, ``lang``, ``public_metrics`` (reposts, replies,
-    likes, quotes, bookmarks, views), ``conversation_id`` and ``edit_history_post_ids``;
+    likes, quotes, bookmarks, views), ``conversation_id``, ``author_id`` and
+    ``edit_history_post_ids``, a reply its ``in_reply_to_user_id``, a repost, quote or reply
+    its ``referenced_posts`` (type and id), and a long post its whole text in ``note_post``;
     ``data.meta`` holds ``result_count``, ``newest_id``, ``oldest_id`` and the
     ``next_token`` of the next page, absent on the last. X may return fewer posts than
     ``max_results`` while more exist. A user id X does not find raises ``NotFoundError``.
@@ -390,12 +409,14 @@ async def get_posts_async(ids: list[str]) -> Result[GetPostsByIdsResponse]:
 
     One request (``GET /2/tweets``) for up to 100 post ids. The posts found are in ``data``,
     each with ``id``, ``text``, ``created_at``, ``lang``, ``public_metrics`` (reposts,
-    replies, likes, quotes, bookmarks, views), ``conversation_id`` and
-    ``edit_history_post_ids``; ``data.meta`` holds ``result_count``. Each id X does not find
-    is a problem in ``errors``, beside the posts found. A post's id comes from another task's
-    posts: the post that started a conversation older than seven days, by its
-    ``conversation_id``, or an earlier version of an edited post. Price: 0.005 USD a post
-    returned, at most 0.50 USD a call.
+    replies, likes, quotes, bookmarks, views), ``conversation_id``, ``author_id`` and
+    ``edit_history_post_ids``, a reply its ``in_reply_to_user_id``, a repost, quote or reply
+    its ``referenced_posts`` (type and id), and a long post its whole text in ``note_post``;
+    ``data.meta`` holds ``result_count``. Each id X does not find is a problem in
+    ``errors``, beside the posts found. A post's id comes from another task's posts: the
+    post that started a conversation older than seven days, by its ``conversation_id``, or
+    an earlier version of an edited post. Price: 0.005 USD a post returned, at most 0.50 USD
+    a call.
 
     Args:
         ids: 1 to 100 post ids, each up to 19 digits, from the ``id``, ``conversation_id``
@@ -421,9 +442,11 @@ async def search_recent_posts_async(
     """Search the X posts of the last seven days with a query, one page, newest first.
 
     One request (``GET /2/tweets/search/recent``). The posts are in ``data``, each with
-    ``id``, ``text``, ``created_at``, ``lang``, ``public_metrics``, ``conversation_id``
-    and ``edit_history_post_ids``; an edited post's earlier versions come as posts of
-    their own. ``data.meta`` holds ``result_count``, ``newest_id``, ``oldest_id`` and the
+    ``id``, ``text``, ``created_at``, ``lang``, ``public_metrics``, ``conversation_id``,
+    ``author_id`` and ``edit_history_post_ids``, a reply its ``in_reply_to_user_id``, a
+    repost, quote or reply its ``referenced_posts`` (type and id), and a long post its whole
+    text in ``note_post``; an edited post's earlier versions come as posts of their own.
+    ``data.meta`` holds ``result_count``, ``newest_id``, ``oldest_id`` and the
     ``next_token`` of the next page, absent on the last; no match is an empty page. A
     query X cannot parse raises ``InvalidRequestError`` with X's words. Price: 0.005 USD
     a post returned, at most 0.50 USD a call.
@@ -588,10 +611,12 @@ async def get_list_posts_async(
     """Get one page of the posts of an X List's members, newest first.
 
     One request (``GET /2/lists/{id}/tweets``). The posts are in ``data``, each with
-    ``id``, ``text``, ``created_at``, ``lang``, ``public_metrics``, ``conversation_id``
-    and ``edit_history_post_ids``; ``data.meta`` holds ``result_count`` and the
-    ``next_token`` of the next page, absent on the last. X may return fewer posts than
-    ``max_results`` while more exist. A List id X does not find raises
+    ``id``, ``text``, ``created_at``, ``lang``, ``public_metrics``, ``conversation_id``,
+    ``author_id`` and ``edit_history_post_ids``, a reply its ``in_reply_to_user_id``, a
+    repost, quote or reply its ``referenced_posts`` (type and id), and a long post its whole
+    text in ``note_post``; ``data.meta`` holds ``result_count`` and the ``next_token`` of
+    the next page, absent on the last. X may return fewer posts than ``max_results`` while
+    more exist. A List id X does not find raises
     ``NotFoundError``. Price: 0.005 USD a post returned, at most 0.50 USD a call
     (https://docs.x.com/x-api/getting-started/pricing.md lists List reads at 0.005 USD a
     resource without saying how a List's posts are billed; counted as posts).
