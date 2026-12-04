@@ -86,7 +86,8 @@ X does not find, also where it finds none, `get_users_by_ids` likewise for each 
 `get_posts` the posts found and a problem for each id that it does not find; `get_user_posts`,
 `get_user_owned_lists` and `get_list_posts` raise `NotFoundError` for a user or a List that X
 lacks, while `get_list_members` returns X's page for a List that X lacks,
-as X sends it. A call that the package refuses before its
+as X sends it. `get_user_posts` and `get_list_posts` raise `AuthError` with X's words for a
+user or a List whose posts X withholds, a protected user or a private List say. A call that the package refuses before its
 request raises `InvalidRequestError`, whose text ends with `Nothing was sent.`.
 `meta.published_at` and `meta.vintage` stay empty: X states no release time and no release
 identifier for a page, and each post carries its own `created_at`.
