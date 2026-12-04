@@ -324,10 +324,10 @@ def made_up_balance() -> dict[str, Any]:
         "data": {
             "total_balance": 4.87,
             "prepaid_balance": -0.13,
-            "free_balance": 5.0,
+            "free_balance": 5.03,
             "free_grants": [
-                {"amount": 3.0, "expires_at": "2026-12-31T00:00:00Z"},
-                {"amount": 2.0},
+                {"amount": 3.01, "expires_at": "2026-12-31T00:00:00Z"},
+                {"amount": 2.02},
             ],
             "pending_balance": 7.77,
         }
@@ -354,7 +354,7 @@ def test_the_rewrite_invents_the_balances_figures(recorder: ModuleType) -> None:
         "free_grants": [{"amount": grant, "expires_at": "2026-12-31T00:00:00Z"}, {"amount": grant}],
         "pending_balance": 0,
     }
-    for figure in ("4.87", "-0.13", "5.0", "3.0", "2.0", "7.77"):
+    for figure in ("4.87", "-0.13", "5.03", "3.01", "2.02", "7.77"):
         assert figure not in after.response.body, figure
     again = stepped(recorder, "get_usage_credits", after)
     assert again.response.body == after.response.body, "an invented balance stays as it is"

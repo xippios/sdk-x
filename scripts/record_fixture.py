@@ -5,12 +5,13 @@ Run from the clone or a worktree, the key in the environment through direnv::
     direnv exec . uv run scripts/record_fixture.py <wrapper> <case> key=value ...
     uv run scripts/record_fixture.py get_users_by_usernames wrong_key usernames=FAO --wrong-key
 
-``<wrapper>`` is one of the nine endpoint wrappers (``WRAPPERS``); the fixture lands at
+``<wrapper>`` is one of the thirteen endpoint wrappers (``WRAPPERS``); the fixture lands at
 ``tests/fixtures/<wrapper>/<case>.json`` and is never overwritten. ``key=value`` pairs are
 the query parameters under the names the wire takes (``user.fields``, ``expansions``),
-sent in the order given; ``id`` of ``get_users_posts``, ``get_lists_posts`` and
-``get_lists_members`` fills the path. ``--wrong-key`` sends ``Bearer not-a-valid-key``
-instead of the key, to record the 401, which bills nothing.
+sent in the order given; ``id`` of ``get_users_posts``, ``get_users_owned_lists``,
+``get_users_followed_lists``, ``get_lists_posts`` and ``get_lists_members`` fills the path.
+``--wrong-key`` sends ``Bearer not-a-valid-key`` instead of the key, to record the 401, which
+bills nothing.
 
 The request, the scrub, the checks and the write are core's ``record``
 (``xippios.core.testing``, sdk-core ADR-0066), through the package's own client. The script
@@ -20,13 +21,14 @@ and the estimate before the request, and the rewrite between core's scrub and it
 
 Spend. Before the request the recorder prints its estimate, an upper bound at the prices
 of ``docs/upstream/pages/pricing.md`` in the snapshot that ``docs/upstream/FETCHED.md`` dates:
-0.005 USD a post and 0.010 USD a user returned, a List's posts and members counted as posts and
-users, 0.010 USD a ``GET /2/tweets/counts/all`` request and 0.005 USD a ``GET
-/2/tweets/counts/recent`` request; ``GET /2/usage/tweets`` has no price on the page; a 4xx bills
-nothing, and a resource read earlier in the same UTC day is not billed again. A page sent
-without ``max_results`` is counted at the OpenAPI document's default, 10 posts of the recent
-search and 100 posts or members of a List, and a user's posts, for which the document states no
-default, at its maximum, 100 (https://github.com/xippios/sdk-x/issues/72). Core sends a
+0.005 USD a post, 0.010 USD a user and 0.005 USD a List returned, a List's posts and members
+counted as posts and users, 0.010 USD a ``GET /2/tweets/counts/all`` request and 0.005 USD a
+``GET /2/tweets/counts/recent`` request; ``GET /2/usage/tweets`` and ``GET /2/usage/credits``
+have no price on the page; a 4xx bills nothing, and a resource read earlier in the same UTC day
+is not billed again. A page sent without ``max_results`` is counted at the OpenAPI document's
+default, 10 posts of the recent search, 100 posts or members of a List and 100 Lists of a user,
+and a user's posts, for which the document states no default, at its maximum, 100
+(https://github.com/xippios/sdk-x/issues/72). Core sends a
 recording's request once, so a 5xx spends no second one.
 
 The accounts. Fixtures are recorded from @XDevelopers, @USDA and @FAO only (``ACCOUNTS``,
@@ -36,9 +38,15 @@ its usernames, ids and query, and refuses before any request one that names anot
 - ``get_users_by_usernames``: every username in ``usernames`` is one of the three, in any
   letter case. ``--unknown`` admits exactly one other, for the partial-``errors`` case; the
   answer is then refused, nothing written, if it returns a user who is not one of the three.
-- ``get_users_posts``: ``id`` is one of the three accounts' ids, as the recorded
-  ``get_users_by_usernames`` fixtures give them. ``--unknown`` admits one other id, for
-  the not-found case; the answer is refused if it returns posts.
+- ``get_users_by_ids``: every id in ``ids`` is one of the three accounts' ids, as the recorded
+  ``get_users_by_usernames`` fixtures give them. ``--unknown`` admits exactly one other, for
+  the partial-``errors`` case; the answer is refused if it returns a user who is not one of
+  the three.
+- ``get_users_posts``, ``get_users_owned_lists`` and ``get_users_followed_lists``: ``id`` is one
+  of the three accounts' ids, likewise. ``--unknown`` admits one other id, for the not-found
+  case; the answer is refused if it returns posts or Lists. The Lists that one of the three
+  follows can be other accounts', which are recorded as a List's members are: their name and
+  description rewritten, their ids, owner's id, time, counts and flag as sent.
 - ``get_posts_by_ids``: every id in ``ids`` is a post of the three, as the recorded
   fixtures give them: a user's ``most_recent_post_id`` (or ``most_recent_tweet_id``,
   ``pinned_post_id``, ``pinned_tweet_id``) in ``get_users_by_usernames``, a post's ``id``
@@ -62,15 +70,19 @@ its usernames, ids and query, and refuses before any request one that names anot
   it returns posts or users.
 - ``get_usage``: no guard; its answer holds the project's usage numbers and ids, no X
   Content.
+- ``get_usage_credits``: no guard and no parameter; its answer holds the balance, whose figures
+  the rewrite invents (below).
 
 An expansion brings other objects into an answer, and a field can carry values that
 describe other accounts. So the recorder also refuses, before any request, every
-``expansions``, ``user.fields``, ``post.fields`` and ``tweet.fields`` value outside
-``ADMITTED``:
+``expansions``, ``user.fields``, ``post.fields``, ``tweet.fields`` and ``list.fields`` value
+outside ``ADMITTED``:
 
 - ``expansions``: ``most_recent_post_id`` alone, which brings a post of the requested user and
-  no user object. ``referenced_posts`` is refused, since it brings the posts a post reposts,
-  quotes or replies to, whoever wrote them (https://github.com/xippios/sdk-x/pull/4).
+  no user object. ``owner_id`` is refused, since it brings the user who owns each List, another
+  account where the List is followed. ``referenced_posts`` is refused, since it brings the
+  posts a post reposts, quotes or replies to, whoever wrote them
+  (https://github.com/xippios/sdk-x/pull/4).
   ``get_posts_by_ids/most_recent_three`` was recorded again without it, and no
   fixture carries another account's object but the two List fixtures, whose members and posts
   are other accounts' by nature (https://github.com/xippios/sdk-x/pull/7), and the
@@ -84,6 +96,8 @@ describe other accounts. So the recorder also refuses, before any request, every
   https://github.com/xippios/sdk-x/issues/24: ``author_id``, ``in_reply_to_user_id`` and
   ``referenced_posts``, ids alone, which the Developer Policy permits, and ``note_post``, the
   whole text of a long post, which the rewrite covers with its entities.
+- ``list.fields``: each of the document's seven values, ``name`` and ``description`` the List's
+  free text, which the rewrite covers (https://github.com/xippios/sdk-x/issues/27).
 - ``tweet.fields``: the same values in the names of the guides, ``referenced_tweets`` and
   ``note_tweet``, as the OpenAPI document gives them for its stream operations and the guide on
   fields writes them (``pages/fields.md``). No operation that the recorder serves names this
@@ -109,19 +123,31 @@ them. The keys are found at any depth of a JSON response body, ``includes``, ``e
 
 - every ``text`` (a post's, a ``note_tweet``'s or ``note_post``'s) becomes ``[text
   rewritten]``;
-- every ``description`` (a user's bio) becomes ``[description rewritten]``;
+- every ``description`` (a user's bio, a List's) becomes ``[description rewritten]``;
 - in every object with a ``username`` (a user, a mention) that is not one of the three,
   in any letter case: ``username`` becomes ``[username rewritten]``, ``name`` ``[name
   rewritten]`` and ``location`` ``[location rewritten]``;
+- the ``name`` of every object without a ``username``, a List's whoever owns it, becomes
+  ``[name rewritten]`` (https://github.com/xippios/sdk-x/issues/27);
 - in the ``entities`` of a ``note_post`` or ``note_tweet``, its hashtags, cashtags, mentions
   and URLs and whatever else X puts there, every string but an ``id`` and the handle of one
   of the three: a ``tag`` becomes ``[tag rewritten]``, a ``url``, ``expanded_url``,
   ``display_url`` or ``unwound_url`` ``[url rewritten]``, a ``description`` and another
   user's ``username`` as above, and any other, a URL's ``title`` say, ``[value rewritten]``.
 
+The balance of ``GET /2/usage/credits`` is the paying account's money, which a public fixture
+does not show (https://github.com/xippios/sdk-x/issues/26). In the object that holds its
+``total_balance``, every number becomes an invented figure that keeps the document's sums: each
+grant's ``amount`` ``INVENTED_GRANT``, ``free_balance`` their sum, ``prepaid_balance``
+``INVENTED_PREPAID``, ``total_balance`` ``max(0, prepaid_balance + free_balance)``, and a number
+the document does not name 0. A figure is written in the JSON type that X sent it in, and it is
+not handed to core: core looks for a replaced value as text, and the digits of a figure stand in
+any time or id of the exchange.
+
 Only text values are rewritten, so every placeholder is a string where a string was, and a
 value that is its placeholder already stays. Ids, times, metrics, ``lang``, booleans, enum
-values, the three accounts' names, handles, locations and URLs stay as sent; so does a body
+values, the three accounts' names, handles, locations and URLs stay as sent, and a grant's
+``expires_at``; so does a body
 with nothing to rewrite, a counts answer or an error, byte for byte. The rewritten body is
 written compact, as X sends it. The step returns each value that it replaced, without the
 white space around it, and core refuses the write where one is left in the URL, a header or
@@ -168,20 +194,22 @@ _ACCOUNTS = frozenset(name.lower() for name in ACCOUNTS)
 
 PRICE_POST = 0.005
 PRICE_USER = 0.010
+PRICE_LIST = 0.005
 PRICE_COUNTS_ALL = 0.010
 PRICE_COUNTS_RECENT = 0.005
-"""USD at ``docs/upstream/pages/pricing.md``: Posts: Read and User: Read per resource returned,
-Counts: All and Counts: Recent per request."""
-UNPRICED = frozenset({"get_usage"})
-"""Wrappers whose operation ``pages/pricing.md`` gives no price: ``GET /2/usage/tweets``."""
+"""USD at ``docs/upstream/pages/pricing.md``: Posts: Read, User: Read and List: Read per resource
+returned, Counts: All and Counts: Recent per request."""
+UNPRICED = frozenset({"get_usage", "get_usage_credits"})
+"""Wrappers whose operation ``pages/pricing.md`` gives no price: ``GET /2/usage/tweets`` and
+``GET /2/usage/credits``."""
 
 LISTS = {"715919216927322112": "XDevelopers"}
 """The Lists fixtures are recorded from, by id, with the account that owns each.
 
 Read from ``GET /2/users/2244994945/owned_lists`` (@XDevelopers) on the day that the List
 fixtures were recorded: the first of the three accounts read, it owned three public Lists. That
-answer is not kept, since ``owned_lists`` is not wrapped. A List's members are other accounts,
-whose free text the rewrite replaces.
+answer was not kept, before ``get_users_owned_lists`` recorded the read. A List's members are
+other accounts, whose free text the rewrite replaces.
 """
 
 PLACEHOLDERS = {
@@ -196,6 +224,11 @@ PLACEHOLDERS = {
 }
 """What the rewrite writes, by key, ``value`` for any other string of a note's entities; each
 keeps the value a string."""
+INVENTED_PREPAID = 12.5
+INVENTED_GRANT = 1.25
+"""The figures that the rewrite writes for the balance's prepaid dollars and for each free
+grant's, from which the free and the total balance follow (docstring)."""
+_BALANCE = "total_balance"
 _OF_OTHER_USERS = ("username", "name", "location")
 _NOTES = ("note_post", "note_tweet")
 _URL_KEYS = frozenset({"url", "expanded_url", "display_url", "unwound_url"})
@@ -229,6 +262,17 @@ ADMITTED = {
             "public_metrics",
             "referenced_posts",
             "text",
+        }
+    ),
+    "list.fields": frozenset(
+        {
+            "created_at",
+            "description",
+            "follower_count",
+            "id",
+            "member_count",
+            "name",
+            "private",
         }
     ),
     "tweet.fields": frozenset(
@@ -398,9 +442,30 @@ WRAPPERS = {
         ),
     ),
     "get_usage": Operation("getUsage", "/usage/tweets", frozenset({"days", "usage.fields"})),
+    "get_users_by_ids": Operation(
+        "getUsersByIds",
+        "/users",
+        frozenset({"ids", "user.fields", "expansions", "post.fields", "tweet.fields"}),
+    ),
+    "get_users_owned_lists": Operation(
+        "getUsersOwnedLists",
+        "/users/{id}/owned_lists",
+        frozenset(
+            {"id", "max_results", "pagination_token", "list.fields", "expansions", "user.fields"}
+        ),
+    ),
+    "get_users_followed_lists": Operation(
+        "getUsersFollowedLists",
+        "/users/{id}/followed_lists",
+        frozenset(
+            {"id", "max_results", "pagination_token", "list.fields", "expansions", "user.fields"}
+        ),
+    ),
+    "get_usage_credits": Operation("getUsageCredits", "/usage/credits", frozenset()),
 }
-"""The nine wrappers the recorder serves; any other is refused."""
+"""The thirteen wrappers the recorder serves; any other is refused."""
 _LIST_WRAPPERS = ("get_lists_posts", "get_lists_members")
+_USER_LISTS_WRAPPERS = ("get_users_owned_lists", "get_users_followed_lists")
 
 
 def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
@@ -510,7 +575,7 @@ def refusal(wrapper: str, params: dict[str, str], *, unknown: bool) -> str | Non
     """Why the request must not be sent, else ``None`` (the three accounts, the names)."""
     operation = WRAPPERS.get(wrapper)
     if operation is None:
-        return f"{wrapper!r} is not one of the nine wrappers ({', '.join(WRAPPERS)})"
+        return f"{wrapper!r} is not one of the thirteen wrappers ({', '.join(WRAPPERS)})"
     stray = sorted(set(params) - operation.params)
     if stray:
         taken = ", ".join(sorted(operation.params))
@@ -530,10 +595,20 @@ def refusal(wrapper: str, params: dict[str, str], *, unknown: bool) -> str | Non
                 f"usernames are recorded for {', '.join(ACCOUNTS)} only; --unknown admits one "
                 f"other, for an error case, and {len(others)} were given"
             )
-    if wrapper == "get_users_posts":
+    if wrapper == "get_users_by_ids":
+        ids = _csv(params.get("ids"))
+        if not ids or not all(_ID.fullmatch(user_id) for user_id in ids):
+            return "get_users_by_ids needs ids=<user ids of up to 19 digits, comma-separated>"
+        others = [user_id for user_id in ids if user_id not in account_ids()]
+        if len(others) > (1 if unknown else 0):
+            return (
+                f"ids are recorded for {', '.join(ACCOUNTS)} only; --unknown admits one other, "
+                f"for an error case, and {len(others)} were given"
+            )
+    if wrapper in ("get_users_posts", *_USER_LISTS_WRAPPERS):
         user_id = params.get("id", "")
         if not _ID.fullmatch(user_id):
-            return "get_users_posts needs id=<a user id of up to 19 digits>"
+            return f"{wrapper} needs id=<a user id of up to 19 digits>"
         if user_id not in account_ids() and not unknown:
             return (
                 f"id is not one of the user ids of {', '.join(ACCOUNTS)} in the recorded "
@@ -574,7 +649,8 @@ def refusal(wrapper: str, params: dict[str, str], *, unknown: bool) -> str | Non
 def estimate(wrapper: str, params: dict[str, str], *, wrong_key: bool) -> tuple[float, list[str]]:
     """The spend's upper bound in USD, and the expansions the bound does not count.
 
-    ``get_usage`` is 0.0: ``pages/pricing.md`` states no price for it (``UNPRICED``).
+    ``get_usage`` and ``get_usage_credits`` are 0.0: ``pages/pricing.md`` states no price for
+    them (``UNPRICED``).
     """
     if wrong_key or wrapper in UNPRICED:
         return 0.0, []
@@ -584,9 +660,13 @@ def estimate(wrapper: str, params: dict[str, str], *, wrong_key: bool) -> tuple[
         return PRICE_COUNTS_RECENT, []
     expansions = set(_csv(params.get("expansions")))
     uncounted: list[str] = []
-    if wrapper in ("get_users_by_usernames", "get_lists_members"):
+    if wrapper in _USER_LISTS_WRAPPERS:
+        return int(params.get("max_results", "100")) * PRICE_LIST, []  # the document's default
+    if wrapper in ("get_users_by_usernames", "get_users_by_ids", "get_lists_members"):
         if wrapper == "get_users_by_usernames":
             users = len(_csv(params.get("usernames")))
+        elif wrapper == "get_users_by_ids":
+            users = len(_csv(params.get("ids")))
         else:
             users = int(params.get("max_results", "100"))  # the document's default
         cost = users * PRICE_USER
@@ -642,16 +722,53 @@ def _entities(node: Any, replaced: list[str]) -> Any:
     return result
 
 
+def _figures(node: Any, figures: dict[str, float], key: str = "") -> Any:
+    """``node`` with each number the figure that ``figures`` gives its key, else 0."""
+    if isinstance(node, dict):
+        return {name: _figures(value, figures, name) for name, value in node.items()}
+    if isinstance(node, list):
+        return [_figures(item, figures, key) for item in node]
+    if isinstance(node, bool) or not isinstance(node, int | float | str):
+        return node
+    if isinstance(node, str):
+        try:
+            float(node)
+        except ValueError:
+            return node
+        return str(figures.get(key, 0))
+    return figures.get(key, 0)
+
+
+def _balance(node: dict[str, Any]) -> dict[str, Any]:
+    """The balance with every figure invented, the document's sums kept (docstring)."""
+    grants = node.get("free_grants")
+    free = INVENTED_GRANT * (len(grants) if isinstance(grants, list) else 0)
+    figures = {
+        "amount": INVENTED_GRANT,
+        "free_balance": free,
+        "prepaid_balance": INVENTED_PREPAID,
+        _BALANCE: max(0.0, INVENTED_PREPAID + free),
+    }
+    return {key: _figures(value, figures, key) for key, value in node.items()}
+
+
 def _rewrite(node: Any, replaced: list[str]) -> Any:
     """``node`` with the rewrite applied, each value that it replaced appended to ``replaced``."""
     if isinstance(node, list):
         return [_rewrite(item, replaced) for item in node]
     if not isinstance(node, dict):
         return node
-    other = isinstance(node.get("username"), str) and node["username"].lower() not in _ACCOUNTS
+    if _BALANCE in node:
+        return _balance(node)
+    has_username = isinstance(node.get("username"), str)
+    other = has_username and node["username"].lower() not in _ACCOUNTS
     result: dict[str, Any] = {}
     for key, value in node.items():
-        rewritten = key in ("text", "description") or (other and key in _OF_OTHER_USERS)
+        rewritten = (
+            key in ("text", "description")
+            or (other and key in _OF_OTHER_USERS)
+            or (key == "name" and not has_username)
+        )
         if rewritten and isinstance(value, str):
             result[key] = _replace(key, value, replaced)
         elif key in _NOTES and isinstance(value, dict):
@@ -716,6 +833,12 @@ def unknown_answered(wrapper: str, fixture: Fixture) -> str | None:
         users = data if isinstance(data, list) else []
         if any(not _three(user) for user in users):
             return "the unknown username belongs to an account"
+    if wrapper == "get_users_by_ids":
+        users = data if isinstance(data, list) else []
+        if any(not _three(user) for user in users):
+            return "the unknown id belongs to an account"
+    if wrapper in _USER_LISTS_WRAPPERS and data:
+        return "the unknown id owns or follows Lists"
     if wrapper == "get_users_posts" and data:
         return "the unknown id has posts"
     if wrapper in _LIST_WRAPPERS and data:
