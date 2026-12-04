@@ -4,6 +4,103 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/) (pre-1.0: breaking changes bump the minor).
 
+## [0.4.0] - 2026-12-05
+
+### Added
+
+- The package exports `Exclude` and `SortOrder`, the values of `exclude` of `get_user_posts` and
+  of `sort_order` of `search_recent_posts`, beside `Granularity`, so `from xippios.x import
+  Exclude, SortOrder` gives a caller the typed values. (https://github.com/xippios/sdk-x/issues/99)
+- `get_user_owned_lists(id, *, max_results, pagination_token)`, over MCP
+  `x_get_user_owned_lists`, reads one page of the Lists that a user owns, each with every
+  `list.fields` value, at 0.005 USD a List and 10 a page by default, where X's own default is 100.
+  A user that X does not have raises `NotFoundError`, and the List ids are those that
+  `get_list_posts` and `get_list_members` take. The wrappers `get_users_owned_lists` and
+  `get_users_followed_lists` stand beside it, and the followed Lists have no task, since X
+  answered their request with HTTP 403, `client-not-enrolled`. (ADR-0001,
+  https://github.com/xippios/sdk-x/issues/27, https://github.com/xippios/sdk-x/issues/92)
+- `get_usage_credits()`, over MCP `x_get_usage_credits`, reads the credit balance left to the
+  key's X account in US dollars, its total, prepaid and free balances and each free grant, as
+  `Decimal`. The server's instructions name it, so that an agent can read what is left before a
+  call that X bills. (https://github.com/xippios/sdk-x/issues/26)
+- `get_users_by_ids(ids, *, expansions)`, over MCP `x_get_users_by_ids`, reads up to 100 users by
+  id with the fields and the one expansion that `get_users` takes, at 0.010 USD a user found. It
+  reads the users behind the `author_id` of a post and the id of a List's member, and an id that X
+  does not find is a problem in `errors` beside the users found.
+  (https://github.com/xippios/sdk-x/issues/79)
+- `get_user_posts`, `search_recent_posts`, `count_posts` and `count_recent_posts` take `since_id`
+  and `until_id`, which bound a page or a count by post ids, `get_user_posts` also `exclude`,
+  which leaves out `replies`, `retweets` or both, and `search_recent_posts` also `sort_order`. A
+  `since_id` not below `until_id` of a user's posts, and an id beside its time in the search, are
+  refused before the request, as X's OpenAPI document states. X's archive count since a post,
+  without a start time, starts at that post and counts it.
+  (https://github.com/xippios/sdk-x/issues/25)
+- Each post that `get_user_posts`, `get_posts`, `search_recent_posts` and `get_list_posts`
+  return, and the most recent post that `get_users` brings with `expansions`, carries its
+  `author_id`, the `in_reply_to_user_id` of a reply, its `referenced_posts`, the type and id of
+  each post that it reposts, quotes or replies to, and a long post's whole text in `note_post`.
+  A repost's type is `reposted`, as X sends it, beside the document's `retweeted`. The MCP cap of
+  the post tools is 140,000 bytes, so that a page of 100 posts still comes whole. (ADR-0003,
+  https://github.com/xippios/sdk-x/issues/24, https://github.com/xippios/sdk-x/issues/95)
+- `count_recent_posts(query, *, granularity, next_token, start_time, end_time)`, over MCP
+  `x_count_recent_posts`, counts the posts of the last seven days by day, hour or minute, at
+  0.005 USD a request, half the price of `count_posts`. It refuses a query of more than 512
+  characters before the request, the length that X's pages give the recent counts.
+  (https://github.com/xippios/sdk-x/issues/22)
+- `get_list_members(id, *, max_results, pagination_token)`, over MCP `x_get_list_members`, reads
+  one page of a List's members, counted at 0.010 USD a member as a user. The page holds 10 members
+  by default, where X's own default is 100, since X bills each member returned, and a member comes
+  without `url`, since a List's members are other accounts. A List that X does not have returns
+  X's page as sent, with no `NotFoundError` as `get_list_posts` raises.
+  (ADR-0001, https://github.com/xippios/sdk-x/issues/23)
+- `get_posts(ids)`, over MCP `x_get_posts`, reads up to 100 posts by id with the fields that the
+  other post tasks ask for, at 0.005 USD a post returned. An id that X does not find is a problem
+  in `errors` beside the posts found. (https://github.com/xippios/sdk-x/issues/21)
+
+### Changed
+
+- Each live test fails on an empty page: the search reads @USDA, @FAO and @XDevelopers together,
+  and the tests of a user's posts and of a List's posts expect at least one post. The nightly run
+  sends the test of one task that X bills, in turn by the day's number, so that each of the ten
+  runs once in ten nights, and the tests of the usage and the credit balance, three requests where
+  it sent the lookup alone. (https://github.com/xippios/sdk-x/issues/30)
+- `scripts/record_fixture.py` records users by id, the Lists that a user owns or follows and the
+  credit balance, for the three accounts' ids alone, and counts a List at 0.005 USD. It rewrites
+  every List's `name` beside its `description`, and writes the balance's figures and each grant's
+  amount as invented figures that keep the document's sums. Its step hands core each figure that
+  it replaced, so that core refuses a write that keeps one as X sent it.
+  (https://github.com/xippios/sdk-x/issues/26, https://github.com/xippios/sdk-x/issues/27,
+  https://github.com/xippios/sdk-x/issues/97)
+- `scripts/record_fixture.py` takes `since_id` and `until_id` for a user's posts and both
+  counts, and `exclude` for a user's posts, as the wrappers send them.
+  (https://github.com/xippios/sdk-x/issues/25)
+- `scripts/record_fixture.py` admits a post's `author_id`, `in_reply_to_user_id`,
+  `referenced_posts` and `note_post` in `post.fields`, and the same values under the guides'
+  `tweet.fields`, and rewrites every string of a long post's note entities, its tags, mentions
+  and URLs, but an id and a handle of the three accounts. Before the rewrite it prints the
+  length of each `text`, never a text. (https://github.com/xippios/sdk-x/issues/24)
+- The error of a spent usage cap names `get_usage`, over MCP `x_get_usage`, which gives the day
+  of the month on which the next billing cycle starts as `cap_reset_day`. `retry_after` stays 31
+  days, the longest cycle, since X's refusal names no day.
+  (https://github.com/xippios/sdk-x/issues/44)
+
+### Fixed
+
+- `scripts/record_fixture.py` counts 100 posts, the document's maximum, for a user's posts
+  recorded without `max_results`, for which X documents no default, so that its estimate is an
+  upper bound there too. It counted 10. (https://github.com/xippios/sdk-x/issues/72)
+
+### Breaking
+
+- `get_user_posts` and `get_list_posts` raise `AuthError` with X's words for a page without
+  `data` whose every problem is `not-authorized-for-resource`, X's documented answer for a
+  protected user's posts or a private List's, where they returned the page. Over MCP the tool
+  answers with the error's text. (ADR-0002, https://github.com/xippios/sdk-x/issues/32)
+- The HTTP route of `get_user_posts` is `POST /x/get_user_posts` with a JSON body, since its
+  new `exclude` is a list, and a `GET` there is answered with 405. The body takes the
+  arguments under their names, as that of `get_users` does.
+  (https://github.com/xippios/sdk-x/issues/25)
+
 ## [0.3.0] - 2026-12-02
 
 ### Added
