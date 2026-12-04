@@ -33,6 +33,9 @@ FIXTURES = Path(__file__).parent / "fixtures"
 ACCOUNT_IDS = {"2244994945", "61853389", "19649135"}
 LIST_ID = "715919216927322112"
 USDA = "61853389"
+XDEVELOPERS = "2244994945"
+LIST_FIELDS = "created_at,description,follower_count,id,member_count,name,private"
+"""Every ``list.fields`` value, as the tasks of a user's Lists ask for them."""
 FOUR = (
     "created_at,lang,public_metrics,conversation_id,"
     "author_id,in_reply_to_user_id,referenced_posts,note_post"
@@ -272,6 +275,91 @@ def test_a_notes_tag_that_names_one_of_the_three_does_not_stop_the_write(
     assert note["entities"]["hashtags"] == [{"start": 0, "end": 5, "tag": "[tag rewritten]"}]
 
 
+def made_up_lists() -> dict[str, Any]:
+    """Two Lists in the shape of the OpenAPI document's ``List``, with every ``list.fields``
+    value and an ``owner_id``, which is an input of the test, not an answer from X."""
+    return {
+        "data": [
+            {
+                "id": "1",
+                "name": "Made-up List",
+                "description": "Made-up about",
+                "owner_id": XDEVELOPERS,
+                "created_at": "2016-04-01T15:35:26.000Z",
+                "follower_count": 3,
+                "member_count": 2,
+                "private": False,
+            },
+            {"id": "2", "name": "Made-up other List", "owner_id": "12"},
+        ],
+        "meta": {"result_count": 2},
+    }
+
+
+def test_the_rewrite_reaches_a_lists_name(recorder: ModuleType) -> None:
+    """A List's ``name`` is free text however the List came, the three accounts' own among
+    them, so it is rewritten with its ``description``; its ids, time, counts and flag stay, and
+    the step names each value that it replaced (https://github.com/xippios/sdk-x/issues/27)."""
+    fixture = with_body(loaded("get_lists_members", "xdevelopers_list_ten"), made_up_lists())
+    _, replaced = recorder.step("get_users_owned_lists", unknown=False)(fixture)
+    assert sorted(replaced) == ["Made-up List", "Made-up about", "Made-up other List"]
+    after = json.loads(stepped(recorder, "get_users_owned_lists", fixture).response.body)
+    first, second = after["data"]
+    assert (first["name"], first["description"], second["name"]) == (
+        "[name rewritten]",
+        "[description rewritten]",
+        "[name rewritten]",
+    )
+    kept = ("id", "owner_id", "created_at", "follower_count", "member_count", "private")
+    assert {key: first[key] for key in kept} == {
+        key: made_up_lists()["data"][0][key] for key in kept
+    }
+    assert second["owner_id"] == "12"
+
+
+def made_up_balance() -> dict[str, Any]:
+    """A balance in the shape of the OpenAPI document's ``GetUsageCreditsResponse``, a figure it
+    does not name beside its own, which is an input of the test, not an answer from X."""
+    return {
+        "data": {
+            "total_balance": 4.87,
+            "prepaid_balance": -0.13,
+            "free_balance": 5.0,
+            "free_grants": [
+                {"amount": 3.0, "expires_at": "2026-12-31T00:00:00Z"},
+                {"amount": 2.0},
+            ],
+            "pending_balance": 7.77,
+        }
+    }
+
+
+def test_the_rewrite_invents_the_balances_figures(recorder: ModuleType) -> None:
+    """Every figure of the balance is invented: each grant's amount, the free balance their sum,
+    the prepaid balance, the total as the document defines it, and 0 for a figure the document
+    does not name. The figures are not handed to core, whose check would find their digits in
+    any time or id; the grants' expiry stays as sent (https://github.com/xippios/sdk-x/issues/26).
+    """
+    fixture = with_body(loaded("get_usage", "seven_days"), made_up_balance())
+    _, replaced = recorder.step("get_usage_credits", unknown=False)(fixture)
+    assert replaced == []
+    after = stepped(recorder, "get_usage_credits", fixture)
+    balance = json.loads(after.response.body)["data"]
+    grant = recorder.INVENTED_GRANT
+    prepaid = recorder.INVENTED_PREPAID
+    assert balance == {
+        "total_balance": prepaid + 2 * grant,
+        "prepaid_balance": prepaid,
+        "free_balance": 2 * grant,
+        "free_grants": [{"amount": grant, "expires_at": "2026-12-31T00:00:00Z"}, {"amount": grant}],
+        "pending_balance": 0,
+    }
+    for figure in ("4.87", "-0.13", "5.0", "3.0", "2.0", "7.77"):
+        assert figure not in after.response.body, figure
+    again = stepped(recorder, "get_usage_credits", after)
+    assert again.response.body == after.response.body, "an invented balance stays as it is"
+
+
 def test_the_lengths_of_the_texts_are_read_before_the_rewrite(recorder: ModuleType) -> None:
     """Each ``text`` by its place in the body, a note's among them, and its length in
     characters, never the text."""
@@ -348,7 +436,7 @@ def test_the_three_accounts_ids_come_from_the_recorded_answers(recorder: ModuleT
 @pytest.mark.parametrize(
     ("wrapper", "params", "unknown", "refused"),
     [
-        ("search_posts_all", {"query": "from:USDA"}, False, "not one of the nine wrappers"),
+        ("search_posts_all", {"query": "from:USDA"}, False, "not one of the thirteen wrappers"),
         ("get_users_by_usernames", {"usernames": "USDA", "bio": "x"}, False, "takes no bio"),
         ("get_users_by_usernames", {"usernames": "USDA,someone"}, False, "admits one other"),
         ("get_users_by_usernames", {"usernames": "USDA,someone,other"}, True, "2 were given"),
@@ -466,6 +554,31 @@ def test_the_three_accounts_ids_come_from_the_recorded_answers(recorder: ModuleT
             "referenced_posts is refused",
         ),
         ("get_lists_posts", {"id": LIST_ID, "post.fields": "entities"}, False, "entities is"),
+        ("get_users_by_ids", {"ids": f"{USDA},12"}, False, "admits one other"),
+        ("get_users_by_ids", {"ids": "12,13"}, True, "2 were given"),
+        ("get_users_by_ids", {"ids": "@USDA"}, True, "ids of up to 19 digits"),
+        (
+            "get_users_by_ids",
+            {"ids": USDA, "expansions": "pinned_post_id"},
+            False,
+            "pinned_post_id is refused",
+        ),
+        ("get_users_owned_lists", {"id": "12"}, False, "not one of the user ids"),
+        ("get_users_followed_lists", {"id": "12"}, False, "not one of the user ids"),
+        ("get_users_owned_lists", {"id": "@XDevelopers"}, True, "needs id="),
+        (
+            "get_users_owned_lists",
+            {"id": XDEVELOPERS, "expansions": "owner_id"},
+            False,
+            "expansions owner_id is refused",
+        ),
+        (
+            "get_users_followed_lists",
+            {"id": XDEVELOPERS, "list.fields": "name,owner_id"},
+            False,
+            "list.fields owner_id is refused",
+        ),
+        ("get_usage_credits", {"days": "7"}, False, "get_usage_credits takes no days"),
     ],
 )
 def test_requests_beyond_the_three_accounts_are_refused(
@@ -553,6 +666,32 @@ def test_requests_beyond_the_three_accounts_are_refused(
             },
             False,
         ),
+        (
+            "get_users_by_ids",
+            {
+                "ids": f"{XDEVELOPERS},{USDA},19649135",
+                "user.fields": "created_at,description,location,protected,public_metrics,"
+                "verified_type,url",
+            },
+            False,
+        ),
+        ("get_users_by_ids", {"ids": f"{XDEVELOPERS},12"}, True),
+        (
+            "get_users_owned_lists",
+            {"id": XDEVELOPERS, "max_results": "10", "list.fields": LIST_FIELDS},
+            False,
+        ),
+        (
+            "get_users_owned_lists",
+            {"id": "9000000000000000000", "max_results": "10", "list.fields": LIST_FIELDS},
+            True,
+        ),
+        (
+            "get_users_followed_lists",
+            {"id": XDEVELOPERS, "max_results": "5", "list.fields": LIST_FIELDS},
+            False,
+        ),
+        ("get_usage_credits", {}, False),
     ],
 )
 def test_requests_for_the_three_accounts_pass(
@@ -571,7 +710,13 @@ def test_every_recorded_request_passes_the_guard(recorder: ModuleType) -> None:
     for path in sorted(FIXTURES.glob("*/*.json")):
         url = httpx.URL(load_fixture(path).request.url)
         params = dict(url.params)
-        if path.parent.name in ("get_users_posts", "get_lists_posts", "get_lists_members"):
+        if path.parent.name in (
+            "get_users_posts",
+            "get_lists_posts",
+            "get_lists_members",
+            "get_users_owned_lists",
+            "get_users_followed_lists",
+        ):
             params["id"] = url.path.split("/")[3]
         unknown = path.stem in ("partial_errors", "nobody", "unknown_id", "username_too_long")
         assert recorder.refusal(path.parent.name, params, unknown=unknown) is None, path.stem
@@ -614,14 +759,21 @@ def test_every_recorded_request_passes_the_guard(recorder: ModuleType) -> None:
             0.05,
         ),
         ("get_usage", {"days": "7"}, False, 0.0),
+        ("get_users_by_ids", {"ids": "1,2,3"}, False, 0.03),
+        ("get_users_by_ids", {"ids": "1,2,3", "expansions": "most_recent_post_id"}, False, 0.045),
+        ("get_users_owned_lists", {"id": XDEVELOPERS}, False, 0.5),
+        ("get_users_owned_lists", {"id": XDEVELOPERS, "max_results": "10"}, False, 0.05),
+        ("get_users_followed_lists", {"id": XDEVELOPERS, "max_results": "5"}, False, 0.025),
+        ("get_usage_credits", {}, False, 0.0),
     ],
 )
 def test_the_estimate_is_the_snapshots_prices(
     recorder: ModuleType, wrapper: str, params: dict[str, str], wrong_key: bool, cost: float
 ) -> None:
     """An upper bound: a page without ``max_results`` counts the document's default, 10 posts of
-    the recent search and 100 of a List's posts or members, and a user's posts, for which the
-    document states none, its maximum, 100 (https://github.com/xippios/sdk-x/issues/72)."""
+    the recent search and 100 of a List's posts or members or of a user's Lists, a List at 0.005
+    USD (List: Read), and a user's posts, for which the document states none, its maximum, 100
+    (https://github.com/xippios/sdk-x/issues/72)."""
     estimate, uncounted = recorder.estimate(wrapper, params, wrong_key=wrong_key)
     assert estimate == pytest.approx(cost)
     assert uncounted == []
@@ -655,6 +807,15 @@ def test_an_unknown_that_exists_is_not_written(recorder: ModuleType) -> None:
         assert "names a List" in recorder.unknown_answered(
             wrapper, loaded(wrapper, "xdevelopers_list_ten")
         )
+    nobody = loaded("get_lists_posts", "unknown_id")
+    for wrapper in ("get_users_owned_lists", "get_users_followed_lists"):
+        assert recorder.unknown_answered(wrapper, nobody) is None
+        assert "owns or follows Lists" in recorder.unknown_answered(
+            wrapper, with_body(nobody, {"data": [{"id": "1", "name": "Made-up List"}]})
+        )
+    found = with_body(nobody, {"data": [{"id": "12", "username": "made_up_handle"}]})
+    assert "belongs to an account" in recorder.unknown_answered("get_users_by_ids", found)
+    assert recorder.unknown_answered("get_users_by_ids", nobody) is None
 
 
 @pytest.fixture
@@ -868,6 +1029,68 @@ def test_main_records_a_lists_members_rewritten(
         "[location rewritten]",
     )
     assert (member["id"], member["public_metrics"]) == ("12", sent["data"][0]["public_metrics"])  # type: ignore[index]
+
+
+def test_main_records_a_users_lists_rewritten(
+    recorder: ModuleType, scratch: Path, placeholder_api_key: str
+) -> None:
+    """The user id fills the path, the guard reads it from the recorded lookups, and each
+    List's name and description are rewritten before the one write.
+
+    NOT RECORDED: two Lists, composed from the OpenAPI document's ``GetUsersOwnedListsResponse``
+    (conventions §10, kind 2).
+    """
+    shutil.copytree(FIXTURES / "get_users_by_usernames", scratch / "get_users_by_usernames")
+    argv = [
+        "get_users_owned_lists",
+        "made_up",
+        f"id={XDEVELOPERS}",
+        "max_results=2",
+        f"list.fields={LIST_FIELDS}",
+    ]
+    with respx.mock(assert_all_called=True) as router:
+        route = router.get(f"https://api.x.com/2/users/{XDEVELOPERS}/owned_lists").mock(
+            return_value=httpx.Response(200, json=made_up_lists())
+        )
+        assert recorder.main(argv) == 0
+    assert dict(route.calls.last.request.url.params) == {
+        "max_results": "2",
+        "list.fields": LIST_FIELDS,
+    }
+    written = (scratch / "get_users_owned_lists" / "made_up.json").read_text(encoding="utf-8")
+    assert "Made-up" not in written
+    names = [item["name"] for item in json.loads(json.loads(written)["response"]["body"])["data"]]
+    assert names == ["[name rewritten]", "[name rewritten]"]
+
+
+def test_main_records_the_balance_with_invented_figures(
+    recorder: ModuleType,
+    scratch: Path,
+    placeholder_api_key: str,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """``get_usage_credits`` takes no parameter, prints that it has no price, and writes the
+    balance with its figures invented; neither the fixture nor the print holds one sent.
+
+    NOT RECORDED: the OpenAPI document's ``GetUsageCreditsResponse`` (conventions §10, kind 2).
+    """
+    with respx.mock(assert_all_called=True) as router:
+        route = router.get("https://api.x.com/2/usage/credits").mock(
+            return_value=httpx.Response(200, json=made_up_balance())
+        )
+        assert recorder.main(["get_usage_credits", "made_up"]) == 0
+    assert dict(route.calls.last.request.url.params) == {}
+    written = (scratch / "get_usage_credits" / "made_up.json").read_text(encoding="utf-8")
+    balance = json.loads(json.loads(written)["response"]["body"])["data"]
+    assert balance["prepaid_balance"] == recorder.INVENTED_PREPAID
+    out = capsys.readouterr().out
+    assert (
+        "estimate: no price; docs/upstream/pages/pricing.md states none for GET /2/usage/credits"
+        in out
+    )
+    for figure in ("4.87", "-0.13", "7.77"):
+        assert figure not in written, figure
+        assert figure not in out, figure
 
 
 def test_main_refuses_a_search_beyond_the_three_accounts(

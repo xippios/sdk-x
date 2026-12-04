@@ -50,6 +50,8 @@ from xippios.x.models import (
     GetUsersByUsernamesResponse,
     GetUsersPostsResponse,
     Granularity,
+    ListExpansion,
+    ListField,
     PostExpansion,
     PostField,
     PostReferencedPost,
@@ -997,6 +999,33 @@ async def test_usage(replay_fixture: ReplayFixture) -> None:
         lambda: api.get_lists_members(LIST_ID, max_results=0),
         lambda: api.get_lists_members(LIST_ID, max_results=101),
         lambda: api.get_lists_members(LIST_ID, user_fields=["bio"]),  # type: ignore[list-item]
+        lambda: api.get_users_by_ids([]),
+        lambda: api.get_users_by_ids("61853389"),
+        lambda: api.get_users_by_ids([str(n) for n in range(101)]),
+        lambda: api.get_users_by_ids(["USDA"]),
+        lambda: api.get_users_by_ids(["1" * 20]),
+        lambda: api.get_users_by_ids(["61853389"], user_fields=[UserField.URL, UserField.URL]),
+        lambda: api.get_users_by_ids(["61853389"], expansions=[]),
+        lambda: api.get_users_by_ids(["61853389"], post_fields=["bio"]),  # type: ignore[list-item]
+        lambda: api.get_users_owned_lists("USDA"),
+        lambda: api.get_users_owned_lists("1" * 20),
+        lambda: api.get_users_owned_lists("2244994945", max_results=0),
+        lambda: api.get_users_owned_lists("2244994945", max_results=101),
+        lambda: api.get_users_owned_lists("2244994945", pagination_token=""),
+        lambda: api.get_users_owned_lists("2244994945", list_fields=[]),
+        lambda: api.get_users_owned_lists("2244994945", list_fields=["owner_id"]),  # type: ignore[list-item]
+        lambda: api.get_users_owned_lists(
+            "2244994945", expansions=[ListExpansion.OWNER_ID, ListExpansion.OWNER_ID]
+        ),
+        lambda: api.get_users_owned_lists("2244994945", user_fields=["bio"]),  # type: ignore[list-item]
+        lambda: api.get_users_followed_lists("USDA"),
+        lambda: api.get_users_followed_lists("2244994945", max_results=0),
+        lambda: api.get_users_followed_lists("2244994945", max_results=101),
+        lambda: api.get_users_followed_lists("2244994945", pagination_token=""),
+        lambda: api.get_users_followed_lists(
+            "2244994945", list_fields=[ListField.NAME, ListField.NAME]
+        ),
+        lambda: api.get_users_followed_lists("2244994945", expansions=["pinned_post_id"]),  # type: ignore[list-item]
     ],
 )
 async def test_values_outside_the_documents_bounds_are_refused_before_the_call(
@@ -1059,11 +1088,11 @@ async def test_an_empty_paging_token_is_refused_before_the_call(
 
 
 def test_every_list_and_every_paging_token_is_held() -> None:
-    """The two tests above read the arguments from the signatures: 22 lists of the wrappers, the
-    two of ``get_users``, the one of ``get_posts`` and the ``exclude`` of ``get_user_posts``, and
-    the tokens of the six wrappers and the six tasks that page."""
-    assert len(LISTS) == 26
-    assert len(TOKENS) == 15
+    """The two tests above read the arguments from the signatures: 32 lists of the wrappers, the
+    two of ``get_users`` and of ``get_users_by_ids``, the one of ``get_posts`` and the ``exclude``
+    of ``get_user_posts``, and the tokens of the eight wrappers and the eight tasks that page."""
+    assert len(LISTS) == 38
+    assert len(TOKENS) == 19
 
 
 def test_instant_is_rfc3339_in_utc() -> None:
@@ -1118,6 +1147,8 @@ VALUE_SETS: list[tuple[type[StrEnum], list[str]]] = [
     (PostField, [*shared("PostFieldsParameter"), *TAKEN_IN_POST_FIELDS]),
     (PostExpansion, shared("PostExpansionsParameter")),
     (UsageField, shared("UsageFieldsParameter")),
+    (ListField, shared("ListFieldsParameter")),
+    (ListExpansion, shared("ListExpansionsParameter")),
     (Granularity, own("/2/tweets/counts/all", "granularity")),
     (Granularity, own("/2/tweets/counts/recent", "granularity")),
     (SortOrder, own("/2/tweets/search/recent", "sort_order")),
@@ -1149,7 +1180,7 @@ def test_every_value_set_is_compared() -> None:
         if isinstance(kind, type) and issubclass(kind, StrEnum) and kind is not StrEnum
     }
     assert held == {kind for kind, _ in VALUE_SETS}
-    assert len(held) == 12
+    assert len(held) == 14
 
 
 def test_an_enumeration_names_the_document_it_comes_from() -> None:
@@ -1174,6 +1205,6 @@ def test_a_model_has_every_field_of_its_schema() -> None:
         and issubclass(model, BaseModel)
         and "properties" in SCHEMAS.get(name, {})
     }
-    assert len(compared) == 27
+    assert len(compared) == 34
     for name, model in compared.items():
         assert set(SCHEMAS[name]["properties"]) - set(model.model_fields) == set(), name

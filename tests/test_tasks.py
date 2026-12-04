@@ -136,6 +136,7 @@ def call[T](task: Callable[[], Result[T]]) -> tuple[Result[T], datetime, datetim
 IDS = ["since_id", "until_id"]
 SIGNATURES = {
     "get_users": (["usernames"], ["expansions"]),
+    "get_users_by_ids": (["ids"], ["expansions"]),
     "get_user_posts": (
         ["id"],
         ["max_results", "pagination_token", "start_time", "end_time", *IDS, "exclude"],
@@ -150,9 +151,12 @@ SIGNATURES = {
         ["query"],
         ["granularity", "next_token", "start_time", "end_time", *IDS],
     ),
+    "get_user_owned_lists": (["id"], ["max_results", "pagination_token"]),
+    "get_user_followed_lists": (["id"], ["max_results", "pagination_token"]),
     "get_list_posts": (["id"], ["max_results", "pagination_token"]),
     "get_list_members": (["id"], ["max_results", "pagination_token"]),
     "get_usage": ([], ["days"]),
+    "get_usage_credits": ([], []),
 }
 """The positional and the keyword-only arguments of each task, in their order."""
 
@@ -276,13 +280,45 @@ def test_get_users_takes_one_expansion(
 
 
 @pytest.mark.anyio
-async def test_the_tool_names_the_expansion_it_takes() -> None:
+@pytest.mark.parametrize("name", ["x_get_users", "x_get_users_by_ids"])
+async def test_the_tool_names_the_expansion_it_takes(name: str) -> None:
     """The schema that an agent reads holds the served value and no other of X's three, and
     the value is one of the document's (sdk-core ADR-0061, decision 12)."""
-    (tool,) = [tool for tool in await server.list_tools() if tool.name == "x_get_users"]
+    (tool,) = [tool for tool in await server.list_tools() if tool.name == name]
     (values, nothing) = tool.input_schema["properties"]["expansions"]["anyOf"]
     assert values["items"]["const"] == UserExpansion.MOST_RECENT_POST_ID
     assert nothing == {"type": "null"}
+
+
+# get_users_by_ids
+
+
+@pytest.mark.parametrize(
+    ("arguments", "problem"),
+    [
+        ({"ids": []}, "ids takes 1 to 100 values, not 0"),
+        ({"ids": ["USDA"]}, "ids: 'USDA' does not match [0-9]{1,19}"),
+        ({"ids": [str(n) for n in range(101)]}, "ids takes 1 to 100 values, not 101"),
+        ({"ids": "61853389"}, "ids is a list of values, e.g. ['61853389'], not one string"),
+        (
+            {"ids": [USDA], "expansions": ["pinned_post_id"]},
+            "expansions: 'pinned_post_id' is not one of most_recent_post_id",
+        ),
+        (
+            {"ids": [USDA], "expansions": ["affiliation"]},
+            "expansions: 'affiliation' is not one of most_recent_post_id",
+        ),
+    ],
+)
+def test_get_users_by_ids_refuses_before_the_call(
+    respx_mock: respx.MockRouter, arguments: dict[str, Any], problem: str
+) -> None:
+    """The ids as the document bounds them, and the one expansion that ``get_users`` takes too
+    (https://github.com/xippios/sdk-x/issues/79)."""
+    with pytest.raises(InvalidRequestError) as raised:
+        tasks.get_users_by_ids(**arguments)
+    assert str(raised.value) == f"{problem}. Nothing was sent."
+    assert not respx_mock.calls
 
 
 # get_user_posts
@@ -1015,6 +1051,42 @@ async def test_the_members_tool_says_what_an_unknown_list_returns() -> None:
     assert "raises no ``NotFoundError``, unlike ``get_list_posts``" in text
 
 
+# get_user_owned_lists and get_user_followed_lists
+
+
+@pytest.mark.parametrize("name", ["get_user_owned_lists", "get_user_followed_lists"])
+@pytest.mark.parametrize(
+    ("arguments", "problem"),
+    [
+        ({"id": "USDA"}, "id: 'USDA' does not match [0-9]{1,19}"),
+        ({"id": USDA, "max_results": 0}, "max_results takes an integer from 1 to 100, not 0"),
+        ({"id": USDA, "max_results": 101}, "max_results takes an integer from 1 to 100, not 101"),
+        ({"id": USDA, "pagination_token": ""}, "pagination_token takes a non-empty string"),
+    ],
+)
+def test_the_lists_of_a_user_refuse_before_the_call(
+    respx_mock: respx.MockRouter, name: str, arguments: dict[str, Any], problem: str
+) -> None:
+    with pytest.raises(InvalidRequestError) as raised:
+        getattr(tasks, name)(**arguments)
+    assert str(raised.value) == f"{problem}. Nothing was sent."
+    assert not respx_mock.calls
+
+
+def test_the_lists_of_a_user_ask_for_every_list_field() -> None:
+    """A List is billed whatever fields it brings, so the tasks ask for each that the document
+    names (https://github.com/xippios/sdk-x/issues/27)."""
+    assert [str(field) for field in tasks.LIST_FIELDS] == [
+        "created_at",
+        "description",
+        "follower_count",
+        "id",
+        "member_count",
+        "name",
+        "private",
+    ]
+
+
 # get_usage
 
 
@@ -1126,6 +1198,12 @@ async def test_the_servers_text_names_the_spend_the_order_and_the_paging() -> No
     assert text == tasks.MCP_INSTRUCTIONS
     assert "spends the key's prepaid X credits" in text
     assert "x_get_users turns usernames into the user ids that x_get_user_posts takes" in text
+    assert "x_get_users_by_ids reads the users behind the ids that posts and members carry" in text
+    assert (
+        "x_get_user_owned_lists and x_get_user_followed_lists give the List ids that "
+        "x_get_list_posts and x_get_list_members take"
+    ) in text
+    assert "x_get_usage_credits gives the credits left" in text
     assert "next_token" in text
     served = {f"x_{name}" for name in tasks.__all__}
     assert set(re.findall(r"\bx_\w+", text)) == served - {"x_get_usage"}
@@ -1141,6 +1219,8 @@ async def test_every_tools_description_names_its_price() -> None:
 PAGE_SIZES = {
     "x_get_user_posts": ("/2/users/{id}/tweets", "post"),
     "x_search_recent_posts": ("/2/tweets/search/recent", "post"),
+    "x_get_user_owned_lists": ("/2/users/{id}/owned_lists", "List"),
+    "x_get_user_followed_lists": ("/2/users/{id}/followed_lists", "List"),
     "x_get_list_posts": ("/2/lists/{id}/tweets", "post"),
     "x_get_list_members": ("/2/lists/{id}/members", "member"),
 }
@@ -1200,13 +1280,16 @@ async def test_the_adapters_name_public_pages_and_no_file_of_the_repository() ->
 
 def test_the_caps_hold_a_whole_page() -> None:
     """A page's list is its rows, cut past the byte bound to the row bound, which stays the
-    family's 200; the bytes hold 100 posts or 100 users as core serialises them, the counts
-    keep 64 KB, ``get_usage`` has no entry, and every note names the tool's own parameters
-    (https://github.com/xippios/sdk-x/pull/8)."""
+    family's 200; the bytes hold 100 posts or 100 users as core serialises them, the counts and
+    the Lists of a user keep 64 KB, ``get_usage`` and ``get_usage_credits`` have no entry, and
+    every note names the tool's own parameters (https://github.com/xippios/sdk-x/pull/8)."""
     caps = tasks.MCP_CAPS
-    assert set(caps) == set(tasks.__all__) - {"get_usage"}
+    assert set(caps) == set(tasks.__all__) - {"get_usage", "get_usage_credits"}
     assert {name: (cap.max_rows, cap.max_bytes) for name, cap in caps.items()} == {
         "get_users": (200, 160_000),
+        "get_users_by_ids": (200, 160_000),
+        "get_user_owned_lists": (200, 65_536),
+        "get_user_followed_lists": (200, 65_536),
         "get_user_posts": (200, 140_000),
         "get_posts": (200, 140_000),
         "search_recent_posts": (200, 140_000),
@@ -1217,6 +1300,9 @@ def test_the_caps_hold_a_whole_page() -> None:
     }
     tokens = {
         "get_users": "usernames",
+        "get_users_by_ids": "ids",
+        "get_user_owned_lists": "pagination_token",
+        "get_user_followed_lists": "pagination_token",
         "get_user_posts": "pagination_token",
         "get_posts": "ids",
         "search_recent_posts": "next_token",
