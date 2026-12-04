@@ -39,7 +39,7 @@ import inspect
 import json
 import re
 from collections.abc import Callable
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from types import ModuleType
@@ -2001,25 +2001,76 @@ def live() -> ModuleType:
     return module
 
 
-def test_the_nightly_run_skips_all_but_the_lookup(
+def sent(live: ModuleType, day: date) -> set[str]:
+    """The tasks whose live test a run on ``day`` sends; every other one skips, giving the
+    nightly run's reason alone."""
+    tests: set[str] = set()
+    reasons: set[str] = set()
+    for task in tasks.__all__:
+        try:
+            live.skip_unless_its_turn(task, day)
+        except pytest.skip.Exception as skipped:
+            reasons.add(str(skipped.msg))
+        else:
+            tests.add(task)
+    assert all(re.fullmatch(r"the nightly run [^()]*locally", reason) for reason in reasons)
+    return tests
+
+
+def test_the_nightly_run_sends_one_billable_test_and_the_two_unpriced(
     live: ModuleType, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The scheduled run spends one billable call, ``test_get_users``'; the eight others
-    skip there, giving that reason alone, and run on ``workflow_dispatch`` and locally."""
+    """The scheduled run sends the live test of the task whose turn it is by the day's number,
+    one billable call, and those of the usage and the credit balance, which X's pricing page
+    prices at nothing; the nine others skip there (https://github.com/xippios/sdk-x/issues/30)."""
     monkeypatch.setenv("GITHUB_EVENT_NAME", "schedule")
-    with pytest.raises(pytest.skip.Exception, match=r"^the nightly run [^()]*locally$"):
-        live.not_in_the_nightly_run()
+    for night in range(len(tasks.__all__)):
+        day = date(2026, 12, 5) + timedelta(days=night)
+        assert live.tonight(day) in live.BILLABLE
+        assert sent(live, day) == {live.tonight(day), *live.UNPRICED}
+
+
+def test_every_task_runs_within_ten_nights(
+    live: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The turn goes round the ten billable tasks, one a night, so that any ten nights in a row
+    send each of their tests once and every live test, across a year's end and a leap day too."""
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "schedule")
+    assert len(live.BILLABLE) == 10
+    for first in (date(2026, 12, 27), date(2028, 2, 25)):
+        days = [first + timedelta(days=night) for night in range(10)]
+        assert sorted(live.tonight(day) for day in days) == sorted(live.BILLABLE)
+        assert set().union(*(sent(live, day) for day in days)) == set(tasks.__all__)
+
+
+def test_the_nightly_run_reads_every_night_what_x_prices_at_nothing(live: ModuleType) -> None:
+    """``UNPRICED`` are the tasks whose docstring says that X's pricing page states no price,
+    and ``BILLABLE`` the others, in the order of ``tasks.__all__``."""
+    unpriced = {
+        task
+        for task in tasks.__all__
+        if "pricing.md states none"
+        in " ".join((inspect.getdoc(getattr(tasks, task)) or "").split())
+    }
+    assert set(live.UNPRICED) == unpriced == {"get_usage", "get_usage_credits"}
+    assert tuple(task for task in tasks.__all__ if task not in unpriced) == live.BILLABLE
+
+
+def test_a_run_off_the_schedule_sends_every_live_test(
+    live: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A run on ``workflow_dispatch``, on another event and a local one skip none."""
     for event in ("workflow_dispatch", "push"):
         monkeypatch.setenv("GITHUB_EVENT_NAME", event)
-        live.not_in_the_nightly_run()
-    monkeypatch.delenv("GITHUB_EVENT_NAME")
-    live.not_in_the_nightly_run()
+        assert sent(live, date(2026, 12, 5)) == set(tasks.__all__)
+    monkeypatch.delenv("GITHUB_EVENT_NAME", raising=False)
+    assert sent(live, date(2026, 12, 5)) == set(tasks.__all__)
 
 
-def test_every_task_has_one_live_test(live: ModuleType) -> None:
-    """One smoke test per task and no other, and only ``test_get_users`` runs nightly."""
+def test_every_task_has_one_live_test_that_takes_its_turn(live: ModuleType) -> None:
+    """One smoke test per task and no other, each through the fixture that skips it on the
+    nights that are not its turn."""
     names = {name for name in dir(live) if name.startswith("test_")}
     assert names == {f"test_{task}" for task in tasks.__all__}
-    source = (Path(__file__).parent / "test_live.py").read_text(encoding="utf-8")
-    calls = re.findall(r"^    not_in_the_nightly_run\(\)$", source, flags=re.MULTILINE)
-    assert len(calls) == len(tasks.__all__) - 1
+    marks = [(mark.name, mark.args) for mark in live.pytestmark]
+    assert ("usefixtures", ("nightly_turn",)) in marks
