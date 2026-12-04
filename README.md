@@ -22,8 +22,6 @@ choice that a caller of a task cannot make stands here with its public issue:
   (https://github.com/xippios/sdk-x/issues/62).
 - The `url` of a List's members, other accounts, which `get_list_members` does not ask for
   (https://github.com/xippios/sdk-x/issues/23).
-- A post's author, the post that it answers, quotes or reposts, and the whole text of a post
-  over 280 characters (https://github.com/xippios/sdk-x/issues/24).
 - `exclude` of a user's posts, `sort_order` of the search, and `since_id` and `until_id` of
   both and of the counts (https://github.com/xippios/sdk-x/issues/25).
 
@@ -112,9 +110,10 @@ The nine wrappers of `xippios.x.api` are async and return core's `Answer`: X's p
 and named `x_<verb>_<noun>`; every call that returns data spends X credits, and each
 tool's description gives its price (the pricing page states none for `x_get_usage`). A
 tool returns one page, which its result cap holds whole for Latin-script text: up to 100
-posts in 128,000 bytes, 100 users or 100 members of a List in 160,000, about 70 users with
-their most recent posts, and 64 KB for the counts, which a month of hourly buckets fits. A page of mostly non-Latin text, or
-minute counts over more than about 14 hours, can be cut, with a note on how to see the rest.
+posts in 140,000 bytes, 100 users or 100 members of a List in 160,000, about 65 users with
+their most recent posts, and 64 KB for the counts, which a month of hourly buckets fits. A page
+of mostly non-Latin text or with long posts, whose whole text comes in `note_post`, or minute
+counts over more than about 14 hours, can be cut, with a note on how to see the rest.
 
 ## Status
 
