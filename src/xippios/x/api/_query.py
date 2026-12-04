@@ -4,9 +4,10 @@ Each helper turns one parameter into the text X takes (a list comma-separated, a
 document's ``style: form`` with ``explode: false`` has it; a time in RFC 3339 with
 ``Z``) and refuses, before any request, a value outside the bounds the document gives
 the parameter (``minItems``, ``maxItems``, ``pattern``, ``enum``, ``uniqueItems``,
-``minimum``, ``maximum``, ``minLength``, ``maxLength``), or two parameters given where the
-document allows "at most one of" them, with ``InvalidRequestError`` naming the parameter
-and saying that nothing was sent (conventions §5).
+``minimum``, ``maximum``, ``minLength``, ``maxLength``), two parameters given where the
+document allows "at most one of" them, or two ids in the wrong order where it says one "must
+be less than" the other, with ``InvalidRequestError`` naming the parameter and saying that
+nothing was sent (conventions §5).
 """
 
 import re
@@ -18,7 +19,16 @@ from xippios.core import InvalidRequestError
 
 from xippios.x._client import SOURCE
 
-__all__ = ["at_most_one", "bounded", "chosen", "instant", "listed", "matching", "text"]
+__all__ = [
+    "at_most_one",
+    "bounded",
+    "chosen",
+    "instant",
+    "less_than",
+    "listed",
+    "matching",
+    "text",
+]
 
 
 def _refuse(problem: str) -> InvalidRequestError:
@@ -143,3 +153,18 @@ def at_most_one(**given: object) -> None:
     """
     if sum(value is not None for value in given.values()) > 1:
         raise _refuse(f"give {' or '.join(given)}, not both: at most one may be provided")
+
+
+def less_than(name: str, value: str | None, other: str, bound: str | None) -> None:
+    """Refuse two ids where the document says that ``name`` "must be less than" ``other``.
+
+    E.g. ``less_than("since_id", since_id, "until_id", until_id)``: the description of
+    ``getUsersPosts`` says "When both are provided, ``since_id`` must be less than
+    ``until_id``". The ids are compared as numbers, each matched against its pattern before;
+    ``None`` is an id not given, which nothing is compared with.
+
+    Raises:
+        InvalidRequestError: Both are given and ``value`` is not below ``bound``.
+    """
+    if value is not None and bound is not None and int(value) >= int(bound):
+        raise _refuse(f"{name} must be less than {other}: {value!r} is not less than {bound!r}")

@@ -16,7 +16,7 @@ src/xippios/x/
                    BILLING_CYCLE; the client sends each request once and keeps no cache
   models.py        the OpenAPI document's User, Post, Expansions, Problem, Usage, the answers of
                    the nine operations and their parts, each field under the document's name and
-                   read in the guides' spelling too; and eleven enumerations written by hand from
+                   read in the guides' spelling too; and twelve enumerations written by hand from
                    the document, the values of the parameters and of four schemas
   api/             one module per operation, named after its operationId: get_users_by_usernames,
                    get_posts_by_ids, get_users_posts, get_posts_counts_all, search_posts_recent,

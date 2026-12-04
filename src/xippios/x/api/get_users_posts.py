@@ -3,12 +3,15 @@
 Reference: ``docs/upstream/openapi/openapi.json``, ``paths./2/users/{id}/tweets.get``:
 ``id`` (``UserId``, ``^[0-9]{1,19}$``), ``max_results`` (5 to 100), ``pagination_token``,
 ``start_time`` and ``end_time`` (RFC 3339; "Must be on or after 2010-11-06", and
-``start_time`` earlier than ``end_time``, which X checks), ``post.fields``, ``expansions``
-and ``user.fields``; the answer ``GetUsersPostsResponse`` with ``meta`` (``result_count``,
-``newest_id``, ``oldest_id``, ``next_token``, ``previous_token``), newest first
-(``pages/pagination.md``). The document's ``since_id``, ``until_id``, ``exclude``,
-``media.fields``, ``poll.fields`` and ``place.fields`` are not wrapped: no task needs them
-yet. Paging is the caller's: a task returns one page and its token.
+``start_time`` earlier than ``end_time``, which X checks), ``since_id`` and ``until_id``
+(``^[0-9]{1,19}$``; "When both are provided, ``since_id`` must be less than ``until_id``",
+refused before the call), ``exclude`` (``replies``, ``retweets``; at least one, none twice),
+``post.fields``, ``expansions`` and ``user.fields``; the answer ``GetUsersPostsResponse`` with
+``meta`` (``result_count``, ``newest_id``, ``oldest_id``, ``next_token``, ``previous_token``),
+newest first (``pages/pagination.md``). The document's ``media.fields``, ``poll.fields`` and
+``place.fields`` are not wrapped: no task needs them yet. Paging is the caller's: a task
+returns one page and its token, and ``since_id`` asks for the posts after one already read
+("For new data, use ``since_id`` instead of paginating repeatedly", ``pages/pagination.md``).
 
 A page can hold fewer Posts than ``max_results`` while more exist (``pages/pagination.md``). An
 id without a User is answered with HTTP 200, a ``resource-not-found`` problem in ``errors`` and no
@@ -24,12 +27,13 @@ from datetime import datetime
 from xippios.core import Answer
 
 from xippios.x._client import client
-from xippios.x.api._query import bounded, chosen, instant, matching, text
-from xippios.x.models import GetUsersPostsResponse, PostExpansion, PostField, UserField
+from xippios.x.api._query import bounded, chosen, instant, less_than, matching, text
+from xippios.x.models import Exclude, GetUsersPostsResponse, PostExpansion, PostField, UserField
 
 __all__ = ["get_users_posts"]
 
 _USER_ID = re.compile(r"[0-9]{1,19}")
+_POST_ID = re.compile(r"[0-9]{1,19}")
 
 
 async def get_users_posts(
@@ -39,6 +43,9 @@ async def get_users_posts(
     pagination_token: str | None = None,
     start_time: datetime | None = None,
     end_time: datetime | None = None,
+    since_id: str | None = None,
+    until_id: str | None = None,
+    exclude: Sequence[Exclude] | None = None,
     post_fields: Sequence[PostField] | None = None,
     expansions: Sequence[PostExpansion] | None = None,
     user_fields: Sequence[UserField] | None = None,
@@ -54,6 +61,11 @@ async def get_users_posts(
         start_time: ``start_time``, the oldest creation time, a datetime with a zone on
             or after 2010-11-06, e.g. ``datetime(2026, 7, 31, tzinfo=UTC)``.
         end_time: ``end_time``, the newest creation time, likewise.
+        since_id: ``since_id``, return Posts newer than this Post id, e.g.
+            ``"2128575426490441855"``; below ``until_id`` where both are given.
+        until_id: ``until_id``, return Posts older than this Post id, likewise.
+        exclude: ``exclude``, the Posts left out, e.g. ``[Exclude.REPLIES,
+            Exclude.RETWEETS]`` for the User's original Posts alone.
         post_fields: ``post.fields``, e.g. ``[PostField.CREATED_AT, PostField.LANG,
             PostField.PUBLIC_METRICS, PostField.CONVERSATION_ID]``.
         expansions: ``expansions``, e.g. ``[PostExpansion.REFERENCED_POSTS]``.
@@ -66,8 +78,8 @@ async def get_users_posts(
         ``data`` when X finds no User with ``id``; in ``retrieved_at`` when it arrived.
 
     Raises:
-        InvalidRequestError: A value outside the document's bounds, refused before the
-            call, or X's HTTP 400.
+        InvalidRequestError: A value outside the document's bounds, a ``since_id`` not
+            below ``until_id``, refused before the call, or X's HTTP 400.
         AuthError: X refused the key in ``X_API_KEY`` (HTTP 401).
         RateLimitError: A rate limit of X is spent, ``retry_after`` set.
     """
@@ -80,6 +92,13 @@ async def get_users_posts(
         params["start_time"] = instant("start_time", start_time)
     if end_time is not None:
         params["end_time"] = instant("end_time", end_time)
+    if since_id is not None:
+        params["since_id"] = matching("since_id", since_id, _POST_ID)
+    if until_id is not None:
+        params["until_id"] = matching("until_id", until_id, _POST_ID)
+    less_than("since_id", since_id, "until_id", until_id)
+    if exclude is not None:
+        params["exclude"] = chosen("exclude", exclude, Exclude)
     if post_fields is not None:
         params["post.fields"] = chosen("post.fields", post_fields, PostField)
     if expansions is not None:

@@ -3,13 +3,14 @@
 Reference: ``docs/upstream/openapi/openapi.json``, ``paths./2/tweets/counts/recent.get``:
 ``query`` (1 to 4,096 characters; ``pages/post-counts.md`` and ``pages/rate-limits.md`` say
 512), ``start_time`` ("Must be within the last 7 days", which X checks) and ``end_time``
-(RFC 3339), ``next_token`` and ``pagination_token`` ("At most one of ``pagination_token``,
-``next_token`` may be provided"), ``granularity`` (``minute``, ``hour``, ``day``; ``hour``
-when omitted); the answer ``GetPostsCountsRecentResponse``: ``data`` (``start``, ``end``,
-``post_count``), ``meta`` (``next_token``, ``total_post_count``). The document's
-``since_id``, ``until_id`` and ``search_count.fields`` are not wrapped, as for
-``getPostsCountsAll``: no task needs them yet. Paging is the caller's: a task returns
-one page and its token.
+(RFC 3339), ``since_id`` and ``until_id`` (``^[0-9]{1,19}$``; the document states no rule
+between them or with the times), ``next_token`` and ``pagination_token`` ("At most one of
+``pagination_token``, ``next_token`` may be provided"), ``granularity`` (``minute``,
+``hour``, ``day``; ``hour`` when omitted); the answer ``GetPostsCountsRecentResponse``:
+``data`` (``start``, ``end``, ``post_count``), ``meta`` (``next_token``,
+``total_post_count``). The document's ``search_count.fields`` is not wrapped, as for
+``getPostsCountsAll``: no task needs it yet. Paging is the caller's: a task returns one page
+and its token.
 
 By day a page holds eight buckets, the first and the last of them part of a day, and no
 ``next_token``; X answers ``tweet_count`` and ``total_tweet_count``, which the models read as the
@@ -20,15 +21,18 @@ every request, since counts are not deduplicated (``pages/pricing.md``). Limit: 
 15 minutes for an app (``pages/rate-limits.md``).
 """
 
+import re
 from datetime import datetime
 
 from xippios.core import Answer
 
 from xippios.x._client import client
-from xippios.x.api._query import at_most_one, chosen, instant, text
+from xippios.x.api._query import at_most_one, chosen, instant, matching, text
 from xippios.x.models import GetPostsCountsRecentResponse, Granularity
 
 __all__ = ["get_posts_counts_recent"]
+
+_POST_ID = re.compile(r"[0-9]{1,19}")
 
 
 async def get_posts_counts_recent(
@@ -36,6 +40,8 @@ async def get_posts_counts_recent(
     *,
     start_time: datetime | None = None,
     end_time: datetime | None = None,
+    since_id: str | None = None,
+    until_id: str | None = None,
     next_token: str | None = None,
     pagination_token: str | None = None,
     granularity: Granularity | None = None,
@@ -48,6 +54,9 @@ async def get_posts_counts_recent(
         start_time: ``start_time``, the oldest time counted, a datetime with a zone within
             the last seven days, e.g. ``datetime(2026, 10, 27, tzinfo=UTC)``.
         end_time: ``end_time``, the newest time counted, likewise.
+        since_id: ``since_id``, count the Posts newer than this Post id, e.g.
+            ``"2128575426490441855"``.
+        until_id: ``until_id``, count the Posts older than this Post id, likewise.
         next_token: ``next_token``, the ``meta.next_token`` of the page before; give it or
             ``pagination_token``, not both.
         pagination_token: ``pagination_token``, the same token under the other name X
@@ -70,6 +79,10 @@ async def get_posts_counts_recent(
         params["start_time"] = instant("start_time", start_time)
     if end_time is not None:
         params["end_time"] = instant("end_time", end_time)
+    if since_id is not None:
+        params["since_id"] = matching("since_id", since_id, _POST_ID)
+    if until_id is not None:
+        params["until_id"] = matching("until_id", until_id, _POST_ID)
     at_most_one(next_token=next_token, pagination_token=pagination_token)
     if next_token is not None:
         params["next_token"] = text("next_token", next_token)
