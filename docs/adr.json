@@ -12,6 +12,10 @@
         {
           "date": "2026-12-02",
           "by": "https://github.com/xippios/sdk-x/issues/63"
+        },
+        {
+          "date": "2026-12-04",
+          "by": "https://github.com/xippios/sdk-x/issues/30"
         }
       ],
       "amends": [],
