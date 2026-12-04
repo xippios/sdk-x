@@ -19,7 +19,8 @@ first", "Archive counts without a start time return the newest page" and "The po
 in the names of the guides"). With ``since_id`` and no ``start_time`` the buckets start at that
 post's own creation time, to the second, and the first counts the post itself, where the recent
 search since the same id leaves it out (``docs/upstream/OBSERVED.md``, "Archive counts since a post
-count the post itself"). ``granularity=week`` is refused before the call, as X refuses it.
+count the post itself"); no recording holds ``since_id`` beside ``start_time``, nor ``until_id``.
+``granularity=week`` is refused before the call, as X refuses it.
 Price: 0.010 USD a request, every request, since counts are not deduplicated
 (``pages/pricing.md``). Limit: 300 requests in 15 minutes for an app (``pages/rate-limits.md``).
 """
@@ -58,8 +59,9 @@ async def get_posts_counts_all(
             ``datetime(2026, 7, 31, tzinfo=UTC)``.
         end_time: ``end_time``, the newest time counted, likewise.
         since_id: ``since_id``, the Post id that the count starts from, e.g.
-            ``"2128575426490441855"``: X starts at that Post's creation time and counts it.
-        until_id: ``until_id``, the Post id that the count ends at, likewise.
+            ``"2128575426490441855"``: without ``start_time`` X starts at that Post's
+            creation time and counts it.
+        until_id: ``until_id``, the Post id that the count ends at, an id of the same form.
         next_token: ``next_token``, the ``meta.next_token`` of the page before, e.g.
             ``"1jzu9lk96azp0b3x7888hrpw9huhi71ue3rvqfrhj98d"``; give it or
             ``pagination_token``, not both.

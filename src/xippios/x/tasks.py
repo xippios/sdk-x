@@ -567,9 +567,11 @@ async def count_posts_async(
         end_time: The newest time counted, likewise, e.g. ``"2026-10-29T00:00:00Z"``.
         since_id: The post that the count starts from, by its id of up to 19 digits, e.g.
             the ``id`` of a post from ``search_recent_posts`` (over MCP,
-            ``x_search_recent_posts``): X starts at that post's time and counts the post
-            itself; ``None`` sets no bound.
-        until_id: The post that the count ends at, likewise.
+            ``x_search_recent_posts``); ``None`` sets no bound. Without ``start_time``, X
+            starts at that post's time and counts the post itself, as recorded, and no
+            answer beside ``start_time`` is recorded.
+        until_id: The post that the count ends at, by its id of up to 19 digits;
+            ``None`` sets no bound.
     """
     sent = _query(query, COUNTS_QUERY_LIMIT)
     answer = await api.get_posts_counts_all(
