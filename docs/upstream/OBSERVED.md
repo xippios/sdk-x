@@ -93,8 +93,36 @@ exist, and problems in a 200 only beside the `data` of the resources found.
 
 Probe: 2026-10-29, `GET /2/users/{id}/tweets` and `GET /2/lists/{id}/tweets` with the id
 9000000000000000000, the first again on 2026-12-04 with the fields of
-https://github.com/xippios/sdk-x/issues/24; samples `tests/fixtures/get_users_posts/unknown_id.json`
-and `tests/fixtures/get_lists_posts/unknown_id.json`.
+https://github.com/xippios/sdk-x/issues/24, and on 2026-12-04 `GET /2/users/{id}/owned_lists`
+with the same id and every `list.fields` value; samples
+`tests/fixtures/get_users_posts/unknown_id.json`, `tests/fixtures/get_lists_posts/unknown_id.json`
+and `tests/fixtures/get_users_owned_lists/unknown_id.json`.
+
+### The Lists that a user follows are refused to the app's Bearer Token
+
+The OpenAPI document lists the Bearer Token among the security of
+`GET /2/users/{id}/followed_lists`, as it does for `GET /2/users/{id}/owned_lists`, and the
+pricing page prices the read of a List. X answered the first with HTTP 403, the type
+`client-forbidden`, the title `Client Forbidden`, the reason `client-not-enrolled` and the
+`required_enrollment` `Appropriate Level of API Access`, while it answered the second, sent with
+the same key a second before, with HTTP 200. The page on rate limits lists no `GET` of the
+operation, only its `POST` and `DELETE`, and the pricing page names it among the Owned Reads,
+cheaper where the id is that of the authenticated user who owns the app.
+
+Probe: 2026-12-04, `GET /2/users/{id}/followed_lists` of @XDevelopers with `max_results=5` and
+every `list.fields` value, after `GET /2/users/{id}/owned_lists` of the same account; samples
+`tests/fixtures/get_users_followed_lists/xdevelopers_five.json` and
+`tests/fixtures/get_users_owned_lists/xdevelopers_ten.json`.
+
+### The Lists of a user come without their owner
+
+The document's `List` has an `owner_id`, which `list.fields` does not name and the one expansion
+of a List, `owner_id`, does. A request with every `list.fields` value and no expansion is
+answered with each List's `id`, `name`, `description`, `created_at`, `follower_count`,
+`member_count` and `private`, and no `owner_id`.
+
+Probe: 2026-12-04, `GET /2/users/{id}/owned_lists` of @XDevelopers with every `list.fields` value;
+sample `tests/fixtures/get_users_owned_lists/xdevelopers_ten.json`.
 
 ### The text of a long post is cut
 
@@ -203,12 +231,26 @@ run from 20:21:54 on 2026-10-22 to 20:21:54 on 2026-10-29.
 ### The lookup by username has a higher limit than its page gives
 
 X reported `x-rate-limit-limit: 2000` on `GET /2/users/by`, where the page on rate limits lists
-300 in 15 minutes for an app. On the eight other operations that the package wraps the header and
-the page agreed.
+300 in 15 minutes for an app. On the eight other operations that the package wrapped then the
+header and the page agreed, and so they do on `GET /2/users` and `GET /2/users/{id}/owned_lists`,
+300 and 15.
 
 Probe: 2026-10-29, `GET /2/users/by`; samples
 `tests/fixtures/get_users_by_usernames/three_accounts.json` and the three other answers beside it
-that carry the header.
+that carry the header. Again on 2026-12-04, `GET /2/users` and `GET /2/users/{id}/owned_lists`;
+samples `tests/fixtures/get_users_by_ids/three_accounts.json` and
+`tests/fixtures/get_users_owned_lists/xdevelopers_ten.json`.
+
+### The credit balance has a limit that the page does not list
+
+The page on rate limits lists no limit for `GET /2/usage/credits`. X reported
+`x-rate-limit-limit: 30` on it, with the reset 15 minutes after the request. Its 403 to the Lists
+that a user follows carried `x-rate-limit-limit: 40000`, for an operation whose `GET` the page
+does not list either.
+
+Probe: 2026-12-04, `GET /2/usage/credits`, then `GET /2/users/{id}/followed_lists` two seconds
+later; samples `tests/fixtures/get_usage_credits/balance.json` and
+`tests/fixtures/get_users_followed_lists/xdevelopers_five.json`.
 
 ## The documentation
 

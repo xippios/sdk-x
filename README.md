@@ -75,8 +75,8 @@ older = tasks.get_user_posts(usda.id, pagination_token=page.data.meta.next_token
 
 Every task returns one page as X sends it, in `result.data`; a call that returns data
 spends X credits at the prices of X's pricing page, which each task's docstring names (the
-page states none for `get_usage` and `get_usage_credits`). Paging is the caller's, with the `next_token` of the
-previous page's `meta`. What identifies an answer, `usernames`, `id` or `query`, is
+page states none for `get_usage` and `get_usage_credits`). Paging is the caller's, with the
+`next_token` of the previous page's `meta`. What identifies an answer, `usernames`, `id` or `query`, is
 positional, and every other argument goes by name. A task sends its one request once, since X
 bills a read: no error is retried, and `RateLimitError.retry_after` says how many seconds to
 wait before the next call.

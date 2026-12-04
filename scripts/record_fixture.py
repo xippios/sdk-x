@@ -208,8 +208,9 @@ LISTS = {"715919216927322112": "XDevelopers"}
 
 Read from ``GET /2/users/2244994945/owned_lists`` (@XDevelopers) on the day that the List
 fixtures were recorded: the first of the three accounts read, it owned three public Lists. That
-answer was not kept, before ``get_users_owned_lists`` recorded the read. A List's members are
-other accounts, whose free text the rewrite replaces.
+answer was not kept; ``get_users_owned_lists/xdevelopers_ten`` holds the List since, among the
+Lists that @XDevelopers owns. A List's members are other accounts, whose free text the rewrite
+replaces.
 """
 
 PLACEHOLDERS = {
