@@ -7,8 +7,11 @@ are ``xippios.x.api``.
 
 from xippios.x._version import __version__
 from xippios.x.models import (
+    GetListsMembersResponse,
     GetListsPostsResponse,
+    GetPostsByIdsResponse,
     GetPostsCountsAllResponse,
+    GetPostsCountsRecentResponse,
     GetUsageResponse,
     GetUsersByUsernamesResponse,
     GetUsersPostsResponse,
@@ -21,7 +24,10 @@ from xippios.x.models import (
 )
 from xippios.x.tasks import (
     count_posts,
+    count_recent_posts,
+    get_list_members,
     get_list_posts,
+    get_posts,
     get_usage,
     get_user_posts,
     get_users,
@@ -29,8 +35,11 @@ from xippios.x.tasks import (
 )
 
 __all__ = [
+    "GetListsMembersResponse",
     "GetListsPostsResponse",
+    "GetPostsByIdsResponse",
     "GetPostsCountsAllResponse",
+    "GetPostsCountsRecentResponse",
     "GetUsageResponse",
     "GetUsersByUsernamesResponse",
     "GetUsersPostsResponse",
@@ -42,7 +51,10 @@ __all__ = [
     "User",
     "__version__",
     "count_posts",
+    "count_recent_posts",
+    "get_list_members",
     "get_list_posts",
+    "get_posts",
     "get_usage",
     "get_user_posts",
     "get_users",

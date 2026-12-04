@@ -23,7 +23,10 @@ of ``docs/upstream/pages/pricing.md`` in the snapshot that ``docs/upstream/FETCH
 0.005 USD a post and 0.010 USD a user returned, a List's posts and members counted as posts and
 users, 0.010 USD a ``GET /2/tweets/counts/all`` request and 0.005 USD a ``GET
 /2/tweets/counts/recent`` request; ``GET /2/usage/tweets`` has no price on the page; a 4xx bills
-nothing, and a resource read earlier in the same UTC day is not billed again. Core sends a
+nothing, and a resource read earlier in the same UTC day is not billed again. A page sent
+without ``max_results`` is counted at the OpenAPI document's default, 10 posts of the recent
+search and 100 posts or members of a List, and a user's posts, for which the document states no
+default, at its maximum, 100 (https://github.com/xippios/sdk-x/issues/72). Core sends a
 recording's request once, so a 5xx spends no second one.
 
 The accounts. Fixtures are recorded from @XDevelopers, @USDA and @FAO only (``ACCOUNTS``,
@@ -503,8 +506,10 @@ def estimate(wrapper: str, params: dict[str, str], *, wrong_key: bool) -> tuple[
         posts = len(_csv(params.get("ids")))
     elif wrapper == "get_lists_posts":
         posts = int(params.get("max_results", "100"))  # the document's default
+    elif wrapper == "get_users_posts":
+        posts = int(params.get("max_results", "100"))  # no default stated: the document's maximum
     else:
-        posts = int(params.get("max_results", "10"))
+        posts = int(params.get("max_results", "10"))  # the document's default
     cost = posts * PRICE_POST
     for expansion in sorted(expansions):
         if expansion in ("referenced_posts", "referenced_tweets.id"):

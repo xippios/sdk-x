@@ -23,9 +23,9 @@ src/xippios/x/
                    get_posts_counts_recent, get_lists_posts, get_lists_members and get_usage;
                    _query, which turns an argument into the text that X takes and refuses one
                    outside the document's bounds
-  tasks.py         also the fields that the tasks ask for, USER_FIELDS, USER_EXPANSIONS,
-                   POST_FIELDS and USAGE_FIELDS, and the longest queries that they send,
-                   SEARCH_QUERY_LIMIT and COUNTS_QUERY_LIMIT
+  tasks.py         also the fields that the tasks ask for, USER_FIELDS, MEMBER_FIELDS,
+                   USER_EXPANSIONS, POST_FIELDS and USAGE_FIELDS, and the longest queries that
+                   they send, SEARCH_QUERY_LIMIT, COUNTS_QUERY_LIMIT and RECENT_COUNTS_QUERY_LIMIT
 scripts/
   record_fixture.py  the recorder, on core's record: it refuses before the request what could
                    bring in another account's content, prints what the request may cost, and
