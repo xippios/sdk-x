@@ -15,7 +15,7 @@ Two changes of 0.4.0 left those figures behind. `get_posts` became a fourth post
 (https://github.com/xippios/sdk-x/issues/21, in https://github.com/xippios/sdk-x/pull/88). The
 fields of https://github.com/xippios/sdk-x/issues/24 make a post about 125 bytes longer, so 100
 posts no longer fit 128,000 bytes. https://github.com/xippios/sdk-x/pull/90 raised the cap to
-140,000 bytes in https://github.com/xippios/sdk-x/commit/cadca065d72711d83911d7963e16d8169b4453b5,
+140,000 bytes in [cadca06](https://github.com/xippios/sdk-x/commit/cadca065d72711d83911d7963e16d8169b4453b5),
 and `MCP_CAPS` has held it since, without a change of the record. The conventions check on the
 range of 0.4.0 found the gap (finding 4,
 https://github.com/xippios/sdk-x/pull/94#issuecomment-7419407574;
