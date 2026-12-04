@@ -107,10 +107,10 @@ def unrewritten(fixture: Fixture) -> tuple[Fixture, list[str]]:
 
 
 def test_every_recorded_fixture_passes_the_step_unchanged(recorder: ModuleType) -> None:
-    """The 36 recorded fixtures hold placeholders where X sent text, which the step leaves and
+    """The 38 recorded fixtures hold placeholders where X sent text, which the step leaves and
     does not call replaced: core would find each of them and refuse the write."""
     paths = sorted(FIXTURES.glob("*/*.json"))
-    assert len(paths) == 36
+    assert len(paths) == 38
     for path in paths:
         fixture = load_fixture(path)
         step = recorder.step(path.parent.name, unknown=path.stem == "unknown_id")
@@ -135,7 +135,7 @@ def test_the_rewrite_gives_every_recorded_body_back(recorder: ModuleType) -> Non
         assert sorted(replaced) == sorted(made_up), path.stem
         after = stepped(recorder, path.parent.name, fixture)
         assert after.response.body == recorded.response.body, path.stem
-    assert rewritten == 16
+    assert rewritten == 17
 
 
 def test_the_rewrite_keeps_what_names_the_three_accounts(recorder: ModuleType) -> None:
@@ -423,8 +423,12 @@ def test_the_step_refuses_a_fixture_over_the_cap(recorder: ModuleType) -> None:
 
 
 def test_the_lists_are_owned_by_the_three_accounts(recorder: ModuleType) -> None:
+    """Each List of ``LISTS`` is among those that its owner's recorded ``owned_lists`` holds,
+    ``get_users_owned_lists/xdevelopers_ten`` for @XDevelopers."""
     assert recorder.LISTS == {LIST_ID: "XDevelopers"}
     assert set(recorder.LISTS.values()) <= set(recorder.ACCOUNTS)
+    owned = json.loads(loaded("get_users_owned_lists", "xdevelopers_ten").response.body)
+    assert set(recorder.LISTS) <= {item["id"] for item in owned["data"]}
 
 
 def test_the_three_accounts_ids_come_from_the_recorded_answers(recorder: ModuleType) -> None:

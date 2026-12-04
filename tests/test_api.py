@@ -1,9 +1,10 @@
-"""Replay tests for the nine endpoint wrappers (layer 1), one per recorded case.
+"""Replay tests for the thirteen endpoint wrappers (layer 1), one per recorded case.
 
 The fixtures were recorded on 2026-10-29 and 2026-12-04 from @XDevelopers, @USDA and @FAO and
 from a List @XDevelopers owns, with the free text rewritten by the recorder
 (``scripts/record_fixture.py``), so every ``text`` and ``description`` reads as its
-placeholder, and so do the ``name``, ``username`` and ``location`` of the List's members.
+placeholder, and so do the ``name``, ``username`` and ``location`` of the List's members and
+the ``name`` of every List; the credit balance's figures are the recorder's invented ones.
 Each test calls the wrapper with the parameters the fixture was recorded with, compares
 what was sent with ``sent_query`` and reads the page, the ``payload`` of core's ``Answer``; a
 page is dumped with ``dump_upstream`` and read back to the same model.
@@ -17,6 +18,7 @@ import json
 import re
 from collections.abc import Awaitable, Callable
 from datetime import UTC, date, datetime, timedelta, timezone
+from decimal import Decimal
 from enum import StrEnum
 from pathlib import Path
 from typing import Any
@@ -46,8 +48,11 @@ from xippios.x.models import (
     GetPostsByIdsResponse,
     GetPostsCountsAllResponse,
     GetPostsCountsRecentResponse,
+    GetUsageCreditsResponse,
     GetUsageResponse,
+    GetUsersByIdsResponse,
     GetUsersByUsernamesResponse,
+    GetUsersOwnedListsResponse,
     GetUsersPostsResponse,
     Granularity,
     ListExpansion,
@@ -97,6 +102,9 @@ MEMBER_USER_FIELDS = [field for field in TASK_USER_FIELDS if field is not UserFi
 ACCOUNTS = {"2244994945": "XDevelopers", "61853389": "USDA", "19649135": "FAO"}
 START = datetime(2026, 7, 31, tzinfo=UTC)
 LIST_ID = "715919216927322112"
+XDEVELOPERS = "2244994945"
+UNKNOWN = "9000000000000000000"
+"""The id of no user and of no List, which the recordings of an unknown id send."""
 """The List of @XDevelopers' the List fixtures are recorded from (``record_fixture.LISTS``)."""
 RECENT = ["2114879022433800258", "2115806101480337475", "2115789000682180921"]
 """The most recent post of each of the three accounts at the recording of 2026-10-29."""
@@ -171,6 +179,19 @@ def required(call: Callable[..., Any]) -> dict[str, Any]:
             "seven_days",
             lambda: api.get_usage(days=7, usage_fields=list(UsageField)),
         ),
+        (
+            "get_users_by_ids",
+            "three_accounts",
+            lambda: api.get_users_by_ids(list(ACCOUNTS), user_fields=TASK_USER_FIELDS),
+        ),
+        (
+            "get_users_owned_lists",
+            "xdevelopers_ten",
+            lambda: api.get_users_owned_lists(
+                XDEVELOPERS, max_results=10, list_fields=list(ListField)
+            ),
+        ),
+        ("get_usage_credits", "balance", lambda: api.get_usage_credits()),
     ],
     ids=lambda value: value if isinstance(value, str) else "",
 )
@@ -180,8 +201,9 @@ async def test_a_wrapper_returns_the_page_with_the_time_it_arrived(
     case: str,
     call: Callable[[], Awaitable[Answer[BaseModel]]],
 ) -> None:
-    """Each of the nine returns core's ``Answer``: the model and the time of the one answer,
-    which a task gives its ``meta`` (conventions §4)."""
+    """Each wrapper that a recording answers with a page, all but ``get_users_followed_lists``,
+    returns core's ``Answer``: the model and the time of the one answer, which a task gives its
+    ``meta`` (conventions §4)."""
     route = replay_fixture(wrapper, case)
     before = datetime.now(UTC)
     answer = await call()
@@ -937,6 +959,98 @@ async def test_usage(replay_fixture: ReplayFixture) -> None:
     assert [app.usage_result_count for app in usage.daily_client_app_usage] == [0, 1]
     assert usage.daily_client_app_usage[0].usage is None
     assert GetUsageResponse.model_validate(answer.dump_upstream()) == answer
+
+
+async def test_usage_credits(replay_fixture: ReplayFixture) -> None:
+    """The credit balance in the document's shape, its figures the recorder's invented ones that
+    keep the document's sums: the free balance the sum of the grants, the total the prepaid and
+    the free balance; each read as ``Decimal`` (https://github.com/xippios/sdk-x/issues/26)."""
+    route = replay_fixture("get_usage_credits", "balance")
+    answer = (await api.get_usage_credits()).payload
+    assert sent_query(route) == {}
+    assert httpx.URL(sent_urls(route)[-1]).path == "/2/usage/credits"
+    assert answer.errors is None
+    balance = answer.data
+    assert balance is not None
+    figures = [balance.total_balance, balance.prepaid_balance, balance.free_balance]
+    assert all(isinstance(figure, Decimal) for figure in figures)
+    assert balance.free_balance == sum(grant.amount for grant in balance.free_grants)
+    assert balance.total_balance == balance.prepaid_balance + balance.free_balance
+    assert all(grant.expires_at is not None for grant in balance.free_grants)
+    assert GetUsageCreditsResponse.model_validate(answer.dump_upstream()) == answer
+
+
+async def test_users_by_ids(replay_fixture: ReplayFixture) -> None:
+    """The three accounts by id, in the order of the ids, with the tasks' user fields; their
+    descriptions rewritten, their names, usernames, places and links as sent
+    (https://github.com/xippios/sdk-x/issues/79)."""
+    route = replay_fixture("get_users_by_ids", "three_accounts")
+    page = (await api.get_users_by_ids(list(ACCOUNTS), user_fields=TASK_USER_FIELDS)).payload
+    assert sent_query(route) == recorded("get_users_by_ids", "three_accounts")
+    assert httpx.URL(sent_urls(route)[-1]).path == "/2/users"
+    assert page.data is not None
+    assert {user.id: user.username for user in page.data} == ACCOUNTS
+    assert [user.id for user in page.data] == list(ACCOUNTS)
+    assert {user.description for user in page.data} == {DESCRIPTION}
+    assert all(user.public_metrics is not None and user.url for user in page.data)
+    assert page.errors is None
+    assert GetUsersByIdsResponse.model_validate(page.dump_upstream()) == page
+
+
+async def test_users_owned_lists(replay_fixture: ReplayFixture) -> None:
+    """The three Lists that @XDevelopers owns, the List fixtures' own among them, on one page,
+    each with every ``list.fields`` value, its ``name`` and ``description`` rewritten and its ids,
+    time, counts and flag as sent; no ``owner_id``, which X sends only with the expansion
+    (https://github.com/xippios/sdk-x/issues/27)."""
+    route = replay_fixture("get_users_owned_lists", "xdevelopers_ten")
+    page = (
+        await api.get_users_owned_lists(XDEVELOPERS, max_results=10, list_fields=list(ListField))
+    ).payload
+    assert sent_query(route) == recorded("get_users_owned_lists", "xdevelopers_ten")
+    assert httpx.URL(sent_urls(route)[-1]).path == f"/2/users/{XDEVELOPERS}/owned_lists"
+    assert page.data is not None
+    assert page.meta is not None
+    assert len(page.data) == page.meta.result_count == 3
+    assert page.meta.next_token is None
+    assert LIST_ID in {item.id for item in page.data}
+    assert {(item.name, item.description) for item in page.data} == {
+        ("[name rewritten]", DESCRIPTION)
+    }
+    assert all(item.created_at is not None for item in page.data)
+    assert all(item.follower_count is not None and item.member_count for item in page.data)
+    assert {item.private for item in page.data} == {False}
+    assert {item.owner_id for item in page.data} == {None}
+    assert GetUsersOwnedListsResponse.model_validate(page.dump_upstream()) == page
+
+
+async def test_users_owned_lists_unknown_id(replay_fixture: ReplayFixture) -> None:
+    """An id without a User is an HTTP 200 with a problem and no ``data``: the page."""
+    route = replay_fixture("get_users_owned_lists", "unknown_id")
+    page = (
+        await api.get_users_owned_lists(UNKNOWN, max_results=10, list_fields=list(ListField))
+    ).payload
+    assert sent_query(route) == recorded("get_users_owned_lists", "unknown_id")
+    assert page.data is None
+    assert page.errors is not None
+    (problem,) = page.errors
+    assert problem.type == "https://api.x.com/2/problems/resource-not-found"
+    assert (problem.parameter, problem.resource_id, problem.resource_type) == (
+        "id",
+        UNKNOWN,
+        "user",
+    )
+
+
+async def test_users_followed_lists_is_refused(replay_fixture: ReplayFixture) -> None:
+    """X's 403 to the Lists that @XDevelopers follows, ``client-not-enrolled``, reaches the caller
+    as ``AuthError`` (https://github.com/xippios/sdk-x/issues/92)."""
+    route = replay_fixture("get_users_followed_lists", "xdevelopers_five")
+    with pytest.raises(AuthError) as raised:
+        await api.get_users_followed_lists(XDEVELOPERS, max_results=5, list_fields=list(ListField))
+    assert raised.value.status == 403
+    assert f"GET /2/users/{XDEVELOPERS}/followed_lists" in str(raised.value)
+    assert sent_query(route) == recorded("get_users_followed_lists", "xdevelopers_five")
+    assert route.call_count == 1
 
 
 @pytest.mark.parametrize(
