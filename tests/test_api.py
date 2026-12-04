@@ -1323,6 +1323,15 @@ def test_an_enumeration_names_the_document_it_comes_from() -> None:
         assert named in " ".join((kind.__doc__ or "").split()), kind.__name__
 
 
+def test_an_enumerations_docstring_holds_no_maintainers_note() -> None:
+    """The adapters publish each docstring in a tool's schema, so it names the values and their
+    document alone, and a maintainers' reason with its citation stands in a comment beside the
+    member (sdk-core conventions §8; https://github.com/xippios/sdk-x/issues/103)."""
+    for kind in {kind for kind, _ in VALUE_SETS}:
+        text = " ".join((kind.__doc__ or "").split())
+        assert not re.search(r"conventions|ADR-|github\.com|OBSERVED", text), kind.__name__
+
+
 def test_a_model_has_every_field_of_its_schema() -> None:
     """``models.py`` promises each field that the document gives an object: the answer to a value
     of ``user.fields`` without one would be billed and then dropped, since a model ignores what
