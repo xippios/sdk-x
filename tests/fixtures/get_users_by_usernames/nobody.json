@@ -1,0 +1,97 @@
+{
+  "recorded_at": "2026-12-04T11:18:35.178042Z",
+  "request": {
+    "body": null,
+    "body_base64": false,
+    "content_type": null,
+    "method": "GET",
+    "url": "https://api.x.com/2/users/by?usernames=xippiosnouser01&user.fields=created_at%2Cdescription%2Clocation%2Cprotected%2Cpublic_metrics%2Cverified_type%2Curl"
+  },
+  "response": {
+    "body": "{\"errors\":[{\"detail\":\"Could not find user with usernames: [xippiosnouser01].\",\"parameter\":\"usernames\",\"resource_id\":\"xippiosnouser01\",\"resource_type\":\"user\",\"title\":\"Not Found Error\",\"type\":\"https://api.x.com/2/problems/resource-not-found\",\"value\":\"xippiosnouser01\"}]}",
+    "body_base64": false,
+    "headers": [
+      [
+        "date",
+        "Fri, 04 Dec 2026 11:18:35 GMT"
+      ],
+      [
+        "content-type",
+        "application/json; charset=utf-8"
+      ],
+      [
+        "perf",
+        "7402827104"
+      ],
+      [
+        "server",
+        "cloudflare envoy"
+      ],
+      [
+        "api-version",
+        "2.175"
+      ],
+      [
+        "cache-control",
+        "no-cache, no-store, max-age=0"
+      ],
+      [
+        "x-access-level",
+        "read"
+      ],
+      [
+        "x-frame-options",
+        "SAMEORIGIN"
+      ],
+      [
+        "x-xss-protection",
+        "0"
+      ],
+      [
+        "x-rate-limit-limit",
+        "2000"
+      ],
+      [
+        "x-rate-limit-reset",
+        "1796384007"
+      ],
+      [
+        "content-disposition",
+        "attachment; filename=json.json"
+      ],
+      [
+        "x-content-type-options",
+        "nosniff"
+      ],
+      [
+        "x-rate-limit-remaining",
+        "1998"
+      ],
+      [
+        "x-response-time",
+        "46"
+      ],
+      [
+        "strict-transport-security",
+        "max-age=631138519; includeSubdomains"
+      ],
+      [
+        "x-served-by",
+        "t4_a"
+      ],
+      [
+        "vary",
+        "accept-encoding"
+      ],
+      [
+        "cf-cache-status",
+        "DYNAMIC"
+      ],
+      [
+        "alt-svc",
+        "h3=\":443\"; ma=86400"
+      ]
+    ],
+    "status": 200
+  }
+}

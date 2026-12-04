@@ -27,10 +27,38 @@ A request without it is answered in the guides' names: `most_recent_tweet_id`, `
 request gets.
 
 Probe: 2026-10-29, `GET /2/users/by` with `expansions=most_recent_post_id`, without `post.fields`
-and with it; samples `tests/fixtures/get_users_by_usernames/three_accounts.json` and
+and with it, the second again on 2026-12-04 with the fields of
+https://github.com/xippios/sdk-x/issues/24; samples
+`tests/fixtures/get_users_by_usernames/three_accounts.json` and
 `tests/fixtures/get_users_by_usernames/xdevelopers_post_fields.json`. The other operations agree,
 as `tests/fixtures/get_lists_members/xdevelopers_list_ten.json` without it and
 `tests/fixtures/get_users_posts/usda_ten.json` with it.
+
+### The author, the reply and the reference are taken in post.fields
+
+The OpenAPI document lists `author_id`, `in_reply_to_user_id` and `referenced_posts` among the
+expansions of a post and not among the values of `post.fields`, though its `Post` has the three
+fields. X takes them in `post.fields` all the same, and answers each post with its `author_id`, a
+reply with its `in_reply_to_user_id` and a `replied_to` reference, and a repost or a quote with
+its reference, each an id and a type, with no object in `includes`. The guide on fields writes them
+in `tweet.fields`.
+
+Probe: 2026-12-04, `GET /2/users/{id}/tweets` of @USDA with the four fields
+`author_id,in_reply_to_user_id,referenced_posts,note_post` beside the tasks' others in
+`post.fields`, answered with HTTP 200, and the recordings that followed with the same fields;
+samples `tests/fixtures/get_users_posts/usda_ten.json`,
+`tests/fixtures/get_users_posts/xdevelopers_hundred.json` and
+`tests/fixtures/search_posts_recent/usda_conversation.json`.
+
+### A repost is referenced as reposted
+
+The document gives the type of a reference as one of `retweeted`, `quoted` and `replied_to`. X
+types a repost `reposted`, in each answer to a request with `post.fields`.
+
+Probe: 2026-12-04, the requests of the note above; samples
+`tests/fixtures/get_users_posts/usda_ten.json`, whose page holds one repost, and
+`tests/fixtures/get_users_posts/xdevelopers_hundred.json`, whose page of 100 holds 58 reposts, 29
+replies and 5 quotes.
 
 ### The post counts answer in the names of the guides
 
@@ -51,7 +79,8 @@ writes `referenced_tweets.id` and `referenced_tweets`.
 Probe: 2026-10-29, `GET /2/tweets` with three ids, `post.fields` and
 `expansions=referenced_posts`. The answer is no fixture, since it brought another account's post:
 https://github.com/xippios/sdk-x/pull/4 recorded the same ids again the same day without the
-expansion, as `tests/fixtures/get_posts_by_ids/most_recent_three.json`.
+expansion, and they were recorded once more on 2026-12-04 with the field `referenced_posts` in
+its place, as `tests/fixtures/get_posts_by_ids/most_recent_three.json`.
 
 ## Answers
 
@@ -63,8 +92,24 @@ find list with id: [<id>].`. The page on errors documents a 404 for a resource t
 exist, and problems in a 200 only beside the `data` of the resources found.
 
 Probe: 2026-10-29, `GET /2/users/{id}/tweets` and `GET /2/lists/{id}/tweets` with the id
-9000000000000000000; samples `tests/fixtures/get_users_posts/unknown_id.json` and
-`tests/fixtures/get_lists_posts/unknown_id.json`.
+9000000000000000000, the first again on 2026-12-04 with the fields of
+https://github.com/xippios/sdk-x/issues/24; samples `tests/fixtures/get_users_posts/unknown_id.json`
+and `tests/fixtures/get_lists_posts/unknown_id.json`.
+
+### The text of a long post is cut
+
+The document calls `note_post` "The full content of the Post" and says nothing of `text` beside
+it. X sends `note_post` for a long post, and its `text` then holds the beginning: in 18 such posts
+`text` held 278 to 311 characters, as Python counts them, and `note_post` 282 to 1,926, in three
+of them as many as `text`. Posts without `note_post` held up to 302 characters, so 280 as Python
+counts them is no bound of `text`. A `note_post` carries its own hashtags, mentions and URLs in
+`entities`.
+
+Probe: 2026-12-04, the recordings with `note_post` in `post.fields`: the lengths are those that
+the recorder printed before its rewrite, which the samples do not keep; samples
+`tests/fixtures/get_users_posts/usda_ten.json`,
+`tests/fixtures/search_posts_recent/usda_ten_page_2.json` and
+`tests/fixtures/get_lists_posts/xdevelopers_list_ten.json`, whose page holds the post of 1,926.
 
 ### A refused parameter is explained in errors and not in the detail
 
@@ -91,10 +136,11 @@ An edited post has one id for each version, and each version carries the whole
 `edit_history_post_ids`. The recent search returns the earlier versions as posts of their own,
 beside the last one. The posts of a user hold the last version alone.
 
-Probe: 2026-10-29, `GET /2/tweets/search/recent` with the query `from:USDA`, whose page holds
-2115805884466995409 beside 2115806101480337475, and `GET /2/users/{id}/tweets` of the same
-account, whose page holds the second alone; samples
-`tests/fixtures/search_posts_recent/usda_ten.json` and `tests/fixtures/get_users_posts/usda_ten.json`.
+Probe: 2026-10-29, `GET /2/tweets/search/recent` with the query `from:USDA` and `GET
+/2/users/{id}/tweets` of the same account; again on 2026-12-04, whose search page holds
+2128530701696082035 and 2128530567272464417 beside 2128530893597811094, and whose page of the
+user's posts holds the last alone; samples `tests/fixtures/search_posts_recent/usda_ten.json` and
+`tests/fixtures/get_users_posts/usda_ten.json`.
 
 ### The buckets of a page of counts run oldest first
 
@@ -107,10 +153,13 @@ of a day. `total_tweet_count` is the sum of the page and not of the query.
 
 Probe: 2026-10-29, `GET /2/tweets/counts/all` with `granularity=day` and
 `start_time=2026-07-31T00:00:00Z`; samples `tests/fixtures/get_posts_counts_all/usda_by_day.json`,
-answered at 15:44:23 UTC, whose last bucket ends at 15:44:13,
-`tests/fixtures/get_posts_counts_all/usda_by_day_page_2.json` and
+answered at 15:44:23 UTC, whose last bucket ends at 15:44:13, and
 `tests/fixtures/get_posts_counts_all/usda_originals_by_day.json`, answered at 15:44:41, whose last
-bucket ends at 15:44:31.
+bucket ends at 15:44:31. Again on 2026-12-04 with `granularity=hour` and
+`start_time=2026-10-25T00:00:00Z`: a page of 744 buckets from 2026-11-03T12:00:00Z that ends ten
+seconds before X answered, and its `next_token` the 228 buckets before it, to the start time;
+samples `tests/fixtures/get_posts_counts_all/usda_by_hour.json` and
+`tests/fixtures/get_posts_counts_all/usda_by_hour_page_2.json`.
 
 ### Archive counts without a start time return the newest page
 

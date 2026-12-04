@@ -1,19 +1,19 @@
 {
-  "recorded_at": "2026-10-29T16:43:54.374461Z",
+  "recorded_at": "2026-12-04T11:18:27.546697Z",
   "request": {
     "body": null,
     "body_base64": false,
     "content_type": null,
     "method": "GET",
-    "url": "https://api.x.com/2/tweets?ids=2114879022433800258%2C2115806101480337475%2C2115789000682180921&post.fields=created_at%2Clang%2Cpublic_metrics%2Cconversation_id"
+    "url": "https://api.x.com/2/tweets?ids=2114879022433800258%2C2115806101480337475%2C2115789000682180921&post.fields=created_at%2Clang%2Cpublic_metrics%2Cconversation_id%2Cauthor_id%2Cin_reply_to_user_id%2Creferenced_posts%2Cnote_post"
   },
   "response": {
-    "body": "{\"data\":[{\"conversation_id\":\"2114879022433800258\",\"created_at\":\"2026-10-27T00:37:06.000Z\",\"edit_history_post_ids\":[\"2114879022433800258\"],\"id\":\"2114879022433800258\",\"lang\":\"en\",\"public_metrics\":{\"bookmark_count\":334,\"impression_count\":74367,\"like_count\":991,\"quote_count\":21,\"reply_count\":96,\"repost_count\":55},\"text\":\"[text rewritten]\"},{\"conversation_id\":\"2115806101480337475\",\"created_at\":\"2026-10-29T14:00:59.000Z\",\"edit_history_post_ids\":[\"2115805884466995409\",\"2115806101480337475\"],\"id\":\"2115806101480337475\",\"lang\":\"en\",\"public_metrics\":{\"bookmark_count\":4,\"impression_count\":5282,\"like_count\":38,\"quote_count\":2,\"reply_count\":5,\"repost_count\":7},\"text\":\"[text rewritten]\"},{\"conversation_id\":\"2115789000682180921\",\"created_at\":\"2026-10-29T12:53:01.000Z\",\"edit_history_post_ids\":[\"2115789000682180921\"],\"id\":\"2115789000682180921\",\"lang\":\"en\",\"public_metrics\":{\"bookmark_count\":0,\"impression_count\":1841,\"like_count\":7,\"quote_count\":0,\"reply_count\":1,\"repost_count\":1},\"text\":\"[text rewritten]\"}],\"meta\":{\"result_count\":3}}",
+    "body": "{\"data\":[{\"author_id\":\"2244994945\",\"conversation_id\":\"2114879022433800258\",\"created_at\":\"2026-10-27T00:37:06.000Z\",\"edit_history_post_ids\":[\"2114879022433800258\"],\"id\":\"2114879022433800258\",\"lang\":\"en\",\"public_metrics\":{\"bookmark_count\":325,\"impression_count\":83406,\"like_count\":995,\"quote_count\":22,\"reply_count\":96,\"repost_count\":52},\"referenced_posts\":[{\"id\":\"2114868620933333409\",\"type\":\"quoted\"}],\"text\":\"[text rewritten]\"},{\"author_id\":\"61853389\",\"conversation_id\":\"2115806101480337475\",\"created_at\":\"2026-10-29T14:00:59.000Z\",\"edit_history_post_ids\":[\"2115805884466995409\",\"2115806101480337475\"],\"id\":\"2115806101480337475\",\"lang\":\"en\",\"note_post\":{\"entities\":{\"mentions\":[{\"end\":125,\"id\":\"1886776365673803776\",\"start\":114,\"username\":\"[username rewritten]\"},{\"end\":193,\"id\":\"1879650942410481666\",\"start\":187,\"username\":\"[username rewritten]\"}],\"urls\":[{\"display_url\":\"[url rewritten]\",\"end\":328,\"expanded_url\":\"[url rewritten]\",\"start\":305,\"url\":\"[url rewritten]\"}]},\"text\":\"[text rewritten]\"},\"public_metrics\":{\"bookmark_count\":10,\"impression_count\":14869,\"like_count\":97,\"quote_count\":4,\"reply_count\":11,\"repost_count\":18},\"text\":\"[text rewritten]\"},{\"author_id\":\"19649135\",\"conversation_id\":\"2115789000682180921\",\"created_at\":\"2026-10-29T12:53:01.000Z\",\"edit_history_post_ids\":[\"2115789000682180921\"],\"id\":\"2115789000682180921\",\"lang\":\"en\",\"public_metrics\":{\"bookmark_count\":2,\"impression_count\":3365,\"like_count\":21,\"quote_count\":1,\"reply_count\":1,\"repost_count\":7},\"text\":\"[text rewritten]\"}],\"meta\":{\"result_count\":3}}",
     "body_base64": false,
     "headers": [
       [
         "date",
-        "Thu, 29 Oct 2026 16:43:54 GMT"
+        "Fri, 04 Dec 2026 11:18:29 GMT"
       ],
       [
         "content-type",
@@ -29,7 +29,7 @@
       ],
       [
         "api-version",
-        "2.173"
+        "2.175"
       ],
       [
         "cache-control",
@@ -44,10 +44,6 @@
         "SAMEORIGIN"
       ],
       [
-        "x-transaction-id",
-        "1bccf1358a25d08c"
-      ],
-      [
         "x-xss-protection",
         "0"
       ],
@@ -57,7 +53,7 @@
       ],
       [
         "x-rate-limit-reset",
-        "1793293134"
+        "1796384008"
       ],
       [
         "content-disposition",
@@ -72,20 +68,8 @@
         "3499"
       ],
       [
-        "set-cookie",
-        "REDACTED"
-      ],
-      [
-        "set-cookie",
-        "REDACTED"
-      ],
-      [
         "x-response-time",
-        "61"
-      ],
-      [
-        "origin-cf-ray",
-        "a523a44f8d25273b-ATL"
+        "73"
       ],
       [
         "strict-transport-security",
@@ -104,8 +88,8 @@
         "DYNAMIC"
       ],
       [
-        "cf-ray",
-        "a523a44f8d25273b-ZRH"
+        "alt-svc",
+        "h3=\":443\"; ma=86400"
       ]
     ],
     "status": 200

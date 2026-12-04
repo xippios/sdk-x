@@ -1,7 +1,7 @@
 """Replay tests for the nine endpoint wrappers (layer 1), one per recorded case.
 
-The fixtures were recorded on 2026-10-29 from @XDevelopers, @USDA and @FAO and from a List
-@XDevelopers owns, with the free text rewritten by the recorder
+The fixtures were recorded on 2026-10-29 and 2026-12-04 from @XDevelopers, @USDA and @FAO and
+from a List @XDevelopers owns, with the free text rewritten by the recorder
 (``scripts/record_fixture.py``), so every ``text`` and ``description`` reads as its
 placeholder, and so do the ``name``, ``username`` and ``location`` of the List's members.
 Each test calls the wrapper with the parameters the fixture was recorded with, compares
@@ -51,6 +51,7 @@ from xippios.x.models import (
     Granularity,
     PostExpansion,
     PostField,
+    PostReferencedPost,
     PostWithheldScope,
     ReferencedPostType,
     SearchPostsRecentResponse,
@@ -80,7 +81,14 @@ TASK_POST_FIELDS = [
     PostField.LANG,
     PostField.PUBLIC_METRICS,
     PostField.CONVERSATION_ID,
+    PostField.AUTHOR_ID,
+    PostField.IN_REPLY_TO_USER_ID,
+    PostField.REFERENCED_POSTS,
+    PostField.NOTE_POST,
 ]
+EARLIER_POST_FIELDS = TASK_POST_FIELDS[:4]
+"""The post fields of the fixtures recorded before the four of
+https://github.com/xippios/sdk-x/issues/24, ``xdevelopers_ten`` and ``fao_ten``."""
 MEMBER_USER_FIELDS = [field for field in TASK_USER_FIELDS if field is not UserField.URL]
 """The tasks' user fields but ``url``, which the recorder refuses for a List's members."""
 ACCOUNTS = {"2244994945": "XDevelopers", "61853389": "USDA", "19649135": "FAO"}
@@ -88,7 +96,9 @@ START = datetime(2026, 7, 31, tzinfo=UTC)
 LIST_ID = "715919216927322112"
 """The List of @XDevelopers' the List fixtures are recorded from (``record_fixture.LISTS``)."""
 RECENT = ["2114879022433800258", "2115806101480337475", "2115789000682180921"]
-"""The most recent post of each of the three accounts at recording."""
+"""The most recent post of each of the three accounts at the recording of 2026-10-29."""
+CONVERSATION = "2128575426490441855"
+"""The post of @USDA's that started the conversation recorded on 2026-12-04."""
 
 
 def recorded(wrapper: str, case: str) -> dict[str, str]:
@@ -102,13 +112,6 @@ def required(call: Callable[..., Any]) -> dict[str, Any]:
         for name, parameter in inspect.signature(call).parameters.items()
         if parameter.default is parameter.empty
     }
-
-
-def without_token(query: dict[str, str]) -> dict[str, str]:
-    """``query`` without ``next_token``: the two page-2 fixtures were recorded while core's
-    rule took it for a credential, so their recorded query reads it ``REDACTED``. It goes
-    with the recording of https://github.com/xippios/sdk-x/issues/31."""
-    return {name: value for name, value in query.items() if name != "next_token"}
 
 
 @pytest.mark.parametrize(
@@ -239,15 +242,16 @@ async def test_users_by_usernames_answered_in_the_documents_names(
     assert page.data is not None
     (user,) = page.data
     assert user.public_metrics is not None
-    assert user.public_metrics.post_count == 4381
-    assert user.most_recent_post_id == "2114879022433800258"
+    assert user.public_metrics.post_count == 4396
+    assert user.most_recent_post_id == "2128640866881318977"
     assert page.includes is not None
     assert page.includes.posts is not None
     (post,) = page.includes.posts
     assert post.id == user.most_recent_post_id
     assert post.public_metrics is not None
-    assert post.public_metrics.repost_count == 55
-    assert post.lang == "en"
+    assert post.public_metrics.repost_count == 0
+    assert post.lang == "qme"
+    assert (post.author_id, post.in_reply_to_user_id) == ("2244994945", "1716450569358098432")
     assert GetUsersByUsernamesResponse.model_validate(page.dump_upstream()) == page
 
 
@@ -294,7 +298,8 @@ async def test_users_by_usernames_refuses_a_long_username(replay_fixture: Replay
 
 async def test_posts_by_ids(replay_fixture: ReplayFixture) -> None:
     """With ``post.fields`` and no expansion X answers the three Posts alone, in the
-    document's names (``edit_history_post_ids``, ``repost_count``), and no ``includes``."""
+    document's names (``edit_history_post_ids``, ``repost_count``), each with its author, a quote
+    with its reference by id, and no ``includes``."""
     route = replay_fixture("get_posts_by_ids", "most_recent_three")
     page = (await api.get_posts_by_ids(RECENT, post_fields=TASK_POST_FIELDS)).payload
     assert sent_query(route) == recorded("get_posts_by_ids", "most_recent_three")
@@ -304,12 +309,16 @@ async def test_posts_by_ids(replay_fixture: ReplayFixture) -> None:
     first = page.data[0]
     assert first.created_at == datetime(2026, 10, 27, 0, 37, 6, tzinfo=UTC)
     assert first.conversation_id == first.id
-    assert all(post.referenced_posts is None for post in page.data)
+    assert [post.author_id for post in page.data] == ["2244994945", "61853389", "19649135"]
+    assert first.referenced_posts == [
+        PostReferencedPost(id="2114868620933333409", type=ReferencedPostType.QUOTED)
+    ]
+    assert page.data[1].referenced_posts is None
     assert page.includes is None
     assert page.errors is None
     assert page.data[1].edit_history_post_ids == ["2115805884466995409", "2115806101480337475"]
     assert page.data[1].public_metrics is not None
-    assert page.data[1].public_metrics.repost_count == 7
+    assert page.data[1].public_metrics.repost_count == 18
     assert {post.text for post in page.data} == {TEXT}
     assert page.meta is not None
     assert page.meta.result_count == 3
@@ -317,21 +326,19 @@ async def test_posts_by_ids(replay_fixture: ReplayFixture) -> None:
 
 
 @pytest.mark.parametrize(
-    ("case", "user_id", "count"),
+    ("case", "user_id", "count", "fields"),
     [
-        ("xdevelopers_ten", "2244994945", 10),
-        ("usda_ten", "61853389", 9),
-        ("fao_ten", "19649135", 10),
+        ("xdevelopers_ten", "2244994945", 10, EARLIER_POST_FIELDS),
+        ("usda_ten", "61853389", 7, TASK_POST_FIELDS),
+        ("fao_ten", "19649135", 10, EARLIER_POST_FIELDS),
     ],
 )
 async def test_users_posts(
-    replay_fixture: ReplayFixture, case: str, user_id: str, count: int
+    replay_fixture: ReplayFixture, case: str, user_id: str, count: int, fields: list[PostField]
 ) -> None:
-    """Ten posts asked for each account; @USDA's page held nine and a ``next_token``."""
+    """Ten posts asked for each account; @USDA's page held seven and a ``next_token``."""
     route = replay_fixture("get_users_posts", case)
-    page = (
-        await api.get_users_posts(user_id, max_results=10, post_fields=TASK_POST_FIELDS)
-    ).payload
+    page = (await api.get_users_posts(user_id, max_results=10, post_fields=fields)).payload
     assert sent_query(route) == recorded("get_users_posts", case)
     assert httpx.URL(sent_urls(route)[-1]).path == f"/2/users/{user_id}/tweets"
     assert page.data is not None
@@ -346,6 +353,82 @@ async def test_users_posts(
     assert all(post.public_metrics is not None and post.lang for post in page.data)
     assert {post.text for post in page.data} == {TEXT}
     assert GetUsersPostsResponse.model_validate(page.dump_upstream()) == page
+
+
+async def test_users_posts_of_a_hundred_with_the_four_fields(
+    replay_fixture: ReplayFixture,
+) -> None:
+    """A page of 100 posts of @XDevelopers' with the four fields of
+    https://github.com/xippios/sdk-x/issues/24: each post its author, each reply the user that it
+    answers, each reference its type and id, X's ``reposted`` read and dumped as the document's
+    ``retweeted``, and the long posts their whole text in ``note_post``, rewritten."""
+    route = replay_fixture("get_users_posts", "xdevelopers_hundred")
+    page = (
+        await api.get_users_posts("2244994945", max_results=100, post_fields=TASK_POST_FIELDS)
+    ).payload
+    assert sent_query(route) == recorded("get_users_posts", "xdevelopers_hundred")
+    assert page.data is not None
+    assert len(page.data) == 100
+    assert {post.author_id for post in page.data} == {"2244994945"}
+    replies = [post for post in page.data if post.in_reply_to_user_id]
+    assert len(replies) == 29
+    types = [ref.type for post in page.data for ref in post.referenced_posts or []]
+    assert types.count(ReferencedPostType.RETWEETED) == 58
+    assert types.count(ReferencedPostType.REPLIED_TO) == 29
+    assert types.count(ReferencedPostType.QUOTED) == 5
+    long_posts = [post for post in page.data if post.note_post is not None]
+    assert len(long_posts) == 2
+    assert all(post.note_post and post.note_post.text == TEXT for post in long_posts)
+    dumped = page.dump_upstream()
+    assert (
+        '"reposted"'
+        in load_fixture(
+            fixture_path(FIXTURES, "get_users_posts", "xdevelopers_hundred")
+        ).response.body
+    )
+    assert "reposted" not in json.dumps(dumped)
+    assert GetUsersPostsResponse.model_validate(dumped) == page
+
+
+async def test_users_posts_second_page(replay_fixture: ReplayFixture) -> None:
+    """``pagination_token`` leads to the ten posts before and goes out as X sent it, and the
+    page holds a ``previous_token`` back (https://github.com/xippios/sdk-x/issues/31)."""
+    first = load_fixture(fixture_path(FIXTURES, "get_users_posts", "usda_ten"))
+    meta = GetUsersPostsResponse.model_validate_json(first.response.body).meta
+    assert meta is not None
+    assert meta.next_token is not None
+    assert meta.oldest_id is not None
+    route = replay_fixture("get_users_posts", "usda_ten_page_2")
+    page = (
+        await api.get_users_posts(
+            "61853389",
+            max_results=10,
+            pagination_token=meta.next_token,
+            post_fields=TASK_POST_FIELDS,
+        )
+    ).payload
+    sent = sent_query(route)
+    assert sent == recorded("get_users_posts", "usda_ten_page_2")
+    assert sent["pagination_token"] == meta.next_token
+    assert page.data is not None
+    assert len(page.data) == 10
+    assert all(int(post.id) < int(meta.oldest_id) for post in page.data)
+    assert page.meta is not None
+    assert page.meta.previous_token
+    assert page.meta.next_token
+
+
+def test_a_repost_reads_as_the_documents_value() -> None:
+    """X's ``reposted`` is the document's ``retweeted``; any other value is refused
+    (``docs/upstream/OBSERVED.md``, "A repost is referenced as reposted").
+
+    ``{"id": "1", "type": ...}`` is an input of the test, not an answer from X.
+    """
+    assert ReferencedPostType("reposted") is ReferencedPostType.RETWEETED
+    reference = PostReferencedPost.model_validate({"id": "1", "type": "reposted"})
+    assert reference.dump_upstream() == {"id": "1", "type": "retweeted"}
+    with pytest.raises(ValueError, match="type"):
+        PostReferencedPost.model_validate({"id": "1", "type": "liked"})
 
 
 async def test_users_posts_unknown_id(replay_fixture: ReplayFixture) -> None:
@@ -387,26 +470,26 @@ async def test_posts_counts_all_by_day(replay_fixture: ReplayFixture) -> None:
 
 
 async def test_posts_counts_all_second_page(replay_fixture: ReplayFixture) -> None:
-    """``next_token`` leads to the 31 days before and goes out as given: X's cursors are
-    data (``_client.py``), which the fixture's recorded URL, older, does not show."""
-    first = load_fixture(fixture_path(FIXTURES, "get_posts_counts_all", "usda_by_day"))
+    """``next_token`` leads to the hours before the first page, to ``start_time``, and goes out
+    as X sent it: X's cursors are data (``_client.py``)."""
+    first = load_fixture(fixture_path(FIXTURES, "get_posts_counts_all", "usda_by_hour"))
     token = GetPostsCountsAllResponse.model_validate_json(first.response.body).meta
     assert token is not None
     assert token.next_token is not None
-    route = replay_fixture("get_posts_counts_all", "usda_by_day_page_2")
+    start = datetime(2026, 10, 25, tzinfo=UTC)
+    route = replay_fixture("get_posts_counts_all", "usda_by_hour_page_2")
     page = (
         await api.get_posts_counts_all(
-            "from:USDA", granularity=Granularity.DAY, start_time=START, next_token=token.next_token
+            "from:USDA", granularity=Granularity.HOUR, start_time=start, next_token=token.next_token
         )
     ).payload
     sent = sent_query(route)
-    assert without_token(sent) == without_token(
-        recorded("get_posts_counts_all", "usda_by_day_page_2")
-    )
+    assert sent == recorded("get_posts_counts_all", "usda_by_hour_page_2")
     assert sent["next_token"] == token.next_token
     assert page.data is not None
-    assert len(page.data) == 31
-    assert page.data[-1].end == datetime(2026, 9, 29, tzinfo=UTC)
+    assert len(page.data) == 228
+    assert page.data[0].start == start
+    assert page.data[-1].end == datetime(2026, 11, 3, 12, tzinfo=UTC)
     assert page.meta is not None
     assert page.meta.total_post_count == sum(bucket.post_count for bucket in page.data)
 
@@ -453,24 +536,17 @@ async def test_search_posts_recent(replay_fixture: ReplayFixture) -> None:
     assert times == sorted(times, reverse=True), "newest first"
     assert {post.text for post in page.data} == {TEXT}
     edited = {post.id: post.edit_history_post_ids for post in page.data}
-    assert (
-        edited["2115805884466995409"]
-        == edited["2115806101480337475"]
-        == [
-            "2115805884466995409",
-            "2115806101480337475",
-        ]
-    )
+    versions = ["2128530567272464417", "2128530701696082035", "2128530893597811094"]
+    assert [edited[version] for version in versions] == [versions] * 3
     assert page.data[0].public_metrics is not None
-    assert page.data[0].public_metrics.repost_count == 58
+    assert page.data[0].public_metrics.repost_count == 7
     assert page.includes is None
     assert page.errors is None
     assert SearchPostsRecentResponse.model_validate(page.dump_upstream()) == page
 
 
 async def test_search_posts_recent_second_page(replay_fixture: ReplayFixture) -> None:
-    """``next_token`` leads to the ten posts before and goes out as given, which the
-    fixture's recorded URL, older, does not show."""
+    """``next_token`` leads to the ten posts before and goes out as X sent it."""
     first = load_fixture(fixture_path(FIXTURES, "search_posts_recent", "usda_ten"))
     meta = SearchPostsRecentResponse.model_validate_json(first.response.body).meta
     assert meta is not None
@@ -483,7 +559,7 @@ async def test_search_posts_recent_second_page(replay_fixture: ReplayFixture) ->
         )
     ).payload
     sent = sent_query(route)
-    assert without_token(sent) == without_token(recorded("search_posts_recent", "usda_ten_page_2"))
+    assert sent == recorded("search_posts_recent", "usda_ten_page_2")
     assert sent["next_token"] == meta.next_token
     assert page.data is not None
     assert len(page.data) == 10
@@ -525,8 +601,10 @@ async def test_search_posts_recent_sends_the_documents_names(
 async def test_search_posts_recent_conversation(replay_fixture: ReplayFixture) -> None:
     """A conversation of @USDA's: the posts whose ``conversation_id`` is the id of the post
     that started it, that post among them, newest first; the replies' text rewritten, their
-    ids, times and metrics as sent (https://github.com/xippios/sdk-x/pull/8)."""
-    root = "2115806101480337475"
+    ids, times and metrics as sent (https://github.com/xippios/sdk-x/pull/8). Each post names
+    its author, and each reply the user and the post that it answers, one of them quoting it
+    too (https://github.com/xippios/sdk-x/issues/24)."""
+    root = CONVERSATION
     route = replay_fixture("search_posts_recent", "usda_conversation")
     page = (
         await api.search_posts_recent(
@@ -536,15 +614,28 @@ async def test_search_posts_recent_conversation(replay_fixture: ReplayFixture) -
     assert sent_query(route) == recorded("search_posts_recent", "usda_conversation")
     assert page.data is not None
     assert page.meta is not None
-    assert len(page.data) == page.meta.result_count == 10
+    assert len(page.data) == page.meta.result_count == 4
     assert {post.conversation_id for post in page.data} == {root}
     assert page.data[-1].id == page.meta.oldest_id == root
     times = [post.created_at for post in page.data if post.created_at is not None]
     assert times == sorted(times, reverse=True), "newest first"
     assert {post.text for post in page.data} == {TEXT}
     assert page.data[-1].public_metrics is not None
-    assert page.data[-1].public_metrics.reply_count == 7
-    assert page.meta.next_token
+    assert page.data[-1].public_metrics.reply_count == 2
+    assert page.meta.next_token is None
+    assert all(post.author_id for post in page.data)
+    assert page.data[-1].author_id == "61853389"
+    assert (page.data[-1].in_reply_to_user_id, page.data[-1].referenced_posts) == (None, None)
+    replies = page.data[:-1]
+    assert all(post.in_reply_to_user_id for post in replies)
+    assert all(
+        ReferencedPostType.REPLIED_TO in {ref.type for ref in post.referenced_posts or []}
+        for post in replies
+    )
+    assert page.data[1].referenced_posts == [
+        PostReferencedPost(id=root, type=ReferencedPostType.QUOTED),
+        PostReferencedPost(id=root, type=ReferencedPostType.REPLIED_TO),
+    ]
     assert page.includes is None
     assert SearchPostsRecentResponse.model_validate(page.dump_upstream()) == page
 
@@ -840,10 +931,29 @@ def own(path: str, name: str) -> list[str]:
     return found["schema"]["enum"]  # type: ignore[no-any-return]
 
 
+TAKEN_IN_POST_FIELDS = ["author_id", "in_reply_to_user_id", "referenced_posts"]
+"""Fields of the document's ``Post`` that ``PostFieldsParameter`` does not list and X takes in
+``post.fields`` (``docs/upstream/OBSERVED.md``, "The author, the reply and the reference are
+taken in post.fields")."""
+
+
+def test_the_post_fields_taken_beside_the_parameter_are_the_documents_too() -> None:
+    """Each is a field of the document's ``Post``, the parameter does not list it, and the
+    ``tweet.fields`` of the document's stream operations names it, ``referenced_posts`` in the
+    guides' spelling."""
+    parameters = DOCUMENT["paths"]["/2/tweets/firehose/stream"]["get"]["parameters"]
+    (fields,) = [parameter for parameter in parameters if parameter.get("name") == "tweet.fields"]
+    stream = fields["schema"]["items"]["enum"]
+    for name in TAKEN_IN_POST_FIELDS:
+        assert name in SCHEMAS["Post"]["properties"], name
+        assert name not in shared("PostFieldsParameter"), name
+        assert name.replace("_posts", "_tweets") in stream, name
+
+
 VALUE_SETS: list[tuple[type[StrEnum], list[str]]] = [
     (UserField, shared("UserFieldsParameter")),
     (UserExpansion, shared("UserExpansionsParameter")),
-    (PostField, shared("PostFieldsParameter")),
+    (PostField, [*shared("PostFieldsParameter"), *TAKEN_IN_POST_FIELDS]),
     (PostExpansion, shared("PostExpansionsParameter")),
     (UsageField, shared("UsageFieldsParameter")),
     (Granularity, own("/2/tweets/counts/all", "granularity")),

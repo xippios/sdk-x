@@ -104,10 +104,10 @@ def unrewritten(fixture: Fixture) -> tuple[Fixture, list[str]]:
 
 
 def test_every_recorded_fixture_passes_the_step_unchanged(recorder: ModuleType) -> None:
-    """The 24 recorded fixtures hold placeholders where X sent text, which the step leaves and
+    """The 30 recorded fixtures hold placeholders where X sent text, which the step leaves and
     does not call replaced: core would find each of them and refuse the write."""
     paths = sorted(FIXTURES.glob("*/*.json"))
-    assert len(paths) == 24
+    assert len(paths) == 30
     for path in paths:
         fixture = load_fixture(path)
         step = recorder.step(path.parent.name, unknown=path.stem == "unknown_id")
@@ -132,7 +132,7 @@ def test_the_rewrite_gives_every_recorded_body_back(recorder: ModuleType) -> Non
         assert sorted(replaced) == sorted(made_up), path.stem
         after = stepped(recorder, path.parent.name, fixture)
         assert after.response.body == recorded.response.body, path.stem
-    assert rewritten == 12
+    assert rewritten == 14
 
 
 def test_the_rewrite_keeps_what_names_the_three_accounts(recorder: ModuleType) -> None:
@@ -544,7 +544,8 @@ def test_requests_for_the_three_accounts_pass(
 def test_every_recorded_request_passes_the_guard(recorder: ModuleType) -> None:
     """The query of each recorded fixture, read back, is one the recorder admits today;
     ``most_recent_post_id`` is the one expansion any of them sends (``most_recent_three``
-    re-recorded without ``referenced_posts``, https://github.com/xippios/sdk-x/pull/4)."""
+    re-recorded without the expansion ``referenced_posts``, https://github.com/xippios/sdk-x/pull/4,
+    and recorded again with the field of that name)."""
     assert recorder.ADMITTED["expansions"] == {"most_recent_post_id"}
     expansions: set[str] = set()
     for path in sorted(FIXTURES.glob("*/*.json")):
@@ -552,7 +553,7 @@ def test_every_recorded_request_passes_the_guard(recorder: ModuleType) -> None:
         params = dict(url.params)
         if path.parent.name in ("get_users_posts", "get_lists_posts", "get_lists_members"):
             params["id"] = url.path.split("/")[3]
-        unknown = path.stem in ("partial_errors", "unknown_id", "username_too_long")
+        unknown = path.stem in ("partial_errors", "nobody", "unknown_id", "username_too_long")
         assert recorder.refusal(path.parent.name, params, unknown=unknown) is None, path.stem
         expansions.update(item for item in params.get("expansions", "").split(",") if item)
     assert expansions == {"most_recent_post_id"}
