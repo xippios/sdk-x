@@ -6,12 +6,14 @@ on 2026-10-29 and 2026-12-04 from @XDevelopers, @USDA and @FAO and from a List @
 owns, their free text rewritten: ``get_users`` replays ``get_users_by_usernames``'
 ``partial_errors`` and ``nobody`` and, with the expansion ``most_recent_post_id``,
 ``xdevelopers_post_fields``; ``get_user_posts`` ``get_users_posts/usda_ten``,
-``usda_ten_page_2`` and ``unknown_id``; ``get_posts`` ``get_posts_by_ids/most_recent_three``;
-``search_recent_posts`` ``search_posts_recent/usda_ten``, ``usda_ten_page_2``,
+``usda_ten_page_2``, ``usda_originals_ten`` and ``unknown_id``; ``get_posts``
+``get_posts_by_ids/most_recent_three``; ``search_recent_posts``
+``search_posts_recent/usda_ten``, ``usda_ten_page_2``, ``usda_since_by_relevancy``,
 ``usda_conversation``, ``fao_none`` and ``unbalanced_parenthesis``; ``count_posts``
-``get_posts_counts_all/usda_by_day``, ``usda_by_hour``, ``usda_by_hour_page_2`` and
-``usda_by_minute``; ``count_recent_posts`` ``get_posts_counts_recent/usda_by_day``;
-``get_list_posts`` ``get_lists_posts/xdevelopers_list_ten`` and ``unknown_id``;
+``get_posts_counts_all/usda_by_day``, ``usda_by_hour``, ``usda_by_hour_page_2``,
+``usda_by_minute`` and ``usda_since_newest``; ``count_recent_posts``
+``get_posts_counts_recent/usda_by_day``; ``get_list_posts``
+``get_lists_posts/xdevelopers_list_ten`` and ``unknown_id``;
 ``get_list_members`` ``get_lists_members/xdevelopers_list_ten``; ``get_usage``
 ``get_usage/seven_days``. Answers no recording gave are built in memory from recorded ones,
 each with its kind of conventions §10: for the MCP result caps pages of 100 posts, with texts
@@ -61,10 +63,12 @@ from xippios.x._client import client
 from xippios.x.http import router
 from xippios.x.mcp import server
 from xippios.x.models import (
+    Exclude,
     GetPostsCountsAllResponse,
     GetUsersPostsResponse,
     Granularity,
     SearchPostsRecentResponse,
+    SortOrder,
     UserExpansion,
 )
 
@@ -129,13 +133,23 @@ def call[T](task: Callable[[], Result[T]]) -> tuple[Result[T], datetime, datetim
 # The arguments
 
 
+IDS = ["since_id", "until_id"]
 SIGNATURES = {
     "get_users": (["usernames"], ["expansions"]),
-    "get_user_posts": (["id"], ["max_results", "pagination_token", "start_time", "end_time"]),
+    "get_user_posts": (
+        ["id"],
+        ["max_results", "pagination_token", "start_time", "end_time", *IDS, "exclude"],
+    ),
     "get_posts": (["ids"], []),
-    "search_recent_posts": (["query"], ["max_results", "next_token", "start_time", "end_time"]),
-    "count_posts": (["query"], ["granularity", "next_token", "start_time", "end_time"]),
-    "count_recent_posts": (["query"], ["granularity", "next_token", "start_time", "end_time"]),
+    "search_recent_posts": (
+        ["query"],
+        ["max_results", "next_token", "start_time", "end_time", *IDS, "sort_order"],
+    ),
+    "count_posts": (["query"], ["granularity", "next_token", "start_time", "end_time", *IDS]),
+    "count_recent_posts": (
+        ["query"],
+        ["granularity", "next_token", "start_time", "end_time", *IDS],
+    ),
     "get_list_posts": (["id"], ["max_results", "pagination_token"]),
     "get_list_members": (["id"], ["max_results", "pagination_token"]),
     "get_usage": ([], ["days"]),
@@ -145,7 +159,9 @@ SIGNATURES = {
 
 def test_what_identifies_the_answer_is_positional_and_the_rest_keyword_only() -> None:
     """One order in every task: what identifies the answer first and by position, then the
-    others by name, the paging token before the times (sdk-core ADR-0061, decision 5)."""
+    others by name, the paging token before the times (sdk-core ADR-0061, decision 5), and the
+    ids, the posts left out and the order after the times, under X's names
+    (https://github.com/xippios/sdk-x/issues/25)."""
     taken = {}
     for name in tasks.__all__:
         parameters = inspect.signature(getattr(tasks, name)).parameters.values()
@@ -321,6 +337,103 @@ def test_get_user_posts_sends_the_token_and_the_times(replay_fixture: ReplayFixt
     assert result.meta.request["start_time"] == "2026-10-01T00:00:00Z"
 
 
+def test_get_user_posts_without_replies_and_reposts(replay_fixture: ReplayFixture) -> None:
+    """``exclude`` with both values replays a recorded page of @USDA's own posts: seven where
+    ten were asked for, none a reply and none referencing another post, and ``meta.request``
+    holds ``exclude`` (https://github.com/xippios/sdk-x/issues/25)."""
+    route = replay_fixture("get_users_posts", "usda_originals_ten")
+    result, before, after = call(
+        lambda: tasks.get_user_posts(USDA, exclude=[Exclude.REPLIES, Exclude.RETWEETS])
+    )
+    assert sent_query(route) == recorded("get_users_posts", "usda_originals_ten")
+    assert_meta(result.meta, "getUsersPosts", before, after)
+    assert result.meta.request == {
+        "id": USDA,
+        "max_results": 10,
+        "exclude": ["replies", "retweets"],
+        "post.fields": POST_FIELDS,
+    }
+    page = result.data
+    assert page.data is not None
+    assert page.meta is not None
+    assert len(page.data) == page.meta.result_count == 7
+    assert {post.author_id for post in page.data} == {USDA}
+    assert all(post.in_reply_to_user_id is None for post in page.data)
+    assert all(post.referenced_posts is None for post in page.data)
+    assert page.meta.next_token
+
+
+def test_get_user_posts_sends_the_ids_and_the_posts_left_out(
+    replay_fixture: ReplayFixture,
+) -> None:
+    """``since_id``, ``until_id`` and ``exclude`` go out under X's names, and ``meta.request``
+    holds each (https://github.com/xippios/sdk-x/issues/25). ``since_id`` beside
+    ``start_time`` goes out too: the document forbids the two together for the search alone.
+
+    The answer is the recorded first page, which was asked for without them, and the test
+    asserts what was sent alone (conventions §10, kind 3)."""
+    route = replay_fixture("get_users_posts", "usda_ten")
+    result = tasks.get_user_posts(
+        USDA,
+        start_time=datetime(2026, 12, 1, tzinfo=UTC),
+        since_id="2127441407615058272",
+        until_id="2128575426490441855",
+        exclude=[Exclude.REPLIES, Exclude.RETWEETS],
+    )
+    assert sent_query(route) == {
+        "max_results": "10",
+        "start_time": "2026-12-01T00:00:00Z",
+        "since_id": "2127441407615058272",
+        "until_id": "2128575426490441855",
+        "exclude": "replies,retweets",
+        "post.fields": ",".join(POST_FIELDS),
+    }
+    assert result.meta.request == {
+        "id": USDA,
+        "max_results": 10,
+        "start_time": "2026-12-01T00:00:00Z",
+        "since_id": "2127441407615058272",
+        "until_id": "2128575426490441855",
+        "exclude": ["replies", "retweets"],
+        "post.fields": POST_FIELDS,
+    }
+
+
+@pytest.mark.parametrize(("since_id", "until_id"), [("5", "5"), ("10", "9")])
+def test_get_user_posts_refuses_a_since_id_not_below_until_id(
+    respx_mock: respx.MockRouter, since_id: str, until_id: str
+) -> None:
+    """The OpenAPI document's ``getUsersPosts`` says "When both are provided, ``since_id`` must
+    be less than ``until_id``": compared as numbers, refused before the call."""
+    with pytest.raises(InvalidRequestError) as raised:
+        tasks.get_user_posts(USDA, since_id=since_id, until_id=until_id)
+    assert str(raised.value) == (
+        f"since_id must be less than until_id: {since_id!r} is not less than {until_id!r}. "
+        "Nothing was sent."
+    )
+    assert not respx_mock.calls
+
+
+@pytest.mark.parametrize(
+    ("exclude", "problem"),
+    [
+        (["quotes"], "exclude: 'quotes' is not one of replies, retweets"),
+        (["replies", "replies"], "exclude: 'replies' is given twice"),
+        ([], "exclude takes at least one value"),
+        ("replies", "exclude is a list of values, e.g. ['replies'], not one string"),
+    ],
+)
+def test_get_user_posts_refuses_what_exclude_does_not_take(
+    respx_mock: respx.MockRouter, exclude: Any, problem: str
+) -> None:
+    """The document's ``exclude`` takes ``replies`` and ``retweets``, at least one and none
+    twice, refused before the call."""
+    with pytest.raises(InvalidRequestError) as raised:
+        tasks.get_user_posts(USDA, exclude=exclude)
+    assert str(raised.value) == f"{problem}. Nothing was sent."
+    assert not respx_mock.calls
+
+
 def test_get_user_posts_second_page(replay_fixture: ReplayFixture) -> None:
     """The first page's ``next_token`` leads to the ten posts before, and the second page
     names the way back in ``previous_token``."""
@@ -442,6 +555,84 @@ def test_search_recent_posts_without_a_match_is_an_empty_page(
     assert page.meta is not None
     assert page.meta.result_count == 0
     assert page.meta.next_token is None
+
+
+def test_search_recent_posts_since_the_newest_post(replay_fixture: ReplayFixture) -> None:
+    """The newest post of a page read before as ``since_id``, ordered by relevancy: nothing came
+    after it, an empty page, and ``meta.request`` holds the id and the order
+    (https://github.com/xippios/sdk-x/issues/25)."""
+    first = SearchPostsRecentResponse.model_validate(body("search_posts_recent", "usda_ten"))
+    assert first.meta is not None
+    assert first.meta.newest_id is not None
+    route = replay_fixture("search_posts_recent", "usda_since_by_relevancy")
+    result = tasks.search_recent_posts(
+        "from:USDA", since_id=first.meta.newest_id, sort_order=SortOrder.RELEVANCY
+    )
+    assert sent_query(route) == recorded("search_posts_recent", "usda_since_by_relevancy")
+    assert result.meta.request == {
+        "query": "from:USDA",
+        "max_results": 10,
+        "since_id": first.meta.newest_id,
+        "sort_order": "relevancy",
+        "post.fields": POST_FIELDS,
+    }
+    assert result.data.data is None
+    assert result.data.meta is not None
+    assert result.data.meta.result_count == 0
+
+
+def test_search_recent_posts_sends_the_ids_and_the_order(replay_fixture: ReplayFixture) -> None:
+    """``since_id``, ``until_id`` and ``sort_order`` go out under X's names, and
+    ``meta.request`` holds each (https://github.com/xippios/sdk-x/issues/25).
+
+    The answer is the recorded first page, which was asked for without them, and the test
+    asserts what was sent alone (conventions §10, kind 3)."""
+    route = replay_fixture("search_posts_recent", "usda_ten")
+    result = tasks.search_recent_posts(
+        "from:USDA",
+        since_id="2127441407615058272",
+        until_id="2128575426490441855",
+        sort_order=SortOrder.RELEVANCY,
+    )
+    sent = {
+        "query": "from:USDA",
+        "max_results": "10",
+        "since_id": "2127441407615058272",
+        "until_id": "2128575426490441855",
+        "sort_order": "relevancy",
+        "post.fields": ",".join(POST_FIELDS),
+    }
+    assert sent_query(route) == sent
+    assert result.meta.request == {
+        **sent,
+        "max_results": 10,
+        "post.fields": POST_FIELDS,
+    }
+
+
+@pytest.mark.parametrize(
+    ("given", "problem"),
+    [
+        (
+            {"start_time": datetime(2026, 12, 1, tzinfo=UTC), "since_id": "2127441407615058272"},
+            "give start_time or since_id, not both",
+        ),
+        (
+            {"end_time": datetime(2026, 12, 3, tzinfo=UTC), "until_id": "2128575426490441855"},
+            "give end_time or until_id, not both",
+        ),
+    ],
+)
+def test_search_recent_posts_refuses_an_id_beside_its_time(
+    respx_mock: respx.MockRouter, given: dict[str, Any], problem: str
+) -> None:
+    """The OpenAPI document's ``searchPostsRecent`` says "At most one of ``start_time``,
+    ``since_id`` may be provided", and likewise of ``end_time`` and ``until_id``: refused before
+    the call."""
+    with pytest.raises(InvalidRequestError) as raised:
+        tasks.search_recent_posts("from:USDA", **given)
+    assert str(raised.value) == f"{problem}: at most one may be provided. Nothing was sent."
+    assert not respx_mock.calls
 
 
 def test_search_recent_posts_refuses_a_long_query(respx_mock: respx.MockRouter) -> None:
@@ -576,11 +767,74 @@ def test_count_posts_by_minute(replay_fixture: ReplayFixture) -> None:
     assert page.meta.next_token is None
 
 
+def test_count_posts_since_a_post(replay_fixture: ReplayFixture) -> None:
+    """The newest post of a search read before as ``since_id``: the hours from that post's own
+    time on, in one page, and ``meta.request`` holds the id
+    (https://github.com/xippios/sdk-x/issues/25)."""
+    first = SearchPostsRecentResponse.model_validate(body("search_posts_recent", "usda_ten"))
+    assert first.meta is not None
+    assert first.data is not None
+    (newest,) = [post for post in first.data if post.id == first.meta.newest_id]
+    route = replay_fixture("get_posts_counts_all", "usda_since_newest")
+    result = tasks.count_posts("from:USDA", since_id=newest.id)
+    assert sent_query(route) == recorded("get_posts_counts_all", "usda_since_newest")
+    assert result.meta.request == {
+        "query": "from:USDA",
+        "granularity": "hour",
+        "since_id": newest.id,
+    }
+    page = result.data
+    assert page.data is not None
+    assert page.meta is not None
+    assert len(page.data) == 20
+    assert page.data[0].start == newest.created_at
+    assert page.meta.total_post_count == sum(bucket.post_count for bucket in page.data) == 1
+    assert page.meta.next_token is None
+
+
 def test_count_posts_refuses_a_long_query(respx_mock: respx.MockRouter) -> None:
     """1,024 characters at most (``pages/post-counts.md``), refused before the call."""
     with pytest.raises(InvalidRequestError, match="at most 1024 characters"):
         tasks.count_posts("from:USDA " + "x" * 1015)
     assert not respx_mock.calls
+
+
+@pytest.mark.parametrize(
+    ("task", "wrapper", "endpoint"),
+    [
+        (tasks.count_posts, "get_posts_counts_all", "getPostsCountsAll"),
+        (tasks.count_recent_posts, "get_posts_counts_recent", "getPostsCountsRecent"),
+    ],
+    ids=["count_posts", "count_recent_posts"],
+)
+def test_the_counts_send_the_ids_beside_the_times(
+    replay_fixture: ReplayFixture, task: Callable[..., Result[Any]], wrapper: str, endpoint: str
+) -> None:
+    """``since_id`` and ``until_id`` go out under X's names beside ``start_time`` and
+    ``end_time``, of which the document forbids neither for the counts, and ``meta.request``
+    holds each (https://github.com/xippios/sdk-x/issues/25).
+
+    The answer is the recorded daily page, and the test asserts what was sent alone
+    (conventions §10, kind 3)."""
+    route = replay_fixture(wrapper, "usda_by_day")
+    result = task(
+        "from:USDA",
+        start_time=datetime(2026, 12, 1, tzinfo=UTC),
+        end_time=datetime(2026, 12, 3, tzinfo=UTC),
+        since_id="2127441407615058272",
+        until_id="2128575426490441855",
+    )
+    sent = {
+        "query": "from:USDA",
+        "granularity": "hour",
+        "start_time": "2026-12-01T00:00:00Z",
+        "end_time": "2026-12-03T00:00:00Z",
+        "since_id": "2127441407615058272",
+        "until_id": "2128575426490441855",
+    }
+    assert sent_query(route) == sent
+    assert result.meta.endpoint == endpoint
+    assert result.meta.request == sent
 
 
 # count_recent_posts
@@ -990,6 +1244,21 @@ async def test_get_user_posts_tool_end_to_end(replay_fixture: ReplayFixture) -> 
 
 
 @pytest.mark.anyio
+async def test_get_user_posts_tool_leaves_out_replies_and_reposts(
+    replay_fixture: ReplayFixture,
+) -> None:
+    """The tool takes ``exclude`` as a list of X's values
+    (https://github.com/xippios/sdk-x/issues/25)."""
+    route = replay_fixture("get_users_posts", "usda_originals_ten")
+    payload = await mcp_call(
+        server, "x_get_user_posts", {"id": USDA, "exclude": ["replies", "retweets"]}
+    )
+    assert sent_query(route) == recorded("get_users_posts", "usda_originals_ten")
+    assert payload["meta"]["request"]["exclude"] == ["replies", "retweets"]
+    assert len(payload["data"]["data"]) == 7
+
+
+@pytest.mark.anyio
 async def test_a_recorded_page_of_100_posts_comes_whole(replay_fixture: ReplayFixture) -> None:
     """@XDevelopers' 100 posts as X sent them, its long posts' ``note_post`` among them, fit
     the post tools' 140,000 bytes: the page comes whole, its ``next_token`` with it."""
@@ -1337,12 +1606,28 @@ def test_get_users_route_end_to_end(replay_fixture: ReplayFixture, http: TestCli
     assert answer.json()["meta"]["request"]["expansions"] == ["most_recent_post_id"]
 
 
+def test_get_user_posts_route_takes_a_json_body(
+    replay_fixture: ReplayFixture, http: TestClient
+) -> None:
+    """The list of ``exclude`` makes the route a ``POST`` with a JSON body, as a list of
+    usernames does ``get_users``' (sdk-core ADR-0007), and a ``GET`` is not answered
+    (https://github.com/xippios/sdk-x/issues/25)."""
+    route = replay_fixture("get_users_posts", "usda_originals_ten")
+    answer = http.post("/x/get_user_posts", json={"id": USDA, "exclude": ["replies", "retweets"]})
+    assert answer.status_code == 200
+    assert sent_query(route) == recorded("get_users_posts", "usda_originals_ten")
+    assert answer.json()["meta"]["request"]["exclude"] == ["replies", "retweets"]
+    assert len(answer.json()["data"]["data"]) == 7
+    assert http.get("/x/get_user_posts", params={"id": USDA}).status_code == 405
+    assert route.call_count == 1
+
+
 def test_the_routes_answer_errors_as_problems(
     replay_fixture: ReplayFixture, http: TestClient
 ) -> None:
     """``NotFoundError`` is a 404 problem, a refusal before the call a 422 (conventions §9)."""
     replay_fixture("get_users_posts", "unknown_id")
-    missing = http.get("/x/get_user_posts", params={"id": "9000000000000000000"})
+    missing = http.post("/x/get_user_posts", json={"id": "9000000000000000000"})
     assert missing.status_code == 404
     assert "Could not find user with id" in missing.json()["detail"]
     refused = http.get("/x/get_list_posts", params={"id": "not-an-id"})

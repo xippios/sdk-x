@@ -25,11 +25,12 @@ The fields each task asks for are fixed, the sets that the fixtures were recorde
 ``get_users``, whose one value is ``most_recent_post_id`` (https://github.com/xippios/sdk-x/pull/8,
 https://github.com/xippios/sdk-x/issues/62). What identifies the answer is positional, and
 every other argument is keyword-only, the paging token before the times (sdk-core ADR-0061,
-decision 5). A default is X's own where the document states one, but for the page of a List's
-posts and of its members, 10 where X's is 100: X bills each post and each member, so a call
-that names no size would cost ten times as much. A user's posts, for which the document states
-no default, take the same 10 (ADR-0001, decision 4, amendment of 2026-12-02; sdk-core ADR-0060,
-decision 8, amendment 2026-12-02).
+decision 5) and the ids, the posts left out and the order after them, under X's names
+(https://github.com/xippios/sdk-x/issues/25). A default is X's own where the document states
+one, but for the page of a List's posts and of its members, 10 where X's is 100: X bills each
+post and each member, so a call that names no size would cost ten times as much. A user's posts,
+for which the document states no default, take the same 10 (ADR-0001, decision 4, amendment of
+2026-12-02; sdk-core ADR-0060, decision 8, amendment 2026-12-02).
 
 Release metadata, the same for every task: ``meta.source`` is the source slug ``"x"``,
 ``meta.endpoint`` the operation's id (``getUsersPosts``), ``meta.retrieved_at`` the time
@@ -64,6 +65,7 @@ from xippios.x import api
 from xippios.x._client import SOURCE
 from xippios.x.api._query import chosen, instant, text
 from xippios.x.models import (
+    Exclude,
     GetListsMembersResponse,
     GetListsPostsResponse,
     GetPostsByIdsResponse,
@@ -75,6 +77,7 @@ from xippios.x.models import (
     Granularity,
     PostField,
     SearchPostsRecentResponse,
+    SortOrder,
     UsageField,
     UserExpansion,
     UserField,
@@ -355,8 +358,11 @@ async def get_user_posts_async(
     pagination_token: str | None = None,
     start_time: datetime | None = None,
     end_time: datetime | None = None,
+    since_id: str | None = None,
+    until_id: str | None = None,
+    exclude: list[Exclude] | None = None,
 ) -> Result[GetUsersPostsResponse]:
-    """Get one page of an X user's posts, newest first, reposts and replies included.
+    """Get one page of an X user's posts, newest first, with or without reposts and replies.
 
     One request (``GET /2/users/{id}/tweets``). The posts are in ``data``, each with
     ``id``, ``text``, ``created_at``, ``lang``, ``public_metrics`` (reposts, replies,
@@ -365,8 +371,9 @@ async def get_user_posts_async(
     its ``referenced_posts`` (type and id), and a long post its whole text in ``note_post``;
     ``data.meta`` holds ``result_count``, ``newest_id``, ``oldest_id`` and the
     ``next_token`` of the next page, absent on the last. X may return fewer posts than
-    ``max_results`` while more exist. A user id X does not find raises ``NotFoundError``.
-    Price: 0.005 USD a post returned, at most 0.50 USD a call.
+    ``max_results`` while more exist. ``since_id`` reads only the posts after one read before.
+    A user id X does not find raises ``NotFoundError``. Price: 0.005 USD a post returned, at
+    most 0.50 USD a call.
 
     Args:
         id: The user's id, up to 19 digits, from the ``data[].id`` of ``get_users`` (over
@@ -380,6 +387,15 @@ async def get_user_posts_async(
         start_time: The oldest creation time, a datetime with a zone on or after
             2010-11-06, e.g. ``"2026-10-01T00:00:00Z"``; ``None`` sets no bound.
         end_time: The newest creation time, likewise, e.g. ``"2026-10-29T00:00:00Z"``.
+        since_id: Only posts newer than this post id, up to 19 digits, e.g. the
+            ``data.meta.newest_id`` of a page read before, so that the call returns the new
+            posts alone; ``None`` sets no bound. Below ``until_id`` where both are given,
+            else refused before the call.
+        until_id: Only posts older than this post id, likewise, e.g. a page's
+            ``data.meta.oldest_id``.
+        exclude: The posts left out, ``["replies"]``, ``["retweets"]`` (reposts) or both,
+            e.g. ``["replies", "retweets"]`` for the user's original posts alone, which
+            spends nothing on the others; ``None``, the default, leaves none out.
     """
     answer = await api.get_users_posts(
         id,
@@ -387,6 +403,9 @@ async def get_user_posts_async(
         pagination_token=pagination_token,
         start_time=start_time,
         end_time=end_time,
+        since_id=since_id,
+        until_id=until_id,
+        exclude=exclude,
         post_fields=POST_FIELDS,
     )
     _absent(f"GET /2/users/{id}/tweets", answer.payload)
@@ -396,6 +415,9 @@ async def get_user_posts_async(
         "pagination_token": pagination_token,
         "start_time": _when("start_time", start_time),
         "end_time": _when("end_time", end_time),
+        "since_id": since_id,
+        "until_id": until_id,
+        "exclude": None if exclude is None else _values(exclude),
         "post.fields": _values(POST_FIELDS),
     }
     return _result(answer, "getUsersPosts", request)
@@ -438,6 +460,9 @@ async def search_recent_posts_async(
     next_token: str | None = None,
     start_time: datetime | None = None,
     end_time: datetime | None = None,
+    since_id: str | None = None,
+    until_id: str | None = None,
+    sort_order: SortOrder | None = None,
 ) -> Result[SearchPostsRecentResponse]:
     """Search the X posts of the last seven days with a query, one page, newest first.
 
@@ -467,6 +492,14 @@ async def search_recent_posts_async(
         start_time: The oldest creation time, a datetime with a zone within the last
             seven days, e.g. ``"2026-10-27T00:00:00Z"``; ``None`` sets no bound.
         end_time: The newest creation time, likewise, e.g. ``"2026-10-29T12:00:00Z"``.
+        since_id: Only posts newer than this post id, up to 19 digits, e.g. the
+            ``data.meta.newest_id`` of a page read before, so that the call returns the new
+            posts alone; give it or ``start_time``, not both, else it is refused before the
+            call.
+        until_id: Only posts older than this post id, likewise, e.g. a page's
+            ``data.meta.oldest_id``; give it or ``end_time``, not both.
+        sort_order: The order of the posts, ``"recency"`` or ``"relevancy"``; ``None``, the
+            default, sends none, and X returns the newest first.
     """
     sent = _query(query, SEARCH_QUERY_LIMIT)
     answer = await api.search_posts_recent(
@@ -475,6 +508,9 @@ async def search_recent_posts_async(
         next_token=next_token,
         start_time=start_time,
         end_time=end_time,
+        since_id=since_id,
+        until_id=until_id,
+        sort_order=sort_order,
         post_fields=POST_FIELDS,
     )
     request = {
@@ -483,6 +519,9 @@ async def search_recent_posts_async(
         "next_token": next_token,
         "start_time": _when("start_time", start_time),
         "end_time": _when("end_time", end_time),
+        "since_id": since_id,
+        "until_id": until_id,
+        "sort_order": None if sort_order is None else SortOrder(sort_order).value,
         "post.fields": _values(POST_FIELDS),
     }
     return _result(answer, "searchPostsRecent", request)
@@ -498,6 +537,8 @@ async def count_posts_async(
     next_token: str | None = None,
     start_time: datetime | None = None,
     end_time: datetime | None = None,
+    since_id: str | None = None,
+    until_id: str | None = None,
 ) -> Result[GetPostsCountsAllResponse]:
     """Count the X posts matching a query over the full archive, by day, hour or minute.
 
@@ -524,6 +565,13 @@ async def count_posts_async(
         start_time: The oldest time counted, a datetime with a zone, e.g.
             ``"2026-07-31T00:00:00Z"``; ``None`` leaves the range to upstream.
         end_time: The newest time counted, likewise, e.g. ``"2026-10-29T00:00:00Z"``.
+        since_id: The post that the count starts from, by its id of up to 19 digits, e.g.
+            the ``id`` of a post from ``search_recent_posts`` (over MCP,
+            ``x_search_recent_posts``); ``None`` sets no bound. Without ``start_time``, X
+            starts at that post's time and counts the post itself, as recorded, and no
+            answer beside ``start_time`` is recorded.
+        until_id: The post that the count ends at, by its id of up to 19 digits;
+            ``None`` sets no bound.
     """
     sent = _query(query, COUNTS_QUERY_LIMIT)
     answer = await api.get_posts_counts_all(
@@ -532,6 +580,8 @@ async def count_posts_async(
         next_token=next_token,
         start_time=start_time,
         end_time=end_time,
+        since_id=since_id,
+        until_id=until_id,
     )
     request = {
         "query": sent,
@@ -539,6 +589,8 @@ async def count_posts_async(
         "next_token": next_token,
         "start_time": _when("start_time", start_time),
         "end_time": _when("end_time", end_time),
+        "since_id": since_id,
+        "until_id": until_id,
     }
     return _result(answer, "getPostsCountsAll", request)
 
@@ -553,6 +605,8 @@ async def count_recent_posts_async(
     next_token: str | None = None,
     start_time: datetime | None = None,
     end_time: datetime | None = None,
+    since_id: str | None = None,
+    until_id: str | None = None,
 ) -> Result[GetPostsCountsRecentResponse]:
     """Count the X posts of the last seven days matching a query, by day, hour or minute.
 
@@ -580,6 +634,10 @@ async def count_recent_posts_async(
         start_time: The oldest time counted, a datetime with a zone within the last seven
             days, e.g. ``"2026-10-27T00:00:00Z"``; ``None`` leaves the range to upstream.
         end_time: The newest time counted, likewise, e.g. ``"2026-10-29T00:00:00Z"``.
+        since_id: The post that the count starts from, by its id of up to 19 digits, e.g.
+            the ``id`` of a post from ``search_recent_posts`` (over MCP,
+            ``x_search_recent_posts``); ``None`` sets no bound.
+        until_id: The post that the count ends at, likewise.
     """
     sent = _query(query, RECENT_COUNTS_QUERY_LIMIT)
     answer = await api.get_posts_counts_recent(
@@ -588,6 +646,8 @@ async def count_recent_posts_async(
         next_token=next_token,
         start_time=start_time,
         end_time=end_time,
+        since_id=since_id,
+        until_id=until_id,
     )
     request = {
         "query": sent,
@@ -595,6 +655,8 @@ async def count_recent_posts_async(
         "next_token": next_token,
         "start_time": _when("start_time", start_time),
         "end_time": _when("end_time", end_time),
+        "since_id": since_id,
+        "until_id": until_id,
     }
     return _result(answer, "getPostsCountsRecent", request)
 

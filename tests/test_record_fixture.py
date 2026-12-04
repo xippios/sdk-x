@@ -104,10 +104,10 @@ def unrewritten(fixture: Fixture) -> tuple[Fixture, list[str]]:
 
 
 def test_every_recorded_fixture_passes_the_step_unchanged(recorder: ModuleType) -> None:
-    """The 30 recorded fixtures hold placeholders where X sent text, which the step leaves and
+    """The 33 recorded fixtures hold placeholders where X sent text, which the step leaves and
     does not call replaced: core would find each of them and refuse the write."""
     paths = sorted(FIXTURES.glob("*/*.json"))
-    assert len(paths) == 30
+    assert len(paths) == 33
     for path in paths:
         fixture = load_fixture(path)
         step = recorder.step(path.parent.name, unknown=path.stem == "unknown_id")
@@ -132,7 +132,7 @@ def test_the_rewrite_gives_every_recorded_body_back(recorder: ModuleType) -> Non
         assert sorted(replaced) == sorted(made_up), path.stem
         after = stepped(recorder, path.parent.name, fixture)
         assert after.response.body == recorded.response.body, path.stem
-    assert rewritten == 14
+    assert rewritten == 15
 
 
 def test_the_rewrite_keeps_what_names_the_three_accounts(recorder: ModuleType) -> None:
@@ -513,6 +513,26 @@ def test_requests_beyond_the_three_accounts_are_refused(
         ("get_users_posts", {"id": "61853389", "user.fields": "url"}, False),
         ("get_users_posts", {"id": USDA, "max_results": "10", "post.fields": FOUR}, False),
         ("get_users_posts", {"id": USDA, "max_results": "10", "tweet.fields": GUIDES}, False),
+        (
+            "get_users_posts",
+            {"id": USDA, "exclude": "replies,retweets", "since_id": "1", "until_id": "2"},
+            False,
+        ),
+        (
+            "get_posts_counts_all",
+            {"query": "from:USDA", "since_id": "2128575426490441855", "until_id": "2"},
+            False,
+        ),
+        (
+            "get_posts_counts_recent",
+            {"query": "from:USDA", "since_id": "2128575426490441855", "until_id": "2"},
+            False,
+        ),
+        (
+            "search_posts_recent",
+            {"query": "from:USDA", "since_id": "2128575426490441855", "sort_order": "relevancy"},
+            False,
+        ),
         ("search_posts_recent", {"query": "from:USDA", "post.fields": FOUR}, False),
         ("search_posts_recent", {"query": "from:USDA", "tweet.fields": GUIDES}, False),
         ("get_lists_posts", {"id": LIST_ID, "post.fields": FOUR}, False),

@@ -34,6 +34,7 @@ from xippios.core import UpstreamModel
 
 __all__ = [
     "ConnectionStatus",
+    "Exclude",
     "Expansions",
     "GetListsMembersResponse",
     "GetListsMembersResponseMeta",
@@ -93,8 +94,8 @@ def _either(name: str, guides: str) -> AliasChoices:
 # The enumerations below are the OpenAPI document's, written by hand: the parameters'
 # enums (components.parameters UserFieldsParameter, UserExpansionsParameter,
 # PostFieldsParameter, PostExpansionsParameter, UsageFieldsParameter, the granularity of
-# getPostsCountsAll and getPostsCountsRecent, the sort_order of searchPostsRecent) and the
-# schemas'
+# getPostsCountsAll and getPostsCountsRecent, the sort_order of searchPostsRecent, the items of
+# the exclude of getUsersPosts) and the schemas'
 # (PostReferencedPosts, UserWithheld, PostWithheld, UserConnectionStatus).
 # The adapters publish each class docstring as the schema's description, so it names the
 # upstream list, the snapshot it comes from and the document's public URL, where the wheel
@@ -253,6 +254,18 @@ class SortOrder(StrEnum):
 
     RECENCY = "recency"
     RELEVANCY = "relevancy"
+
+
+class Exclude(StrEnum):
+    """The posts that a page of a User's Posts leaves out: "replies" or "retweets".
+
+    Values of each item of the ``exclude`` parameter of ``getUsersPosts`` in X API v2's OpenAPI
+    document, version 2.175, snapshot of 2026-12-02 (https://api.x.com/2/openapi.json). The
+    document writes a repost "retweets" here.
+    """
+
+    REPLIES = "replies"
+    RETWEETS = "retweets"
 
 
 class ReferencedPostType(StrEnum):

@@ -304,6 +304,9 @@ WRAPPERS = {
                 "pagination_token",
                 "start_time",
                 "end_time",
+                "since_id",
+                "until_id",
+                "exclude",
                 "post.fields",
                 "tweet.fields",
                 "expansions",
@@ -315,7 +318,16 @@ WRAPPERS = {
         "getPostsCountsAll",
         "/tweets/counts/all",
         frozenset(
-            {"query", "start_time", "end_time", "next_token", "pagination_token", "granularity"}
+            {
+                "query",
+                "start_time",
+                "end_time",
+                "since_id",
+                "until_id",
+                "next_token",
+                "pagination_token",
+                "granularity",
+            }
         ),
     ),
     "search_posts_recent": Operation(
@@ -343,7 +355,16 @@ WRAPPERS = {
         "getPostsCountsRecent",
         "/tweets/counts/recent",
         frozenset(
-            {"query", "start_time", "end_time", "next_token", "pagination_token", "granularity"}
+            {
+                "query",
+                "start_time",
+                "end_time",
+                "since_id",
+                "until_id",
+                "next_token",
+                "pagination_token",
+                "granularity",
+            }
         ),
     ),
     "get_lists_posts": Operation(

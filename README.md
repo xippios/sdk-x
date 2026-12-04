@@ -22,8 +22,6 @@ choice that a caller of a task cannot make stands here with its public issue:
   (https://github.com/xippios/sdk-x/issues/62).
 - The `url` of a List's members, other accounts, which `get_list_members` does not ask for
   (https://github.com/xippios/sdk-x/issues/23).
-- `exclude` of a user's posts, `sort_order` of the search, and `since_id` and `until_id` of
-  both and of the counts (https://github.com/xippios/sdk-x/issues/25).
 
 The package leaves out these reads of the four groups, and all of the other groups:
 
@@ -126,11 +124,11 @@ exactly tasks.__all__, and tasks_write.__all__ where the package has write tasks
 | Upstream operation | Task function | MCP tool | Status |
 | --- | --- | --- | --- |
 | `GET /2/users/by` (`getUsersByUsernames`) | `get_users(usernames, expansions)` | `x_get_users` | alpha; 0.010 USD a user, 0.005 USD more with `expansions` |
-| `GET /2/users/{id}/tweets` (`getUsersPosts`) | `get_user_posts(id, max_results, pagination_token, start_time, end_time)` | `x_get_user_posts` | alpha; 0.005 USD a post |
+| `GET /2/users/{id}/tweets` (`getUsersPosts`) | `get_user_posts(id, max_results, pagination_token, start_time, end_time, since_id, until_id, exclude)` | `x_get_user_posts` | alpha; 0.005 USD a post |
 | `GET /2/tweets` (`getPostsByIds`) | `get_posts(ids)` | `x_get_posts` | alpha; 0.005 USD a post |
-| `GET /2/tweets/search/recent` (`searchPostsRecent`) | `search_recent_posts(query, max_results, next_token, start_time, end_time)` | `x_search_recent_posts` | alpha; 0.005 USD a post; query of 512 characters at most |
-| `GET /2/tweets/counts/all` (`getPostsCountsAll`) | `count_posts(query, granularity, next_token, start_time, end_time)` | `x_count_posts` | alpha; 0.010 USD a request; query of 1,024 characters at most |
-| `GET /2/tweets/counts/recent` (`getPostsCountsRecent`) | `count_recent_posts(query, granularity, next_token, start_time, end_time)` | `x_count_recent_posts` | alpha; 0.005 USD a request; query of 512 characters at most |
+| `GET /2/tweets/search/recent` (`searchPostsRecent`) | `search_recent_posts(query, max_results, next_token, start_time, end_time, since_id, until_id, sort_order)` | `x_search_recent_posts` | alpha; 0.005 USD a post; query of 512 characters at most |
+| `GET /2/tweets/counts/all` (`getPostsCountsAll`) | `count_posts(query, granularity, next_token, start_time, end_time, since_id, until_id)` | `x_count_posts` | alpha; 0.010 USD a request; query of 1,024 characters at most |
+| `GET /2/tweets/counts/recent` (`getPostsCountsRecent`) | `count_recent_posts(query, granularity, next_token, start_time, end_time, since_id, until_id)` | `x_count_recent_posts` | alpha; 0.005 USD a request; query of 512 characters at most |
 | `GET /2/lists/{id}/tweets` (`getListsPosts`) | `get_list_posts(id, max_results, pagination_token)` | `x_get_list_posts` | alpha; 0.005 USD a post |
 | `GET /2/lists/{id}/members` (`getListsMembers`) | `get_list_members(id, max_results, pagination_token)` | `x_get_list_members` | alpha; 0.010 USD a member, counted as a user |
 | `GET /2/usage/tweets` (`getUsage`) | `get_usage(days)` | `x_get_usage` | alpha; no price stated |

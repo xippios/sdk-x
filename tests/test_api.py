@@ -40,6 +40,7 @@ from xippios.x import api, models, tasks
 from xippios.x.api._query import instant
 from xippios.x.models import (
     ConnectionStatus,
+    Exclude,
     GetListsMembersResponse,
     GetListsPostsResponse,
     GetPostsByIdsResponse,
@@ -431,6 +432,63 @@ def test_a_repost_reads_as_the_documents_value() -> None:
         PostReferencedPost.model_validate({"id": "1", "type": "liked"})
 
 
+async def test_users_posts_without_replies_and_reposts(replay_fixture: ReplayFixture) -> None:
+    """``exclude=replies,retweets``: @USDA's own posts alone, seven where ten were asked for and a
+    ``next_token``, none a reply and none referencing a post, where the page without ``exclude``
+    held a repost among the same days (https://github.com/xippios/sdk-x/issues/25)."""
+    route = replay_fixture("get_users_posts", "usda_originals_ten")
+    page = (
+        await api.get_users_posts(
+            "61853389",
+            max_results=10,
+            exclude=[Exclude.REPLIES, Exclude.RETWEETS],
+            post_fields=TASK_POST_FIELDS,
+        )
+    ).payload
+    assert sent_query(route) == recorded("get_users_posts", "usda_originals_ten")
+    assert page.data is not None
+    assert page.meta is not None
+    assert len(page.data) == page.meta.result_count == 7
+    assert page.meta.next_token
+    assert {post.author_id for post in page.data} == {"61853389"}
+    assert {(post.in_reply_to_user_id, post.referenced_posts) for post in page.data} == {
+        (None, None)
+    }
+    assert {post.text for post in page.data} == {TEXT}
+    everything = load_fixture(fixture_path(FIXTURES, "get_users_posts", "usda_ten"))
+    every = GetUsersPostsResponse.model_validate_json(everything.response.body).data
+    assert every is not None
+    reposts = {post.id for post in every if post.referenced_posts}
+    assert reposts
+    assert reposts.isdisjoint(post.id for post in page.data)
+    assert GetUsersPostsResponse.model_validate(page.dump_upstream()) == page
+
+
+async def test_users_posts_sends_the_documents_names(replay_fixture: ReplayFixture) -> None:
+    """``since_id``, ``until_id`` and ``exclude`` go out under the document's names, ``exclude``
+    comma-separated, beside the times, and a ``since_id`` below ``until_id`` by number goes out
+    though it is not below it as text (https://github.com/xippios/sdk-x/issues/25).
+
+    The answer is the recorded page of another request, and the test asserts what was sent
+    alone (conventions §10, kind 3)."""
+    route = replay_fixture("get_users_posts", "usda_ten")
+    await api.get_users_posts(
+        "61853389",
+        max_results=10,
+        start_time=datetime(2026, 12, 1, tzinfo=UTC),
+        since_id="9",
+        until_id="10",
+        exclude=[Exclude.RETWEETS, Exclude.REPLIES],
+    )
+    assert sent_query(route) == {
+        "max_results": "10",
+        "start_time": "2026-12-01T00:00:00Z",
+        "since_id": "9",
+        "until_id": "10",
+        "exclude": "retweets,replies",
+    }
+
+
 async def test_users_posts_unknown_id(replay_fixture: ReplayFixture) -> None:
     """An id without a User is an HTTP 200 with a problem and no ``data``: the page."""
     route = replay_fixture("get_users_posts", "unknown_id")
@@ -507,6 +565,68 @@ async def test_posts_counts_all_originals(replay_fixture: ReplayFixture) -> None
     assert page.meta.total_post_count == 67
 
 
+@pytest.mark.parametrize(
+    ("wrapper", "call"),
+    [
+        ("get_posts_counts_all", api.get_posts_counts_all),
+        ("get_posts_counts_recent", api.get_posts_counts_recent),
+    ],
+)
+async def test_posts_counts_send_the_ids_under_the_documents_names(
+    replay_fixture: ReplayFixture, wrapper: str, call: Callable[..., Awaitable[Any]]
+) -> None:
+    """``since_id`` and ``until_id`` go out as given, beside ``start_time`` and ``end_time``, of
+    which the document forbids neither for the counts (https://github.com/xippios/sdk-x/issues/25).
+
+    The answer is the recorded daily page, and the test asserts what was sent alone
+    (conventions §10, kind 3)."""
+    route = replay_fixture(wrapper, "usda_by_day")
+    await call(
+        "from:USDA",
+        start_time=datetime(2026, 12, 1, tzinfo=UTC),
+        end_time=datetime(2026, 12, 3, tzinfo=UTC),
+        since_id="2127441407615058272",
+        until_id="2128575426490441855",
+    )
+    assert sent_query(route) == {
+        "query": "from:USDA",
+        "start_time": "2026-12-01T00:00:00Z",
+        "end_time": "2026-12-03T00:00:00Z",
+        "since_id": "2127441407615058272",
+        "until_id": "2128575426490441855",
+    }
+
+
+async def test_posts_counts_all_since_a_post(replay_fixture: ReplayFixture) -> None:
+    """``since_id``, the newest post of the search recorded before, and no ``start_time``: the
+    hours from that post's own creation time, to the second, to ten seconds before X answered,
+    in one page, the first counting the post itself (``docs/upstream/OBSERVED.md``, "Archive
+    counts since a post count the post itself")."""
+    first = load_fixture(fixture_path(FIXTURES, "search_posts_recent", "usda_ten"))
+    search = SearchPostsRecentResponse.model_validate_json(first.response.body)
+    assert search.meta is not None
+    assert search.data is not None
+    (newest,) = [post for post in search.data if post.id == search.meta.newest_id]
+    route = replay_fixture("get_posts_counts_all", "usda_since_newest")
+    page = (
+        await api.get_posts_counts_all(
+            "from:USDA", granularity=Granularity.HOUR, since_id=newest.id
+        )
+    ).payload
+    sent = sent_query(route)
+    assert sent == recorded("get_posts_counts_all", "usda_since_newest")
+    assert sent["since_id"] == newest.id
+    assert page.data is not None
+    assert len(page.data) == 20
+    assert page.data[0].start == newest.created_at
+    assert page.data[0].end == datetime(2026, 12, 3, 20, tzinfo=UTC)
+    assert page.data[-1].end == datetime(2026, 12, 4, 14, 33, 53, tzinfo=UTC)
+    assert [bucket.post_count for bucket in page.data] == [1] + [0] * 19
+    assert page.meta is not None
+    assert page.meta.total_post_count == 1
+    assert page.meta.next_token is None
+
+
 async def test_posts_counts_all_refuses_an_unknown_granularity(
     replay_fixture: ReplayFixture,
 ) -> None:
@@ -566,6 +686,36 @@ async def test_search_posts_recent_second_page(replay_fixture: ReplayFixture) ->
     assert all(int(post.id) < int(meta.oldest_id) for post in page.data)
     assert page.meta is not None
     assert page.meta.next_token
+
+
+async def test_search_posts_recent_since_a_post_by_relevancy(
+    replay_fixture: ReplayFixture,
+) -> None:
+    """``since_id``, the newest post of the search recorded before, with
+    ``sort_order=relevancy``: @USDA posted nothing after it, and the post itself is left out, an
+    HTTP 200 with a count of 0 and no ``data`` (https://github.com/xippios/sdk-x/issues/25)."""
+    first = load_fixture(fixture_path(FIXTURES, "search_posts_recent", "usda_ten"))
+    meta = SearchPostsRecentResponse.model_validate_json(first.response.body).meta
+    assert meta is not None
+    assert meta.newest_id is not None
+    route = replay_fixture("search_posts_recent", "usda_since_by_relevancy")
+    page = (
+        await api.search_posts_recent(
+            "from:USDA",
+            max_results=10,
+            since_id=meta.newest_id,
+            sort_order=SortOrder.RELEVANCY,
+            post_fields=TASK_POST_FIELDS,
+        )
+    ).payload
+    sent = sent_query(route)
+    assert sent == recorded("search_posts_recent", "usda_since_by_relevancy")
+    assert (sent["since_id"], sent["sort_order"]) == (meta.newest_id, "relevancy")
+    assert page.data is None
+    assert page.errors is None
+    assert page.meta is not None
+    assert page.meta.result_count == 0
+    assert page.meta.next_token is None
 
 
 async def test_search_posts_recent_sends_the_documents_names(
@@ -810,9 +960,18 @@ async def test_usage(replay_fixture: ReplayFixture) -> None:
         lambda: api.get_users_posts("USDA"),
         lambda: api.get_users_posts("61853389", start_time=datetime(2026, 7, 31)),
         lambda: api.get_users_posts("61853389", pagination_token=""),
+        lambda: api.get_users_posts("61853389", since_id="not-an-id"),
+        lambda: api.get_users_posts("61853389", until_id="1" * 20),
+        lambda: api.get_users_posts("61853389", since_id="5", until_id="5"),
+        lambda: api.get_users_posts("61853389", since_id="10", until_id="9"),
+        lambda: api.get_users_posts("61853389", exclude=[]),
+        lambda: api.get_users_posts("61853389", exclude=[Exclude.REPLIES, Exclude.REPLIES]),
+        lambda: api.get_users_posts("61853389", exclude=["quotes"]),  # type: ignore[list-item]
         lambda: api.get_posts_counts_all(""),
         lambda: api.get_posts_counts_all("x" * 4097),
         lambda: api.get_posts_counts_all("from:USDA", next_token="a", pagination_token="b"),
+        lambda: api.get_posts_counts_all("from:USDA", since_id="not-an-id"),
+        lambda: api.get_posts_counts_all("from:USDA", until_id="1" * 20),
         lambda: api.search_posts_recent(""),
         lambda: api.search_posts_recent("x" * 4097),
         lambda: api.search_posts_recent("from:USDA", max_results=9),
@@ -827,6 +986,8 @@ async def test_usage(replay_fixture: ReplayFixture) -> None:
         lambda: api.get_posts_counts_recent(""),
         lambda: api.get_posts_counts_recent("x" * 4097),
         lambda: api.get_posts_counts_recent("from:USDA", next_token="a", pagination_token="b"),
+        lambda: api.get_posts_counts_recent("from:USDA", since_id="not-an-id"),
+        lambda: api.get_posts_counts_recent("from:USDA", until_id="1" * 20),
         lambda: api.get_lists_posts("not-a-list"),
         lambda: api.get_lists_posts("1" * 20),
         lambda: api.get_lists_posts(LIST_ID, max_results=0),
@@ -898,10 +1059,10 @@ async def test_an_empty_paging_token_is_refused_before_the_call(
 
 
 def test_every_list_and_every_paging_token_is_held() -> None:
-    """The two tests above read the arguments from the signatures: 21 lists of the wrappers, the
-    two of ``get_users`` and the one of ``get_posts``, and the tokens of the six wrappers and the
-    six tasks that page."""
-    assert len(LISTS) == 24
+    """The two tests above read the arguments from the signatures: 22 lists of the wrappers, the
+    two of ``get_users``, the one of ``get_posts`` and the ``exclude`` of ``get_user_posts``, and
+    the tokens of the six wrappers and the six tasks that page."""
+    assert len(LISTS) == 26
     assert len(TOKENS) == 15
 
 
@@ -925,10 +1086,11 @@ def shared(name: str) -> list[str]:
 
 
 def own(path: str, name: str) -> list[str]:
-    """The values of a parameter of one operation's own."""
+    """The values of a parameter of one operation's own, or of each item of a list parameter."""
     parameters = DOCUMENT["paths"][path]["get"]["parameters"]
     (found,) = [parameter for parameter in parameters if parameter.get("name") == name]
-    return found["schema"]["enum"]  # type: ignore[no-any-return]
+    schema = found["schema"]
+    return schema.get("items", schema)["enum"]  # type: ignore[no-any-return]
 
 
 TAKEN_IN_POST_FIELDS = ["author_id", "in_reply_to_user_id", "referenced_posts"]
@@ -959,6 +1121,7 @@ VALUE_SETS: list[tuple[type[StrEnum], list[str]]] = [
     (Granularity, own("/2/tweets/counts/all", "granularity")),
     (Granularity, own("/2/tweets/counts/recent", "granularity")),
     (SortOrder, own("/2/tweets/search/recent", "sort_order")),
+    (Exclude, own("/2/users/{id}/tweets", "exclude")),
     (
         ReferencedPostType,
         SCHEMAS["PostReferencedPosts"]["items"]["properties"]["type"]["oneOf"][0]["enum"],
@@ -986,7 +1149,7 @@ def test_every_value_set_is_compared() -> None:
         if isinstance(kind, type) and issubclass(kind, StrEnum) and kind is not StrEnum
     }
     assert held == {kind for kind, _ in VALUE_SETS}
-    assert len(held) == 11
+    assert len(held) == 12
 
 
 def test_an_enumeration_names_the_document_it_comes_from() -> None:

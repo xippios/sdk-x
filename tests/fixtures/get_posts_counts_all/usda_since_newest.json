@@ -1,0 +1,97 @@
+{
+  "recorded_at": "2026-12-04T14:34:03.391315Z",
+  "request": {
+    "body": null,
+    "body_base64": false,
+    "content_type": null,
+    "method": "GET",
+    "url": "https://api.x.com/2/tweets/counts/all?query=from%3AUSDA&granularity=hour&since_id=2128575426490441855"
+  },
+  "response": {
+    "body": "{\"data\":[{\"end\":\"2026-12-03T20:00:00.000Z\",\"start\":\"2026-12-03T19:41:43.000Z\",\"tweet_count\":1},{\"end\":\"2026-12-03T21:00:00.000Z\",\"start\":\"2026-12-03T20:00:00.000Z\",\"tweet_count\":0},{\"end\":\"2026-12-03T22:00:00.000Z\",\"start\":\"2026-12-03T21:00:00.000Z\",\"tweet_count\":0},{\"end\":\"2026-12-03T23:00:00.000Z\",\"start\":\"2026-12-03T22:00:00.000Z\",\"tweet_count\":0},{\"end\":\"2026-12-04T00:00:00.000Z\",\"start\":\"2026-12-03T23:00:00.000Z\",\"tweet_count\":0},{\"end\":\"2026-12-04T01:00:00.000Z\",\"start\":\"2026-12-04T00:00:00.000Z\",\"tweet_count\":0},{\"end\":\"2026-12-04T02:00:00.000Z\",\"start\":\"2026-12-04T01:00:00.000Z\",\"tweet_count\":0},{\"end\":\"2026-12-04T03:00:00.000Z\",\"start\":\"2026-12-04T02:00:00.000Z\",\"tweet_count\":0},{\"end\":\"2026-12-04T04:00:00.000Z\",\"start\":\"2026-12-04T03:00:00.000Z\",\"tweet_count\":0},{\"end\":\"2026-12-04T05:00:00.000Z\",\"start\":\"2026-12-04T04:00:00.000Z\",\"tweet_count\":0},{\"end\":\"2026-12-04T06:00:00.000Z\",\"start\":\"2026-12-04T05:00:00.000Z\",\"tweet_count\":0},{\"end\":\"2026-12-04T07:00:00.000Z\",\"start\":\"2026-12-04T06:00:00.000Z\",\"tweet_count\":0},{\"end\":\"2026-12-04T08:00:00.000Z\",\"start\":\"2026-12-04T07:00:00.000Z\",\"tweet_count\":0},{\"end\":\"2026-12-04T09:00:00.000Z\",\"start\":\"2026-12-04T08:00:00.000Z\",\"tweet_count\":0},{\"end\":\"2026-12-04T10:00:00.000Z\",\"start\":\"2026-12-04T09:00:00.000Z\",\"tweet_count\":0},{\"end\":\"2026-12-04T11:00:00.000Z\",\"start\":\"2026-12-04T10:00:00.000Z\",\"tweet_count\":0},{\"end\":\"2026-12-04T12:00:00.000Z\",\"start\":\"2026-12-04T11:00:00.000Z\",\"tweet_count\":0},{\"end\":\"2026-12-04T13:00:00.000Z\",\"start\":\"2026-12-04T12:00:00.000Z\",\"tweet_count\":0},{\"end\":\"2026-12-04T14:00:00.000Z\",\"start\":\"2026-12-04T13:00:00.000Z\",\"tweet_count\":0},{\"end\":\"2026-12-04T14:33:53.000Z\",\"start\":\"2026-12-04T14:00:00.000Z\",\"tweet_count\":0}],\"meta\":{\"total_tweet_count\":1}}",
+    "body_base64": false,
+    "headers": [
+      [
+        "date",
+        "Fri, 04 Dec 2026 14:34:03 GMT"
+      ],
+      [
+        "content-type",
+        "application/json; charset=utf-8"
+      ],
+      [
+        "perf",
+        "7402827104"
+      ],
+      [
+        "server",
+        "cloudflare envoy"
+      ],
+      [
+        "api-version",
+        "2.175"
+      ],
+      [
+        "cache-control",
+        "no-cache, no-store, max-age=0"
+      ],
+      [
+        "x-access-level",
+        "read"
+      ],
+      [
+        "x-frame-options",
+        "SAMEORIGIN"
+      ],
+      [
+        "x-xss-protection",
+        "0"
+      ],
+      [
+        "x-rate-limit-limit",
+        "300"
+      ],
+      [
+        "x-rate-limit-reset",
+        "1796395743"
+      ],
+      [
+        "content-disposition",
+        "attachment; filename=json.json"
+      ],
+      [
+        "x-content-type-options",
+        "nosniff"
+      ],
+      [
+        "x-rate-limit-remaining",
+        "299"
+      ],
+      [
+        "x-response-time",
+        "54"
+      ],
+      [
+        "strict-transport-security",
+        "max-age=631138519; includeSubdomains"
+      ],
+      [
+        "x-served-by",
+        "t4_a"
+      ],
+      [
+        "vary",
+        "accept-encoding"
+      ],
+      [
+        "cf-cache-status",
+        "DYNAMIC"
+      ],
+      [
+        "alt-svc",
+        "h3=\":443\"; ma=86400"
+      ]
+    ],
+    "status": 200
+  }
+}
