@@ -1,0 +1,97 @@
+{
+  "recorded_at": "2026-12-04T15:13:44.461240Z",
+  "request": {
+    "body": null,
+    "body_base64": false,
+    "content_type": null,
+    "method": "GET",
+    "url": "https://api.x.com/2/users/2244994945/owned_lists?max_results=10&list.fields=created_at%2Cdescription%2Cfollower_count%2Cid%2Cmember_count%2Cname%2Cprivate"
+  },
+  "response": {
+    "body": "{\"data\":[{\"created_at\":\"2021-11-04T19:19:08.000Z\",\"description\":\"[description rewritten]\",\"follower_count\":153,\"id\":\"1456340253237661698\",\"member_count\":12,\"name\":\"[name rewritten]\",\"private\":false},{\"created_at\":\"2016-04-01T15:10:17.000Z\",\"description\":\"[description rewritten]\",\"follower_count\":307,\"id\":\"715919216927322112\",\"member_count\":8,\"name\":\"[name rewritten]\",\"private\":false},{\"created_at\":\"2015-06-24T18:59:15.000Z\",\"description\":\"[description rewritten]\",\"follower_count\":155,\"id\":\"211796334\",\"member_count\":17,\"name\":\"[name rewritten]\",\"private\":false}],\"meta\":{\"result_count\":3}}",
+    "body_base64": false,
+    "headers": [
+      [
+        "date",
+        "Fri, 04 Dec 2026 15:13:44 GMT"
+      ],
+      [
+        "content-type",
+        "application/json; charset=utf-8"
+      ],
+      [
+        "perf",
+        "7402827104"
+      ],
+      [
+        "server",
+        "cloudflare envoy"
+      ],
+      [
+        "api-version",
+        "2.175"
+      ],
+      [
+        "cache-control",
+        "no-cache, no-store, max-age=0"
+      ],
+      [
+        "x-access-level",
+        "read"
+      ],
+      [
+        "x-frame-options",
+        "SAMEORIGIN"
+      ],
+      [
+        "x-xss-protection",
+        "0"
+      ],
+      [
+        "x-rate-limit-limit",
+        "15"
+      ],
+      [
+        "x-rate-limit-reset",
+        "1796398124"
+      ],
+      [
+        "content-disposition",
+        "attachment; filename=json.json"
+      ],
+      [
+        "x-content-type-options",
+        "nosniff"
+      ],
+      [
+        "x-rate-limit-remaining",
+        "14"
+      ],
+      [
+        "x-response-time",
+        "104"
+      ],
+      [
+        "strict-transport-security",
+        "max-age=631138519; includeSubdomains"
+      ],
+      [
+        "x-served-by",
+        "t4_a"
+      ],
+      [
+        "vary",
+        "accept-encoding"
+      ],
+      [
+        "cf-cache-status",
+        "DYNAMIC"
+      ],
+      [
+        "alt-svc",
+        "h3=\":443\"; ma=86400"
+      ]
+    ],
+    "status": 200
+  }
+}
