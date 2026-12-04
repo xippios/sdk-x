@@ -1,15 +1,16 @@
 """Live smoke tests, one per task, skipped unless XIPPIOS_LIVE_TESTS=1 (conventions §10).
 
-Each test calls its task once, one request, nine requests in a run on ``workflow_dispatch`` or a
-local one, and spends X credits, at the prices of ``docs/upstream/pages/pricing.md`` in the
+Each test calls its task once, one request, twelve requests in a run on ``workflow_dispatch``
+or a local one, and spends X credits, at the prices of ``docs/upstream/pages/pricing.md`` in the
 snapshot that ``FETCHED.md`` dates. The nightly run (``GITHUB_EVENT_NAME`` ``schedule``) sends one
 request, ``test_get_users``' lookup of @XDevelopers, about 0.010 USD
-(https://github.com/xippios/sdk-x/pull/1); the other eight skip there
+(https://github.com/xippios/sdk-x/pull/1); the other eleven skip there
 (``not_in_the_nightly_run``) and run on ``workflow_dispatch`` and locally
-(https://github.com/xippios/sdk-x/pull/8), together at most about 0.11 USD: five posts of
-@XDevelopers' (0.025), one post by its id (0.005), a recent search of ten posts at most (0.050),
-one full-archive count (0.010), one recent count (0.005), one post of a List (0.005), one member
-of the List, counted as a user (0.010), and the usage (no price). After a run, xippios-core's
+(https://github.com/xippios/sdk-x/pull/8), together at most about 0.125 USD: one user by its id
+(0.010), five posts of @XDevelopers' (0.025), one post by its id (0.005), a recent search of ten
+posts at most (0.050), one full-archive count (0.010), one recent count (0.005), one List that
+@XDevelopers owns (0.005), one post of a List (0.005), one member of the List, counted as a user
+(0.010), the usage and the credit balance (no price). After a run, xippios-core's
 testing plugin prints the requests it sent in one line, ``requests sent by the live run: <n>``:
 in the log of ``live.yml``, that line is the count a release cites (``/release-prep``). They
 assert shapes and counts, never a payload, which ``--tb=short`` keeps out of a public log only in
@@ -18,6 +19,7 @@ part.
 
 import os
 from datetime import timedelta
+from decimal import Decimal
 
 import pytest
 
@@ -50,6 +52,15 @@ def test_get_users() -> None:
     assert result.data.data is not None
     assert [user.id for user in result.data.data] == [XDEVELOPERS]
     assert result.data.data[0].public_metrics is not None
+
+
+def test_get_users_by_ids() -> None:
+    """One user by its id, about 0.010 USD."""
+    not_in_the_nightly_run()
+    result = tasks.get_users_by_ids([XDEVELOPERS])
+    assert result.meta.endpoint == "getUsersByIds"
+    assert result.data.data is not None
+    assert [user.id for user in result.data.data] == [XDEVELOPERS]
 
 
 def test_get_user_posts() -> None:
@@ -107,6 +118,15 @@ def test_count_recent_posts() -> None:
     assert result.data.meta.total_post_count == sum(b.post_count for b in buckets)
 
 
+def test_get_user_owned_lists() -> None:
+    """One List that @XDevelopers owns, about 0.005 USD."""
+    not_in_the_nightly_run()
+    result = tasks.get_user_owned_lists(XDEVELOPERS, max_results=1)
+    assert result.meta.endpoint == "getUsersOwnedLists"
+    assert len(result.data.data or []) == 1
+    assert all(item.name is not None for item in result.data.data or [])
+
+
 def test_get_list_posts() -> None:
     not_in_the_nightly_run()
     result = tasks.get_list_posts(LIST_ID, max_results=1)
@@ -128,3 +148,15 @@ def test_get_usage() -> None:
     assert result.meta.endpoint == "getUsage"
     assert result.data.data is not None
     assert result.data.data.cap_reset_day is not None
+
+
+def test_get_usage_credits() -> None:
+    """The balance's shape and no value: the log of ``live.yml`` is public."""
+    not_in_the_nightly_run()
+    result = tasks.get_usage_credits()
+    assert result.meta.endpoint == "getUsageCredits"
+    balance = result.data.data
+    assert balance is not None
+    figures = [balance.total_balance, balance.prepaid_balance, balance.free_balance]
+    figures += [grant.amount for grant in balance.free_grants]
+    assert all(isinstance(figure, Decimal) for figure in figures)

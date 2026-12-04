@@ -15,17 +15,20 @@ owns, their free text rewritten: ``get_users`` replays ``get_users_by_usernames`
 ``get_posts_counts_recent/usda_by_day``; ``get_list_posts``
 ``get_lists_posts/xdevelopers_list_ten`` and ``unknown_id``;
 ``get_list_members`` ``get_lists_members/xdevelopers_list_ten``; ``get_usage``
-``get_usage/seven_days``. Answers no recording gave are built in memory from recorded ones,
+``get_usage/seven_days``; ``get_users_by_ids`` ``get_users_by_ids/three_accounts``;
+``get_user_owned_lists`` ``get_users_owned_lists/xdevelopers_ten`` and ``unknown_id``;
+``get_usage_credits`` ``get_usage_credits/balance``, its figures the recorder's invented ones.
+Answers no recording gave are built in memory from recorded ones,
 each with its kind of conventions §10: for the MCP result caps pages of 100 posts, with texts
 of 302 Latin characters and the longest fields the tasks ask for, and with texts of 280
 characters of three bytes, with and without a problem in ``errors``, lookups of 100 users, a
-page of 100 members, and 930 count buckets.
+page of 100 members, a page of 100 Lists, and 930 count buckets.
 
 Before them stands the order of the arguments, after them the time in each task's ``meta`` and
 the adapters: the MCP server through core's in-process client (its text, the price in each
 tool's description, its default page against the OpenAPI document's, its caps, a whole page and a
 cut one, the error answers) and the HTTP router (an answer, a refusal as a problem); then the live
-tests' nightly rule. That the adapters serve the nine tasks is the family check's
+tests' nightly rule. That the adapters serve the twelve tasks is the family check's
 (``tests/test_family.py``).
 """
 
@@ -36,6 +39,7 @@ import json
 import re
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -58,7 +62,8 @@ from xippios.core.testing import (
     sent_query,
 )
 
-from xippios.x import tasks
+import xippios.x
+from xippios.x import api, tasks
 from xippios.x._client import client
 from xippios.x.http import router
 from xippios.x.mcp import server
@@ -94,7 +99,19 @@ USER_FIELDS = [
     "url",
 ]
 MEMBER_FIELDS = [field for field in USER_FIELDS if field != "url"]
+LIST_FIELDS = [
+    "created_at",
+    "description",
+    "follower_count",
+    "id",
+    "member_count",
+    "name",
+    "private",
+]
 USDA = "61853389"
+XDEVELOPERS = "2244994945"
+FAO = "19649135"
+UNKNOWN = "9000000000000000000"
 LIST_ID = "715919216927322112"
 CONVERSATION = "2128575426490441855"
 """@USDA's most recent post on 2026-12-04, the post that started the recorded conversation."""
@@ -136,6 +153,7 @@ def call[T](task: Callable[[], Result[T]]) -> tuple[Result[T], datetime, datetim
 IDS = ["since_id", "until_id"]
 SIGNATURES = {
     "get_users": (["usernames"], ["expansions"]),
+    "get_users_by_ids": (["ids"], ["expansions"]),
     "get_user_posts": (
         ["id"],
         ["max_results", "pagination_token", "start_time", "end_time", *IDS, "exclude"],
@@ -150,9 +168,11 @@ SIGNATURES = {
         ["query"],
         ["granularity", "next_token", "start_time", "end_time", *IDS],
     ),
+    "get_user_owned_lists": (["id"], ["max_results", "pagination_token"]),
     "get_list_posts": (["id"], ["max_results", "pagination_token"]),
     "get_list_members": (["id"], ["max_results", "pagination_token"]),
     "get_usage": ([], ["days"]),
+    "get_usage_credits": ([], []),
 }
 """The positional and the keyword-only arguments of each task, in their order."""
 
@@ -276,13 +296,64 @@ def test_get_users_takes_one_expansion(
 
 
 @pytest.mark.anyio
-async def test_the_tool_names_the_expansion_it_takes() -> None:
+@pytest.mark.parametrize("name", ["x_get_users", "x_get_users_by_ids"])
+async def test_the_tool_names_the_expansion_it_takes(name: str) -> None:
     """The schema that an agent reads holds the served value and no other of X's three, and
     the value is one of the document's (sdk-core ADR-0061, decision 12)."""
-    (tool,) = [tool for tool in await server.list_tools() if tool.name == "x_get_users"]
+    (tool,) = [tool for tool in await server.list_tools() if tool.name == name]
     (values, nothing) = tool.input_schema["properties"]["expansions"]["anyOf"]
     assert values["items"]["const"] == UserExpansion.MOST_RECENT_POST_ID
     assert nothing == {"type": "null"}
+
+
+# get_users_by_ids
+
+
+def test_get_users_by_ids(replay_fixture: ReplayFixture) -> None:
+    """The three accounts by id, as ``get_users`` reads them by username: the users in the order
+    of the ids, with the tasks' user fields (https://github.com/xippios/sdk-x/issues/79)."""
+    route = replay_fixture("get_users_by_ids", "three_accounts")
+    result, before, after = call(lambda: tasks.get_users_by_ids([XDEVELOPERS, USDA, FAO]))
+    assert sent_query(route) == recorded("get_users_by_ids", "three_accounts")
+    assert_meta(result.meta, "getUsersByIds", before, after)
+    assert result.meta.request == {"ids": [XDEVELOPERS, USDA, FAO], "user.fields": USER_FIELDS}
+    page = result.data
+    assert page.data is not None
+    assert [(user.id, user.username) for user in page.data] == [
+        (XDEVELOPERS, "XDevelopers"),
+        (USDA, "USDA"),
+        (FAO, "FAO"),
+    ]
+    assert page.errors is None
+    assert page.includes is None
+
+
+@pytest.mark.parametrize(
+    ("arguments", "problem"),
+    [
+        ({"ids": []}, "ids takes 1 to 100 values, not 0"),
+        ({"ids": ["USDA"]}, "ids: 'USDA' does not match [0-9]{1,19}"),
+        ({"ids": [str(n) for n in range(101)]}, "ids takes 1 to 100 values, not 101"),
+        ({"ids": "61853389"}, "ids is a list of values, e.g. ['61853389'], not one string"),
+        (
+            {"ids": [USDA], "expansions": ["pinned_post_id"]},
+            "expansions: 'pinned_post_id' is not one of most_recent_post_id",
+        ),
+        (
+            {"ids": [USDA], "expansions": ["affiliation"]},
+            "expansions: 'affiliation' is not one of most_recent_post_id",
+        ),
+    ],
+)
+def test_get_users_by_ids_refuses_before_the_call(
+    respx_mock: respx.MockRouter, arguments: dict[str, Any], problem: str
+) -> None:
+    """The ids as the document bounds them, and the one expansion that ``get_users`` takes too
+    (https://github.com/xippios/sdk-x/issues/79)."""
+    with pytest.raises(InvalidRequestError) as raised:
+        tasks.get_users_by_ids(**arguments)
+    assert str(raised.value) == f"{problem}. Nothing was sent."
+    assert not respx_mock.calls
 
 
 # get_user_posts
@@ -1015,6 +1086,82 @@ async def test_the_members_tool_says_what_an_unknown_list_returns() -> None:
     assert "raises no ``NotFoundError``, unlike ``get_list_posts``" in text
 
 
+# get_user_owned_lists
+
+
+def test_get_user_owned_lists(replay_fixture: ReplayFixture) -> None:
+    """The three Lists that @XDevelopers owns on one page of ten, the List of the List fixtures
+    among them, each with every ``list.fields`` value (https://github.com/xippios/sdk-x/issues/27).
+    """
+    route = replay_fixture("get_users_owned_lists", "xdevelopers_ten")
+    result, before, after = call(lambda: tasks.get_user_owned_lists(XDEVELOPERS))
+    assert sent_query(route) == recorded("get_users_owned_lists", "xdevelopers_ten")
+    assert_meta(result.meta, "getUsersOwnedLists", before, after)
+    assert result.meta.request == {
+        "id": XDEVELOPERS,
+        "max_results": 10,
+        "list.fields": LIST_FIELDS,
+    }
+    page = result.data
+    assert page.data is not None
+    assert page.meta is not None
+    assert len(page.data) == page.meta.result_count == 3
+    assert page.meta.next_token is None
+    assert LIST_ID in {item.id for item in page.data}
+    assert {item.name for item in page.data} == {"[name rewritten]"}
+
+
+def test_get_user_owned_lists_unknown_id_is_not_found(replay_fixture: ReplayFixture) -> None:
+    """X's HTTP 200 without ``data`` and with a not-found problem for an id that no user has, as
+    ``get_user_posts`` meets it (https://github.com/xippios/sdk-x/issues/63)."""
+    replay_fixture("get_users_owned_lists", "unknown_id")
+    with pytest.raises(NotFoundError, match=r"Could not find user with id"):
+        tasks.get_user_owned_lists(UNKNOWN)
+
+
+@pytest.mark.parametrize(
+    ("arguments", "problem"),
+    [
+        ({"id": "USDA"}, "id: 'USDA' does not match [0-9]{1,19}"),
+        ({"id": USDA, "max_results": 0}, "max_results takes an integer from 1 to 100, not 0"),
+        ({"id": USDA, "max_results": 101}, "max_results takes an integer from 1 to 100, not 101"),
+        ({"id": USDA, "pagination_token": ""}, "pagination_token takes a non-empty string"),
+    ],
+)
+def test_get_user_owned_lists_refuses_before_the_call(
+    respx_mock: respx.MockRouter, arguments: dict[str, Any], problem: str
+) -> None:
+    with pytest.raises(InvalidRequestError) as raised:
+        tasks.get_user_owned_lists(**arguments)
+    assert str(raised.value) == f"{problem}. Nothing was sent."
+    assert not respx_mock.calls
+
+
+def test_get_user_owned_lists_asks_for_every_list_field() -> None:
+    """A List is billed whatever fields it brings, so the task asks for each that the document
+    names (https://github.com/xippios/sdk-x/issues/27)."""
+    assert [str(field) for field in tasks.LIST_FIELDS] == [
+        "created_at",
+        "description",
+        "follower_count",
+        "id",
+        "member_count",
+        "name",
+        "private",
+    ]
+
+
+def test_the_lists_that_a_user_follows_have_no_task() -> None:
+    """X answered the recorded request for them with HTTP 403, ``client-not-enrolled``
+    (``get_users_followed_lists/xdevelopers_five``), so neither the package nor its adapters
+    offer a task for them, while their wrapper stands
+    (https://github.com/xippios/sdk-x/issues/92)."""
+    assert "get_user_followed_lists" not in tasks.__all__
+    assert not hasattr(tasks, "get_user_followed_lists")
+    assert not hasattr(xippios.x, "get_user_followed_lists")
+    assert callable(api.get_users_followed_lists)
+
+
 # get_usage
 
 
@@ -1044,6 +1191,23 @@ def test_get_usage_refuses_days_outside_the_bounds(respx_mock: respx.MockRouter)
         with pytest.raises(InvalidRequestError, match="days"):
             tasks.get_usage(days=days)
     assert not respx_mock.calls
+
+
+# get_usage_credits
+
+
+def test_get_usage_credits(replay_fixture: ReplayFixture) -> None:
+    """The balance as X sends it, each figure a ``Decimal``; the recording's figures are the
+    recorder's invented ones (https://github.com/xippios/sdk-x/issues/26)."""
+    route = replay_fixture("get_usage_credits", "balance")
+    result, before, after = call(lambda: tasks.get_usage_credits())
+    assert sent_query(route) == {}
+    assert_meta(result.meta, "getUsageCredits", before, after)
+    assert result.meta.request == {}
+    balance = result.data.data
+    assert balance is not None
+    assert isinstance(balance.total_balance, Decimal)
+    assert len(balance.free_grants) == 1
 
 
 # The time of the answer
@@ -1126,6 +1290,12 @@ async def test_the_servers_text_names_the_spend_the_order_and_the_paging() -> No
     assert text == tasks.MCP_INSTRUCTIONS
     assert "spends the key's prepaid X credits" in text
     assert "x_get_users turns usernames into the user ids that x_get_user_posts takes" in text
+    assert "x_get_users_by_ids reads the users behind the ids that posts and members carry" in text
+    assert (
+        "x_get_user_owned_lists gives the List ids that x_get_list_posts and "
+        "x_get_list_members take"
+    ) in text
+    assert "x_get_usage_credits gives the credits left" in text
     assert "next_token" in text
     served = {f"x_{name}" for name in tasks.__all__}
     assert set(re.findall(r"\bx_\w+", text)) == served - {"x_get_usage"}
@@ -1141,6 +1311,7 @@ async def test_every_tools_description_names_its_price() -> None:
 PAGE_SIZES = {
     "x_get_user_posts": ("/2/users/{id}/tweets", "post"),
     "x_search_recent_posts": ("/2/tweets/search/recent", "post"),
+    "x_get_user_owned_lists": ("/2/users/{id}/owned_lists", "List"),
     "x_get_list_posts": ("/2/lists/{id}/tweets", "post"),
     "x_get_list_members": ("/2/lists/{id}/members", "member"),
 }
@@ -1200,13 +1371,15 @@ async def test_the_adapters_name_public_pages_and_no_file_of_the_repository() ->
 
 def test_the_caps_hold_a_whole_page() -> None:
     """A page's list is its rows, cut past the byte bound to the row bound, which stays the
-    family's 200; the bytes hold 100 posts or 100 users as core serialises them, the counts
-    keep 64 KB, ``get_usage`` has no entry, and every note names the tool's own parameters
-    (https://github.com/xippios/sdk-x/pull/8)."""
+    family's 200; the bytes hold 100 posts or 100 users as core serialises them, the counts and
+    the Lists of a user keep 64 KB, ``get_usage`` and ``get_usage_credits`` have no entry, and
+    every note names the tool's own parameters (https://github.com/xippios/sdk-x/pull/8)."""
     caps = tasks.MCP_CAPS
-    assert set(caps) == set(tasks.__all__) - {"get_usage"}
+    assert set(caps) == set(tasks.__all__) - {"get_usage", "get_usage_credits"}
     assert {name: (cap.max_rows, cap.max_bytes) for name, cap in caps.items()} == {
         "get_users": (200, 160_000),
+        "get_users_by_ids": (200, 160_000),
+        "get_user_owned_lists": (200, 65_536),
         "get_user_posts": (200, 140_000),
         "get_posts": (200, 140_000),
         "search_recent_posts": (200, 140_000),
@@ -1217,6 +1390,8 @@ def test_the_caps_hold_a_whole_page() -> None:
     }
     tokens = {
         "get_users": "usernames",
+        "get_users_by_ids": "ids",
+        "get_user_owned_lists": "pagination_token",
         "get_user_posts": "pagination_token",
         "get_posts": "ids",
         "search_recent_posts": "next_token",
@@ -1342,6 +1517,32 @@ async def test_a_page_of_100_members_comes_whole(respx_mock: respx.MockRouter) -
     )
     text = await mcp_call_text(server, "x_get_list_members", {"id": LIST_ID, "max_results": 100})
     assert 65_536 < len(text.encode()) <= 160_000, "over the default, under the tool's own"
+    payload = json.loads(text)
+    assert "note" not in payload
+    assert len(payload["data"]["data"]) == 100
+    assert payload["data"]["meta"]["next_token"] == "1710000000000000000"
+
+
+@pytest.mark.anyio
+async def test_a_page_of_100_lists_comes_whole(respx_mock: respx.MockRouter) -> None:
+    """100 Lists with the longest free texts that X lets a List hold, a ``name`` of 25 characters
+    and a ``description`` of 100 (``CreateListsRequest``), each of three bytes, fit
+    ``get_user_owned_lists``' 64 KB: the page comes whole, its ``next_token`` with it.
+
+    NOT RECORDED: ``get_users_owned_lists/xdevelopers_ten``'s first List under 100 ids, its free
+    texts at their longest, and a ``next_token`` in its ``meta`` (conventions §10, kind 4).
+    """
+    answer = body("get_users_owned_lists", "xdevelopers_ten")
+    item = {**answer["data"][0], "name": "\u6587" * 25, "description": "\u6587" * 100}
+    answer["data"] = [{**item, "id": str(1000 + n)} for n in range(100)]
+    answer["meta"] = {"result_count": 100, "next_token": "1710000000000000000"}
+    respx_mock.get(f"https://api.x.com/2/users/{XDEVELOPERS}/owned_lists").mock(
+        return_value=httpx.Response(200, json=answer)
+    )
+    text = await mcp_call_text(
+        server, "x_get_user_owned_lists", {"id": XDEVELOPERS, "max_results": 100}
+    )
+    assert 32_100 < len(text.encode()) <= 65_536, "past the bound in Latin, under the tool's own"
     payload = json.loads(text)
     assert "note" not in payload
     assert len(payload["data"]["data"]) == 100
@@ -1557,6 +1758,19 @@ async def test_an_unknown_list_is_a_not_found_answer(replay_fixture: ReplayFixtu
     )
 
 
+@pytest.mark.anyio
+async def test_an_unknown_user_of_the_owned_lists_is_a_not_found_answer(
+    replay_fixture: ReplayFixture,
+) -> None:
+    replay_fixture("get_users_owned_lists", "unknown_id")
+    text = await mcp_call_text(server, "x_get_user_owned_lists", {"id": UNKNOWN})
+    assert text == (
+        "error: NotFoundError: X found nothing "
+        f"(HTTP 200 from GET /2/users/{UNKNOWN}/owned_lists): "
+        f"Could not find user with id: [{UNKNOWN}]."
+    )
+
+
 # The HTTP router
 
 
@@ -1620,6 +1834,41 @@ def test_get_user_posts_route_takes_a_json_body(
     assert len(answer.json()["data"]["data"]) == 7
     assert http.get("/x/get_user_posts", params={"id": USDA}).status_code == 405
     assert route.call_count == 1
+
+
+def test_get_users_by_ids_route_takes_a_json_body(
+    replay_fixture: ReplayFixture, http: TestClient
+) -> None:
+    """The list of ids makes the route a ``POST`` with a JSON body, as the usernames do
+    ``get_users``' (sdk-core ADR-0007); a new task, it moves no route of 0.3.0."""
+    route = replay_fixture("get_users_by_ids", "three_accounts")
+    answer = http.post("/x/get_users_by_ids", json={"ids": [XDEVELOPERS, USDA, FAO]})
+    assert answer.status_code == 200
+    assert sent_query(route) == recorded("get_users_by_ids", "three_accounts")
+    assert len(answer.json()["data"]["data"]) == 3
+    assert http.get("/x/get_users_by_ids", params={"ids": USDA}).status_code == 405
+    assert route.call_count == 1
+
+
+def test_get_user_owned_lists_and_credits_routes_end_to_end(
+    replay_fixture: ReplayFixture, http: TestClient
+) -> None:
+    """A task without a list argument is a ``GET`` (sdk-core ADR-0007)."""
+    lists = replay_fixture("get_users_owned_lists", "xdevelopers_ten")
+    credits = replay_fixture("get_usage_credits", "balance")
+    owned = http.get("/x/get_user_owned_lists", params={"id": XDEVELOPERS})
+    assert owned.status_code == 200
+    assert sent_query(lists) == recorded("get_users_owned_lists", "xdevelopers_ten")
+    assert len(owned.json()["data"]["data"]) == 3
+    balance = http.get("/x/get_usage_credits")
+    assert balance.status_code == 200
+    assert credits.call_count == 1
+    assert set(balance.json()["data"]["data"]) == {
+        "total_balance",
+        "prepaid_balance",
+        "free_balance",
+        "free_grants",
+    }
 
 
 def test_the_routes_answer_errors_as_problems(

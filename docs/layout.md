@@ -14,27 +14,30 @@ src/xippios/x/
   _client.py       also the two cursors declared data, next_token and pagination_token, and the
                    waits that classify gives where X's answer states none, RATE_LIMIT_WINDOW and
                    BILLING_CYCLE; the client sends each request once and keeps no cache
-  models.py        the OpenAPI document's User, Post, Expansions, Problem, Usage, the answers of
-                   the nine operations and their parts, each field under the document's name and
-                   read in the guides' spelling too; and twelve enumerations written by hand from
-                   the document, the values of the parameters and of four schemas
+  models.py        the OpenAPI document's User, Post, List, Expansions, Problem, Usage, the answers
+                   of the thirteen operations and their parts, each field under the document's name
+                   and read in the guides' spelling too; and fourteen enumerations written by hand
+                   from the document, the values of the parameters and of four schemas
   api/             one module per operation, named after its operationId: get_users_by_usernames,
-                   get_posts_by_ids, get_users_posts, get_posts_counts_all, search_posts_recent,
-                   get_posts_counts_recent, get_lists_posts, get_lists_members and get_usage;
+                   get_users_by_ids, get_posts_by_ids, get_users_posts, get_posts_counts_all,
+                   search_posts_recent, get_posts_counts_recent, get_users_owned_lists,
+                   get_users_followed_lists, get_lists_posts, get_lists_members, get_usage and
+                   get_usage_credits;
                    _query, which turns an argument into the text that X takes and refuses one
                    outside the document's bounds
   tasks.py         also the fields that the tasks ask for, USER_FIELDS, MEMBER_FIELDS,
-                   USER_EXPANSIONS, POST_FIELDS and USAGE_FIELDS, and the longest queries that
-                   they send, SEARCH_QUERY_LIMIT, COUNTS_QUERY_LIMIT and RECENT_COUNTS_QUERY_LIMIT
+                   USER_EXPANSIONS, POST_FIELDS, USAGE_FIELDS and LIST_FIELDS, and the longest
+                   queries that they send, SEARCH_QUERY_LIMIT, COUNTS_QUERY_LIMIT and
+                   RECENT_COUNTS_QUERY_LIMIT
 scripts/
   record_fixture.py  the recorder, on core's record: it refuses before the request what could
                    bring in another account's content, prints what the request may cost, and
-                   rewrites X Content before the write
+                   rewrites X Content and invents the credit balance's figures before the write
 tests/
   fixtures/        recorded exchanges, <wrapper>/<case>.json, X Content rewritten, never
                    hand-written
-  test_api.py      the nine wrappers over their recordings, the refusals of their arguments, and
-                   the enumerations and the models of models.py against the OpenAPI document
+  test_api.py      the thirteen wrappers over their recordings, the refusals of their arguments,
+                   and the enumerations and the models of models.py against the OpenAPI document
   test_client.py   classify over the recorded refusals, and over answers that a test builds
                    where X's documentation states one that no recording holds; the one attempt
   test_contract.py what the package declares to a host, ENV_VARS and build(), and the name of its

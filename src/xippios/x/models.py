@@ -3,11 +3,12 @@
 Conventions §3 and ``/add-endpoint`` give the rules.
 
 The models mirror the schemas of the OpenAPI document in ``docs/upstream/openapi/
-openapi.json`` under its names: ``User``, ``Post``, ``Expansions``, ``Problem``, ``Usage``,
-the nine operations' responses and their parts. Every field the document gives is a field
-here, optional unless the document requires it (``id`` of a ``User`` and a ``Post`` is
-required too: it is the object's identifier, sent in every recorded answer).
-Times parse to ``datetime``; the document's enumerations are ``StrEnum`` (sdk-core ADR-0031),
+openapi.json`` under its names: ``User``, ``Post``, ``List``, ``Expansions``, ``Problem``,
+``Usage``, the thirteen operations' responses and their parts. Every field the document gives
+is a field here, optional unless the document requires it (``id`` of a ``User``, a ``Post`` and a
+``List`` is required too: it is the object's identifier, sent in every recorded answer).
+Times parse to ``datetime``, and the credit balance's US dollars to ``Decimal``, which keeps the
+digits X sends (conventions §3); the document's enumerations are ``StrEnum`` (sdk-core ADR-0031),
 written by hand below, since the package packages no list to generate them from. An
 object the document gives no properties for (``article``, ``non_public_metrics``), or
 that no wrapper here requests yet (``entities``, ``context_annotations``, the ``media``,
@@ -26,6 +27,7 @@ those of ``pages/fields.md``, ``pages/post-counts.md`` and the document's own ol
 """
 
 from datetime import datetime
+from decimal import Decimal
 from enum import StrEnum
 from typing import Any
 
@@ -48,11 +50,22 @@ __all__ = [
     "GetPostsCountsRecentResponse",
     "GetPostsCountsRecentResponseData",
     "GetPostsCountsRecentResponseMeta",
+    "GetUsageCreditsResponse",
+    "GetUsageCreditsResponseData",
+    "GetUsageCreditsResponseDataFreeGrants",
     "GetUsageResponse",
+    "GetUsersByIdsResponse",
     "GetUsersByUsernamesResponse",
+    "GetUsersFollowedListsResponse",
+    "GetUsersFollowedListsResponseMeta",
+    "GetUsersOwnedListsResponse",
+    "GetUsersOwnedListsResponseMeta",
     "GetUsersPostsResponse",
     "GetUsersPostsResponseMeta",
     "Granularity",
+    "List",
+    "ListExpansion",
+    "ListField",
     "Post",
     "PostAttachments",
     "PostEditControls",
@@ -93,7 +106,8 @@ def _either(name: str, guides: str) -> AliasChoices:
 
 # The enumerations below are the OpenAPI document's, written by hand: the parameters'
 # enums (components.parameters UserFieldsParameter, UserExpansionsParameter,
-# PostFieldsParameter, PostExpansionsParameter, UsageFieldsParameter, the granularity of
+# PostFieldsParameter, PostExpansionsParameter, UsageFieldsParameter, ListFieldsParameter,
+# ListExpansionsParameter, the granularity of
 # getPostsCountsAll and getPostsCountsRecent, the sort_order of searchPostsRecent, the items of
 # the exclude of getUsersPosts) and the schemas'
 # (PostReferencedPosts, UserWithheld, PostWithheld, UserConnectionStatus).
@@ -230,6 +244,32 @@ class UsageField(StrEnum):
     PROJECT_CAP = "project_cap"
     PROJECT_ID = "project_id"
     PROJECT_USAGE = "project_usage"
+
+
+class ListField(StrEnum):
+    """A field of a List for ``list.fields``, e.g. "name", "member_count".
+
+    Values of ``ListFieldsParameter`` in X API v2's OpenAPI document, version 2.175, snapshot of
+    2026-12-02 (https://api.x.com/2/openapi.json).
+    """
+
+    CREATED_AT = "created_at"
+    DESCRIPTION = "description"
+    FOLLOWER_COUNT = "follower_count"
+    ID = "id"
+    MEMBER_COUNT = "member_count"
+    NAME = "name"
+    PRIVATE = "private"
+
+
+class ListExpansion(StrEnum):
+    """An expansion of a List lookup: "owner_id", the User who owns the List into includes.
+
+    Values of ``ListExpansionsParameter`` in X API v2's OpenAPI document, version 2.175,
+    snapshot of 2026-12-02 (https://api.x.com/2/openapi.json).
+    """
+
+    OWNER_ID = "owner_id"
 
 
 class Granularity(StrEnum):
@@ -659,6 +699,30 @@ class Post(UpstreamModel):
     promoted_metrics: dict[str, Any] | None = None
 
 
+class List(UpstreamModel):
+    """``List``: an X List as the requested ``list.fields`` describe it.
+
+    Attributes:
+        id: The List's id, e.g. ``"715919216927322112"``.
+        name: The List's name.
+        description: The List's description.
+        owner_id: The id of the User who owns the List.
+        created_at: When the List was created.
+        follower_count: The number of Users who follow the List.
+        member_count: The number of the List's members.
+        private: True for a private List.
+    """
+
+    id: str
+    name: str | None = None
+    description: str | None = None
+    owner_id: str | None = None
+    created_at: datetime | None = None
+    follower_count: int | None = None
+    member_count: int | None = None
+    private: bool | None = None
+
+
 class Expansions(UpstreamModel):
     """``Expansions``: the objects an answer's ``includes`` carries for its expansions.
 
@@ -725,6 +789,20 @@ class GetUsersByUsernamesResponse(UpstreamModel):
         data: The Users found, in no order the document states.
         includes: The expanded objects, e.g. each User's most recent Post.
         errors: A problem for each username not found or not available.
+    """
+
+    data: list[User] | None = None
+    includes: Expansions | None = None
+    errors: list[Problem] | None = None
+
+
+class GetUsersByIdsResponse(UpstreamModel):
+    """``GetUsersByIdsResponse``: one answer of ``getUsersByIds``.
+
+    Attributes:
+        data: The Users found, in no order the document states.
+        includes: The expanded objects, e.g. each User's most recent Post.
+        errors: A problem for each id not found or not available.
     """
 
     data: list[User] | None = None
@@ -970,6 +1048,66 @@ class GetListsMembersResponse(UpstreamModel):
     meta: GetListsMembersResponseMeta | None = None
 
 
+class GetUsersOwnedListsResponseMeta(UpstreamModel):
+    """The ``meta`` of ``GetUsersOwnedListsResponse``.
+
+    Attributes:
+        result_count: The number of items in ``data``.
+        next_token: The ``pagination_token`` of the next page; absent on the last.
+        previous_token: The ``pagination_token`` of the previous page.
+    """
+
+    result_count: int | None = None
+    next_token: str | None = None
+    previous_token: str | None = None
+
+
+class GetUsersOwnedListsResponse(UpstreamModel):
+    """``GetUsersOwnedListsResponse``: one page of ``getUsersOwnedLists``.
+
+    Attributes:
+        data: The Lists that the User owns, on this page.
+        includes: The expanded objects, e.g. the owner of each List.
+        errors: Problems, e.g. the User not found, then without ``data``.
+        meta: The page's count and tokens.
+    """
+
+    data: list[List] | None = None
+    includes: Expansions | None = None
+    errors: list[Problem] | None = None
+    meta: GetUsersOwnedListsResponseMeta | None = None
+
+
+class GetUsersFollowedListsResponseMeta(UpstreamModel):
+    """The ``meta`` of ``GetUsersFollowedListsResponse``.
+
+    Attributes:
+        result_count: The number of items in ``data``.
+        next_token: The ``pagination_token`` of the next page; absent on the last.
+        previous_token: The ``pagination_token`` of the previous page.
+    """
+
+    result_count: int | None = None
+    next_token: str | None = None
+    previous_token: str | None = None
+
+
+class GetUsersFollowedListsResponse(UpstreamModel):
+    """``GetUsersFollowedListsResponse``: one page of ``getUsersFollowedLists``.
+
+    Attributes:
+        data: The Lists that the User follows, on this page, other Users' among them.
+        includes: The expanded objects, e.g. the owner of each List.
+        errors: Problems, e.g. the User not found, then without ``data``.
+        meta: The page's count and tokens.
+    """
+
+    data: list[List] | None = None
+    includes: Expansions | None = None
+    errors: list[Problem] | None = None
+    meta: GetUsersFollowedListsResponseMeta | None = None
+
+
 class UsageDay(UpstreamModel):
     """A single day's usage entry, an item of the ``usage`` of a project or a client app.
 
@@ -1039,4 +1177,45 @@ class GetUsageResponse(UpstreamModel):
     """
 
     data: Usage | None = None
+    errors: list[Problem] | None = None
+
+
+class GetUsageCreditsResponseDataFreeGrants(UpstreamModel):
+    """An item of ``free_grants``: one free grant of credits that has not expired.
+
+    Attributes:
+        amount: US dollars left in the grant.
+        expires_at: When the grant expires; absent where it never does or X does not know.
+    """
+
+    amount: Decimal
+    expires_at: datetime | None = None
+
+
+class GetUsageCreditsResponseData(UpstreamModel):
+    """``GetUsageCreditsResponseData``: the credit balance of the account that pays, in US dollars.
+
+    Attributes:
+        total_balance: The dollars that can still be spent, never below 0:
+            ``max(0, prepaid_balance + free_balance)``.
+        prepaid_balance: The dollars bought; below 0 where paid use overdrew it.
+        free_balance: The dollars left across the free grants that have not expired.
+        free_grants: Those grants, the soonest to expire first.
+    """
+
+    total_balance: Decimal
+    prepaid_balance: Decimal
+    free_balance: Decimal
+    free_grants: list[GetUsageCreditsResponseDataFreeGrants]
+
+
+class GetUsageCreditsResponse(UpstreamModel):
+    """``GetUsageCreditsResponse``: the answer of ``getUsageCredits``.
+
+    Attributes:
+        data: The balance.
+        errors: Problems, when X sends any.
+    """
+
+    data: GetUsageCreditsResponseData | None = None
     errors: list[Problem] | None = None

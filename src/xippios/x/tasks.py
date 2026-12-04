@@ -1,6 +1,6 @@
 """Task functions, the public API: the adapters serve ``__all__`` (conventions §2).
 
-Nine read tasks, each a thin call of one endpoint wrapper (``api``) that returns one
+Twelve read tasks, each a thin call of one endpoint wrapper (``api``) that returns one
 upstream page as X sends it, the wrapper's response model in ``Result.data``: nothing
 is ranked, stored, projected or collected across pages, and the nouns are the OpenAPI
 document's, posts, users and Lists (https://github.com/xippios/sdk-x/pull/8). Paging
@@ -11,24 +11,27 @@ none, since X bills a read (sdk-core ADR-0061, decision 10).
 
 Spend per call, at the prices of ``docs/upstream/pages/pricing.md`` in the snapshot that
 ``docs/upstream/FETCHED.md`` dates, a post or user read again the same UTC day not billed again
-(a soft guarantee, the page says): ``get_users`` 0.010 USD a user found, up to 100 (1.00 USD),
-and 0.005 USD more a user with ``expansions`` (up to 1.50 USD); ``get_user_posts``,
+(a soft guarantee, the page says): ``get_users`` and ``get_users_by_ids`` 0.010 USD a user found,
+up to 100 (1.00 USD), and 0.005 USD more a user with ``expansions`` (up to 1.50 USD);
+``get_user_owned_lists`` 0.005 USD a List returned, up to 100 (0.50 USD); ``get_user_posts``,
 ``get_posts``, ``search_recent_posts`` and ``get_list_posts`` 0.005 USD a post returned, up to
 100 (0.50 USD), a List's posts counted as posts, the upper bound, since the page does not say
 under which resource they are billed; ``get_list_members`` 0.010 USD a member returned, up to
 100 (1.00 USD), counted as users, the upper bound, likewise; ``count_posts`` 0.010 USD and
 ``count_recent_posts`` 0.005 USD a request, every request, since counts are not deduplicated;
-``get_usage`` no price, the page states none.
+``get_usage`` and ``get_usage_credits`` no price, the page states none.
 
 The fields each task asks for are fixed, the sets that the fixtures were recorded with
-(``USER_FIELDS``, ``MEMBER_FIELDS`` and ``POST_FIELDS``), and no task takes ``expansions`` but
-``get_users``, whose one value is ``most_recent_post_id`` (https://github.com/xippios/sdk-x/pull/8,
+(``USER_FIELDS``, ``MEMBER_FIELDS``, ``POST_FIELDS`` and ``LIST_FIELDS``), and no task takes
+``expansions`` but ``get_users`` and ``get_users_by_ids``, whose one value is
+``most_recent_post_id`` (https://github.com/xippios/sdk-x/pull/8,
 https://github.com/xippios/sdk-x/issues/62). What identifies the answer is positional, and
 every other argument is keyword-only, the paging token before the times (sdk-core ADR-0061,
 decision 5) and the ids, the posts left out and the order after them, under X's names
 (https://github.com/xippios/sdk-x/issues/25). A default is X's own where the document states
-one, but for the page of a List's posts and of its members, 10 where X's is 100: X bills each
-post and each member, so a call that names no size would cost ten times as much. A user's posts,
+one, but for the page of a List's posts and of its members and of a user's Lists, 10 where X's
+is 100: X bills each post, member and List, so a call that names no size would cost ten times as
+much. A user's posts,
 for which the document states no default, take the same 10 (ADR-0001, decision 4, amendment of
 2026-12-02; sdk-core ADR-0060, decision 8, amendment 2026-12-02).
 
@@ -44,12 +47,13 @@ package computes across records is no release time (sdk-core ADR-0041, decision 
 conventions §4; https://github.com/xippios/sdk-x/pull/8). ``meta.vintage`` is
 ``None``, X having no release identifier.
 
-A 200 that carries ``errors`` is returned as the page. ``get_users`` and ``get_posts`` ask for
-a list, so the page has one form however many of the usernames or ids X finds: what it finds in
-``data`` and a problem in ``errors`` for each that it does not. ``get_user_posts`` and
-``get_list_posts`` name one user or one List in their path, so a page without ``data`` whose
-every problem is ``resource-not-found`` is X's answer that it has none, and raises
-``NotFoundError`` with X's words (conventions §5; https://github.com/xippios/sdk-x/issues/63).
+A 200 that carries ``errors`` is returned as the page. ``get_users``, ``get_users_by_ids`` and
+``get_posts`` ask for a list, so the page has one form however many of the usernames or ids X
+finds: what it finds in ``data`` and a problem in ``errors`` for each that it does not.
+``get_user_posts``, ``get_user_owned_lists`` and ``get_list_posts`` name one user or one List in
+their path, so a page without ``data`` whose every problem is ``resource-not-found`` is X's
+answer that it has none, and raises ``NotFoundError`` with X's words (conventions §5;
+https://github.com/xippios/sdk-x/issues/63).
 ``get_list_members`` names one List in its path too, but returns X's page for a List id that X
 does not have and raises no ``NotFoundError``: no recording holds X's answer for the members of
 such a List, and the answer for its posts stands for no other operation's (conventions §10).
@@ -71,10 +75,14 @@ from xippios.x.models import (
     GetPostsByIdsResponse,
     GetPostsCountsAllResponse,
     GetPostsCountsRecentResponse,
+    GetUsageCreditsResponse,
     GetUsageResponse,
+    GetUsersByIdsResponse,
     GetUsersByUsernamesResponse,
+    GetUsersOwnedListsResponse,
     GetUsersPostsResponse,
     Granularity,
+    ListField,
     PostField,
     SearchPostsRecentResponse,
     SortOrder,
@@ -84,18 +92,22 @@ from xippios.x.models import (
 )
 
 # In the order an agent meets them, which the adapters keep for the tools and routes: users
-# first, whose ids the posts tasks take, then the posts, the counts and the Lists, each new task
-# after the one it stands beside, the usage last (https://github.com/xippios/sdk-x/pull/8).
+# first, whose ids the posts tasks take, then the posts, the counts and the Lists, a user's Lists
+# first, whose ids the other List tasks take, each new task after the one it stands beside, the
+# usage last (https://github.com/xippios/sdk-x/pull/8).
 __all__ = [  # noqa: RUF022
     "get_users",
+    "get_users_by_ids",
     "get_user_posts",
     "get_posts",
     "search_recent_posts",
     "count_posts",
     "count_recent_posts",
+    "get_user_owned_lists",
     "get_list_posts",
     "get_list_members",
     "get_usage",
+    "get_usage_credits",
 ]
 
 # A task named here is Python-only: no tool, no route; the adapters skip it (sdk-core ADR-0040
@@ -105,20 +117,28 @@ BULK_TASKS: frozenset[str] = frozenset()
 MCP_INSTRUCTIONS = (
     "X API v2 via xippios. Tools are read-only. Each call sends one request to X, and an "
     "answer with data spends the key's prepaid X credits: a tool's description gives its "
-    "price, so ask for no more than the question needs. x_get_users turns usernames into the "
-    "user ids that x_get_user_posts takes, and x_get_posts reads posts by the ids that other "
-    "tools return. Posts, members and counts come one page a call: where data.meta holds a "
-    "next_token, the same call with that token, as pagination_token in x_get_user_posts, "
+    "price, so ask for no more than the question needs, and x_get_usage_credits gives the "
+    "credits left. x_get_users turns usernames into the user ids that x_get_user_posts takes, "
+    "x_get_users_by_ids reads the users behind the ids that posts and members carry, and "
+    "x_get_posts reads posts by the ids that other tools return. x_get_user_owned_lists gives "
+    "the List ids that x_get_list_posts and x_get_list_members take. Posts, members, Lists "
+    "and counts come one page a call: where data.meta holds a next_token, the same call with "
+    "that token, as pagination_token in x_get_user_posts, x_get_user_owned_lists, "
     "x_get_list_posts and x_get_list_members and as next_token in x_search_recent_posts, "
     "x_count_posts and x_count_recent_posts, returns the next page and spends again."
 )
-"""The server's instructions, which an agent reads before it picks a tool: the spend, the order
-of the tools and the paging (https://github.com/xippios/sdk-x/issues/29)."""
+"""The server's instructions, which an agent reads before it picks a tool: the spend and the
+credits left, the order of the tools and the paging (https://github.com/xippios/sdk-x/issues/29,
+https://github.com/xippios/sdk-x/issues/26)."""
 
 MCP_CAPS: Mapping[str, ResultCap] = {
     "get_users": ResultCap(
         max_bytes=160_000,
         note="ask for fewer usernames in a call, about 65 with expansions, to see the rest",
+    ),
+    "get_users_by_ids": ResultCap(
+        max_bytes=160_000,
+        note="ask for fewer ids in a call, about 65 with expansions, to see the rest",
     ),
     "get_user_posts": ResultCap(
         max_bytes=140_000,
@@ -150,6 +170,11 @@ MCP_CAPS: Mapping[str, ResultCap] = {
             "minute buckets over more than about 14 hours pass the cap: count by hour (the "
             "default) or day, whose seven days fit, or bring start_time and end_time within "
             "about 14 hours, to see the rest"
+        ),
+    ),
+    "get_user_owned_lists": ResultCap(
+        note=(
+            "ask for fewer Lists with max_results and page on with pagination_token to see the rest"
         ),
     ),
     "get_list_posts": ResultCap(
@@ -194,13 +219,18 @@ bound with a few posts, and the page is cut with the note
 (https://github.com/xippios/sdk-x/issues/24). 100 users with the longest free texts take
 100 x (840 + 240) + 600 = 108,600, under 160,000 for ``get_users``, which leaves room for
 non-ASCII text, and with ``expansions`` each user brings a post besides, 100 x (1,080 + 1,387)
-+ 600 = 247,300, so about 65 users with their posts fit; 100 members take 100 x (790 + 240) +
-600 = 103,600, under the same 160,000 for ``get_list_members``. ``count_posts`` keeps the
++ 600 = 247,300, so about 65 users with their posts fit, and so for ``get_users_by_ids``; 100
+members take 100 x (790 + 240) + 600 = 103,600, under the same 160,000 for ``get_list_members``.
+A List is about 190 bytes besides its ``name`` of at most 25 characters and its ``description``
+of at most 100, the bounds of the OpenAPI document's ``CreateListsRequest``, so 100 Lists take
+100 x (190 + 125) + 600 = 32,100 bytes, and 57,100 in a script of three bytes a character, under
+the family's 64 KB that ``get_user_owned_lists`` keeps, with a note that names its parameters.
+``count_posts`` keeps the
 family's 64 KB: a page of 31 days of hours, 744 buckets, takes 744 x 78 + 400 = 58,432 bytes,
 and only minutes over more than about 14 hours (about 840 buckets) pass it; so does
 ``count_recent_posts``, whose seven days of hours, about 168 buckets, take about 13,500.
-``get_usage``, at most 90 days, stays under the default and has no entry. Each note names the
-tool's own parameters.
+``get_usage``, at most 90 days, and ``get_usage_credits``, one balance, stay under the default and
+have no entry. Each note names the tool's own parameters.
 """
 
 USER_FIELDS = (
@@ -249,6 +279,11 @@ cut"); as fields they bring ids and none of the objects that X bills."""
 USAGE_FIELDS = tuple(UsageField)
 """Every ``usage.fields`` value: ``get_usage`` returns the whole ``Usage``."""
 
+LIST_FIELDS = tuple(ListField)
+"""Every ``list.fields`` value: ``get_user_owned_lists`` returns each List whole, since X bills a
+List whatever fields it brings
+(https://github.com/xippios/sdk-x/issues/27)."""
+
 SEARCH_QUERY_LIMIT = 512
 """Characters of a recent search's query: "512 query length" for ``GET
 /2/tweets/search/recent`` (``pages/rate-limits.md``), where the OpenAPI document allows
@@ -286,7 +321,10 @@ def _when(name: str, value: datetime | None) -> str | None:
     return None if value is None else instant(name, value)
 
 
-def _absent(where: str, page: GetUsersPostsResponse | GetListsPostsResponse) -> None:
+_NAMED_IN_THE_PATH = GetUsersPostsResponse | GetListsPostsResponse | GetUsersOwnedListsResponse
+
+
+def _absent(where: str, page: _NAMED_IN_THE_PATH) -> None:
     """Raise ``NotFoundError`` for a page without ``data`` whose problems are all not-found.
 
     X answers an unknown id so, with HTTP 200 (``docs/upstream/OBSERVED.md``, "An unknown id in
@@ -349,6 +387,46 @@ async def get_users_async(
 
 
 get_users = sync(get_users_async)
+
+
+async def get_users_by_ids_async(
+    ids: list[str], *, expansions: list[Literal["most_recent_post_id"]] | None = None
+) -> Result[GetUsersByIdsResponse]:
+    """Get X users by id: profile, creation date, public metrics and verified type.
+
+    One request (``GET /2/users``) for up to 100 user ids, those that posts carry as
+    ``author_id`` and ``in_reply_to_user_id`` and a List's members as ``id``. The users found
+    are in ``data``, each with ``id``, ``name``, ``username``, ``created_at``, ``description``,
+    ``location``, ``protected``, ``public_metrics`` (followers, following, posts, lists, likes,
+    media), ``verified_type`` and ``url``, as ``get_users`` (over MCP, ``x_get_users``) gives
+    them by username. Each id X does not find is a problem in ``errors``, named by its
+    ``resource_id``; when X finds none, the page holds the problems and no ``data``.
+    Price: 0.010 USD a user found, and 0.005 USD more a user with ``expansions``: at most 1.00
+    USD a call for 100 users, up to 1.50 USD for 100 users with their posts.
+
+    Args:
+        ids: 1 to 100 user ids, each up to 19 digits, e.g. ``["61853389", "19649135"]``
+            (@USDA, @FAO).
+        expansions: ``["most_recent_post_id"]`` puts each user's most recent post, with
+            the fields that the post tasks ask for, its ``author_id`` among them, into
+            ``includes.posts``; ``None``, the default, leaves it out. No other value is
+            taken.
+    """
+    expanded = None if expansions is None else _expansions(expansions)
+    post_fields = None if expanded is None else POST_FIELDS
+    answer = await api.get_users_by_ids(
+        ids, user_fields=USER_FIELDS, expansions=expanded, post_fields=post_fields
+    )
+    request = {
+        "ids": list(ids),
+        "user.fields": _values(USER_FIELDS),
+        "expansions": None if expanded is None else _values(expanded),
+        "post.fields": None if post_fields is None else _values(post_fields),
+    }
+    return _result(answer, "getUsersByIds", request)
+
+
+get_users_by_ids = sync(get_users_by_ids_async)
 
 
 async def get_user_posts_async(
@@ -664,6 +742,48 @@ async def count_recent_posts_async(
 count_recent_posts = sync(count_recent_posts_async)
 
 
+async def get_user_owned_lists_async(
+    id: str,
+    *,
+    max_results: int = 10,
+    pagination_token: str | None = None,
+) -> Result[GetUsersOwnedListsResponse]:
+    """Get one page of the X Lists that a user owns, by their ids and names.
+
+    One request (``GET /2/users/{id}/owned_lists``). The Lists are in ``data``, each with
+    ``id`` (which ``get_list_posts`` and ``get_list_members``, over MCP ``x_get_list_posts`` and
+    ``x_get_list_members``, take), ``name``, ``description``, ``created_at``,
+    ``follower_count``, ``member_count`` and ``private``; ``data.meta`` holds ``result_count``
+    and the ``next_token`` of the next page, absent on the last. A user id X does not find
+    raises ``NotFoundError``. Price: 0.005 USD a List returned, at most 0.50 USD a call
+    (https://docs.x.com/x-api/getting-started/pricing.md, List: Read).
+
+    Args:
+        id: The user's id, up to 19 digits, from the ``data[].id`` of ``get_users`` (over
+            MCP, the tool ``x_get_users``), e.g. ``"2244994945"`` (@XDevelopers).
+        max_results: Lists on the page, from 1 to 100, e.g. ``50``. The default is ``10``,
+            where X's own is 100, since X bills each List returned: a call without it costs
+            at most 0.05 USD and not 0.50 USD.
+        pagination_token: The page to return: pass the ``next_token`` from the previous
+            page's ``meta`` (``data.meta.next_token``); ``None``, the default, returns the
+            first page. ``meta.request`` keeps it as sent.
+    """
+    answer = await api.get_users_owned_lists(
+        id, max_results=max_results, pagination_token=pagination_token, list_fields=LIST_FIELDS
+    )
+    _absent(f"GET /2/users/{id}/owned_lists", answer.payload)
+    request = {
+        "id": id,
+        "max_results": max_results,
+        "pagination_token": pagination_token,
+        "list.fields": _values(LIST_FIELDS),
+    }
+    return _result(answer, "getUsersOwnedLists", request)
+
+
+get_user_owned_lists = sync(get_user_owned_lists_async)
+
+
 async def get_list_posts_async(
     id: str,
     *,
@@ -773,3 +893,21 @@ async def get_usage_async(*, days: int = 7) -> Result[GetUsageResponse]:
 
 
 get_usage = sync(get_usage_async)
+
+
+async def get_usage_credits_async() -> Result[GetUsageCreditsResponse]:
+    """Get the X credits left to spend, in US dollars, before a call that X bills.
+
+    One request (``GET /2/usage/credits``). ``data`` holds ``total_balance``, the dollars that
+    can still be spent, never below 0, ``prepaid_balance``, the dollars bought, below 0 where
+    use overdrew them, ``free_balance``, the dollars left of free grants, and ``free_grants``,
+    each grant's ``amount`` and ``expires_at``, the soonest to expire first; the total is
+    ``max(0, prepaid_balance + free_balance)``. The balance is that of the account that pays for
+    the key's app. Price: https://docs.x.com/x-api/getting-started/pricing.md states none for
+    this request.
+    """
+    answer = await api.get_usage_credits()
+    return _result(answer, "getUsageCredits", {})
+
+
+get_usage_credits = sync(get_usage_credits_async)
