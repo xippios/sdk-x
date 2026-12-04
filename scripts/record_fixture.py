@@ -140,9 +140,13 @@ does not show (https://github.com/xippios/sdk-x/issues/26). In the object that h
 ``total_balance``, every number becomes an invented figure that keeps the document's sums: each
 grant's ``amount`` ``INVENTED_GRANT``, ``free_balance`` their sum, ``prepaid_balance``
 ``INVENTED_PREPAID``, ``total_balance`` ``max(0, prepaid_balance + free_balance)``, and a number
-the document does not name 0. A figure is written in the JSON type that X sent it in, and it is
-not handed to core: core looks for a replaced value as text, and the digits of a figure stand in
-any time or id of the exchange.
+the document does not name 0. A figure is written in the JSON type that X sent it in. The step
+hands core each figure that it replaced as it would stand in the written body, its key before it
+and the character that closes it after it, ``"prepaid_balance":3.75,``, since core looks for a
+replaced value as plain text and the digits of a figure alone stand in any time or id of the
+exchange; so core refuses the write where the rewrite left a figure as X sent it
+(https://github.com/xippios/sdk-x/issues/97). A figure that X sent as its invented one is not
+handed on, as a placeholder is not.
 
 Only text values are rewritten, so every placeholder is a string where a string was, and a
 value that is its placeholder already stays. Ids, times, metrics, ``lang``, booleans, enum
@@ -723,25 +727,76 @@ def _entities(node: Any, replaced: list[str]) -> Any:
     return result
 
 
+def _figure(value: Any) -> bool:
+    """Whether ``value`` is a figure of the balance: a number, or a string that reads as one."""
+    if isinstance(value, bool) or not isinstance(value, int | float | str):
+        return False
+    if isinstance(value, str):
+        try:
+            float(value)
+        except ValueError:
+            return False
+    return True
+
+
+def _invented(value: float | str, figures: dict[str, float], key: str) -> float | str:
+    """The figure that ``figures`` gives ``key``, else 0, in the JSON type of ``value``."""
+    figure = figures.get(key, 0)
+    return str(figure) if isinstance(value, str) else figure
+
+
 def _figures(node: Any, figures: dict[str, float], key: str = "") -> Any:
-    """``node`` with each number the figure that ``figures`` gives its key, else 0."""
+    """``node`` with each figure invented (``_invented``)."""
     if isinstance(node, dict):
         return {name: _figures(value, figures, name) for name, value in node.items()}
     if isinstance(node, list):
         return [_figures(item, figures, key) for item in node]
-    if isinstance(node, bool) or not isinstance(node, int | float | str):
-        return node
-    if isinstance(node, str):
-        try:
-            float(node)
-        except ValueError:
-            return node
-        return str(figures.get(key, 0))
-    return figures.get(key, 0)
+    return _invented(node, figures, key) if _figure(node) else node
 
 
-def _balance(node: dict[str, Any]) -> dict[str, Any]:
-    """The balance with every figure invented, the document's sums kept (docstring)."""
+def _json(value: Any) -> str:
+    """``value`` as the rewritten body writes it, compact (``rewrite``)."""
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+
+
+def _sent(
+    node: Any, figures: dict[str, float], key: str = "", before: str = "", after: str = ""
+) -> list[str]:
+    """Each figure of ``node`` that the rewrite replaces, as it would stand in the written body.
+
+    A figure stands with its key before it and the character that closes it after it,
+    ``"prepaid_balance":3.75,``, or in a list with the characters around it, since core looks
+    for a replaced value as plain text and the digits of a figure alone stand in any time or id.
+    It is read from the balance as X sent it, so that core finds a figure that the rewrite left.
+    A figure that X sent as its invented one stands so in the written body and is left out, as a
+    placeholder is (``_replace``).
+    """
+    if isinstance(node, dict):
+        last = len(node) - 1
+        return [
+            found
+            for i, (name, value) in enumerate(node.items())
+            for found in _sent(value, figures, name, f"{_json(name)}:", "}" if i == last else ",")
+        ]
+    if isinstance(node, list):
+        last = len(node) - 1
+        return [
+            found
+            for i, item in enumerate(node)
+            for found in _sent(item, figures, key, "," if i else "[", "]" if i == last else ",")
+        ]
+    if not _figure(node):
+        return []
+    sent = f"{before}{_json(node)}{after}"
+    invented = f"{before}{_json(_invented(node, figures, key))}{after}"
+    return [] if sent == invented else [sent]
+
+
+def _balance(node: dict[str, Any], replaced: list[str]) -> dict[str, Any]:
+    """The balance with every figure invented, the document's sums kept (docstring).
+
+    Each figure that it replaced is appended to ``replaced`` as ``_sent`` gives it.
+    """
     grants = node.get("free_grants")
     free = INVENTED_GRANT * (len(grants) if isinstance(grants, list) else 0)
     figures = {
@@ -750,6 +805,7 @@ def _balance(node: dict[str, Any]) -> dict[str, Any]:
         "prepaid_balance": INVENTED_PREPAID,
         _BALANCE: max(0.0, INVENTED_PREPAID + free),
     }
+    replaced += _sent(node, figures)
     return {key: _figures(value, figures, key) for key, value in node.items()}
 
 
@@ -760,7 +816,7 @@ def _rewrite(node: Any, replaced: list[str]) -> Any:
     if not isinstance(node, dict):
         return node
     if _BALANCE in node:
-        return _balance(node)
+        return _balance(node, replaced)
     has_username = isinstance(node.get("username"), str)
     other = has_username and node["username"].lower() not in _ACCOUNTS
     result: dict[str, Any] = {}
@@ -818,8 +874,7 @@ def rewrite(fixture: Fixture) -> tuple[Fixture, list[str]]:
     rewritten = _rewrite(decoded, replaced)
     if rewritten == decoded:
         return fixture, []
-    text = json.dumps(rewritten, ensure_ascii=False, separators=(",", ":"))
-    response = fixture.response.model_copy(update={"body": text})
+    response = fixture.response.model_copy(update={"body": _json(rewritten)})
     return fixture.model_copy(update={"response": response}), replaced
 
 
@@ -851,9 +906,12 @@ def step(wrapper: str, *, unknown: bool) -> Callable[[Fixture], tuple[Fixture, l
     """The step that core's ``record`` runs on the scrubbed fixture, before its write.
 
     It prints the length of each ``text`` (``text_lengths``), rewrites (``rewrite``) and gives
-    core each value that it replaced, which core then looks for in what it would write. It
-    refuses, with ``ValueError``, an answer to ``--unknown`` that found someone and a fixture
-    over ``MAX_FIXTURE_BYTES``.
+    core each value that it replaced, the credit balance's figures among them (``_sent``), which
+    core then looks for in what it would write. A replaced value that is the handle of one of
+    the three accounts, a hashtag #USDA say, is kept from core: the handle stands as sent in the
+    request's query and in the three's own objects, so core would refuse every such write
+    (https://github.com/xippios/sdk-x/issues/97). It refuses, with ``ValueError``, an answer to
+    ``--unknown`` that found someone and a fixture over ``MAX_FIXTURE_BYTES``.
     """
 
     def run(fixture: Fixture) -> tuple[Fixture, list[str]]:

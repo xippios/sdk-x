@@ -52,11 +52,13 @@ A 200 that carries ``errors`` is returned as the page. ``get_users``, ``get_user
 finds: what it finds in ``data`` and a problem in ``errors`` for each that it does not.
 ``get_user_posts``, ``get_user_owned_lists`` and ``get_list_posts`` name one user or one List in
 their path, so a page without ``data`` whose every problem is ``resource-not-found`` is X's
-answer that it has none, and raises ``NotFoundError`` with X's words (conventions §5;
-https://github.com/xippios/sdk-x/issues/63). ``get_user_posts`` and ``get_list_posts`` raise
-``AuthError`` with X's words for such a page whose every problem is
+answer that it has none, and raises ``NotFoundError`` with X's words (conventions §5; ADR-0002,
+decision 2; https://github.com/xippios/sdk-x/issues/63). ``get_user_posts`` and
+``get_list_posts`` raise ``AuthError`` with X's words for such a page whose every problem is
 ``not-authorized-for-resource``, X's documented answer for a protected user's posts or a private
-List's, where 0.3.0 returned the page (conventions §5; https://github.com/xippios/sdk-x/issues/32).
+List's, where 0.3.0 returned the page (conventions §5; ADR-0002, decision 3;
+https://github.com/xippios/sdk-x/issues/32). The task decides, never ``classify``, which maps the
+error answers alone (ADR-0002, decision 1).
 ``get_list_members`` names one List in its path too, but returns X's page for a List id that X
 does not have and raises no ``NotFoundError``: no recording holds X's answer for the members of
 such a List, and the answer for its posts stands for no other operation's (conventions §10).
@@ -196,7 +198,7 @@ MCP_CAPS: Mapping[str, ResultCap] = {
     ),
 }
 """Per-tool caps that hold a whole page (conventions §8; sdk-core ADR-0038 decisions 2 and 4;
-https://github.com/xippios/sdk-x/pull/8).
+ADR-0003; https://github.com/xippios/sdk-x/pull/8).
 
 A task's result is one page, a model whose list, its posts, users or buckets, is its rows,
 and within its byte bound it returns whole, however many rows it holds; ``max_rows`` stays
@@ -333,7 +335,8 @@ def _absent(where: str, page: _NAMED_IN_THE_PATH) -> None:
     """Raise ``NotFoundError`` for a page without ``data`` whose problems are all not-found.
 
     X answers an unknown id so, with HTTP 200 (``docs/upstream/OBSERVED.md``, "An unknown id in
-    the path is a 200 without data"). ``where`` is the request's method and path, e.g. ``GET
+    the path is a 200 without data"), and the task that names one user or List decides on it
+    (ADR-0002, decision 2). ``where`` is the request's method and path, e.g. ``GET
     /2/users/61853389/tweets``, as conventions §5 asks of an error's text; never its query.
     """
     if page.data or not page.errors:
@@ -353,7 +356,8 @@ def _withheld(where: str, page: GetUsersPostsResponse | GetListsPostsResponse) -
     holds it, so it is read in the form of X's answer for an unknown id, a 200 without ``data``
     (``docs/upstream/OBSERVED.md``, "An unknown id in the path is a 200 without data"); where X
     answers with a 403 instead, ``classify`` leaves it to core, which raises ``AuthError`` too.
-    ``where`` is the request's method and path, as for ``_absent``.
+    The error's ``status`` is the 200 that X sent (ADR-0002, decision 3). ``where`` is the
+    request's method and path, as for ``_absent``.
     """
     if page.data or not page.errors:
         return
@@ -477,10 +481,11 @@ async def get_user_posts_async(
     ``id``, ``text``, ``created_at``, ``lang``, ``public_metrics`` (reposts, replies,
     likes, quotes, bookmarks, views), ``conversation_id``, ``author_id`` and
     ``edit_history_post_ids``, a reply its ``in_reply_to_user_id``, a repost, quote or reply
-    its ``referenced_posts`` (type and id), and a long post its whole text in ``note_post``;
-    ``data.meta`` holds ``result_count``, ``newest_id``, ``oldest_id`` and the
-    ``next_token`` of the next page, absent on the last. X may return fewer posts than
-    ``max_results`` while more exist. ``since_id`` reads only the posts after one read before.
+    its ``referenced_posts`` (id and type, a repost's ``reposted`` as X sends it), and a long
+    post its whole text in ``note_post``; ``data.meta`` holds ``result_count``,
+    ``newest_id``, ``oldest_id`` and the ``next_token`` of the next page, absent on the
+    last. X may return fewer posts than ``max_results`` while more exist. ``since_id`` reads
+    only the posts after one read before.
     A user id X does not find raises ``NotFoundError``, and a user whose posts X withholds, a
     protected one say, ``AuthError`` with X's words. Price: 0.005 USD a post returned, at most
     0.50 USD a call.
@@ -544,12 +549,12 @@ async def get_posts_async(ids: list[str]) -> Result[GetPostsByIdsResponse]:
     each with ``id``, ``text``, ``created_at``, ``lang``, ``public_metrics`` (reposts,
     replies, likes, quotes, bookmarks, views), ``conversation_id``, ``author_id`` and
     ``edit_history_post_ids``, a reply its ``in_reply_to_user_id``, a repost, quote or reply
-    its ``referenced_posts`` (type and id), and a long post its whole text in ``note_post``;
-    ``data.meta`` holds ``result_count``. Each id X does not find is a problem in
-    ``errors``, beside the posts found. A post's id comes from another task's posts: the
-    post that started a conversation older than seven days, by its ``conversation_id``, or
-    an earlier version of an edited post. Price: 0.005 USD a post returned, at most 0.50 USD
-    a call.
+    its ``referenced_posts`` (id and type, a repost's ``reposted`` as X sends it), and a long
+    post its whole text in ``note_post``; ``data.meta`` holds ``result_count``. Each id X does
+    not find is a problem in ``errors``, beside the posts found. A post's id comes from another
+    task's posts: the post that started a conversation older than seven days, by its
+    ``conversation_id``, or an earlier version of an edited post. Price: 0.005 USD a post
+    returned, at most 0.50 USD a call.
 
     Args:
         ids: 1 to 100 post ids, each up to 19 digits, from the ``id``, ``conversation_id``
@@ -580,8 +585,9 @@ async def search_recent_posts_async(
     One request (``GET /2/tweets/search/recent``). The posts are in ``data``, each with
     ``id``, ``text``, ``created_at``, ``lang``, ``public_metrics``, ``conversation_id``,
     ``author_id`` and ``edit_history_post_ids``, a reply its ``in_reply_to_user_id``, a
-    repost, quote or reply its ``referenced_posts`` (type and id), and a long post its whole
-    text in ``note_post``; an edited post's earlier versions come as posts of their own.
+    repost, quote or reply its ``referenced_posts`` (id and type, a repost's ``reposted`` as X
+    sends it), and a long post its whole text in ``note_post``; an edited post's earlier
+    versions come as posts of their own.
     ``data.meta`` holds ``result_count``, ``newest_id``, ``oldest_id`` and the
     ``next_token`` of the next page, absent on the last; no match is an empty page. A
     query X cannot parse raises ``InvalidRequestError`` with X's words. Price: 0.005 USD
@@ -828,12 +834,12 @@ async def get_list_posts_async(
     One request (``GET /2/lists/{id}/tweets``). The posts are in ``data``, each with
     ``id``, ``text``, ``created_at``, ``lang``, ``public_metrics``, ``conversation_id``,
     ``author_id`` and ``edit_history_post_ids``, a reply its ``in_reply_to_user_id``, a
-    repost, quote or reply its ``referenced_posts`` (type and id), and a long post its whole
-    text in ``note_post``; ``data.meta`` holds ``result_count`` and the ``next_token`` of
-    the next page, absent on the last. X may return fewer posts than ``max_results`` while
-    more exist. A List id X does not find raises ``NotFoundError``, and a List whose posts X
-    withholds, a private one say, ``AuthError`` with X's words. Price: 0.005 USD a post
-    returned, at most 0.50 USD a call
+    repost, quote or reply its ``referenced_posts`` (id and type, a repost's ``reposted`` as X
+    sends it), and a long post its whole text in ``note_post``; ``data.meta`` holds
+    ``result_count`` and the ``next_token`` of the next page, absent on the last. X may return
+    fewer posts than ``max_results`` while more exist. A List id X does not find raises
+    ``NotFoundError``, and a List whose posts X withholds, a private one say, ``AuthError``
+    with X's words. Price: 0.005 USD a post returned, at most 0.50 USD a call
     (https://docs.x.com/x-api/getting-started/pricing.md lists List reads at 0.005 USD a
     resource without saying how a List's posts are billed; counted as posts).
 
