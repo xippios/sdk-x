@@ -5,8 +5,8 @@ Conventions §3 and ``/add-endpoint`` give the rules.
 The models mirror the schemas of the OpenAPI document in ``docs/upstream/openapi/
 openapi.json`` under its names: ``User``, ``Post``, ``List``, ``Expansions``, ``Problem``,
 ``Usage``, the thirteen operations' responses and their parts. Every field the document gives
-is a field here, optional unless the document requires it (``id`` of a ``User`` and a ``Post`` is
-required too: it is the object's identifier, sent in every recorded answer).
+is a field here, optional unless the document requires it (``id`` of a ``User``, a ``Post`` and a
+``List`` is required too: it is the object's identifier, sent in every recorded answer).
 Times parse to ``datetime``, and the credit balance's US dollars to ``Decimal``, which keeps the
 digits X sends (conventions §3); the document's enumerations are ``StrEnum`` (sdk-core ADR-0031),
 written by hand below, since the package packages no list to generate them from. An

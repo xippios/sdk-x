@@ -58,7 +58,10 @@ async def get_users_followed_lists(
     Raises:
         InvalidRequestError: A value outside the document's bounds, refused before the
             call, or X's HTTP 400.
-        AuthError: X refused the key in ``X_API_KEY`` (HTTP 401).
+        AuthError: X refused the key in ``X_API_KEY`` (HTTP 401), or the app (HTTP 403,
+            ``client-not-enrolled``), as it answered the recorded request
+            (``docs/upstream/OBSERVED.md``, "The Lists that a user follows are refused to the
+            app's Bearer Token").
         RateLimitError: A rate limit of X is spent, ``retry_after`` set.
     """
     params: dict[str, str] = {}

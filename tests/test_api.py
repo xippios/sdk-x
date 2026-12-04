@@ -102,10 +102,10 @@ MEMBER_USER_FIELDS = [field for field in TASK_USER_FIELDS if field is not UserFi
 ACCOUNTS = {"2244994945": "XDevelopers", "61853389": "USDA", "19649135": "FAO"}
 START = datetime(2026, 7, 31, tzinfo=UTC)
 LIST_ID = "715919216927322112"
+"""The List of @XDevelopers' the List fixtures are recorded from (``record_fixture.LISTS``)."""
 XDEVELOPERS = "2244994945"
 UNKNOWN = "9000000000000000000"
 """The id of no user and of no List, which the recordings of an unknown id send."""
-"""The List of @XDevelopers' the List fixtures are recorded from (``record_fixture.LISTS``)."""
 RECENT = ["2114879022433800258", "2115806101480337475", "2115789000682180921"]
 """The most recent post of each of the three accounts at the recording of 2026-10-29."""
 CONVERSATION = "2128575426490441855"
