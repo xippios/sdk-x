@@ -6,12 +6,14 @@ on 2026-10-29 and 2026-12-04 from @XDevelopers, @USDA and @FAO and from a List @
 owns, their free text rewritten: ``get_users`` replays ``get_users_by_usernames``'
 ``partial_errors`` and ``nobody`` and, with the expansion ``most_recent_post_id``,
 ``xdevelopers_post_fields``; ``get_user_posts`` ``get_users_posts/usda_ten``,
-``usda_ten_page_2`` and ``unknown_id``; ``get_posts`` ``get_posts_by_ids/most_recent_three``;
-``search_recent_posts`` ``search_posts_recent/usda_ten``, ``usda_ten_page_2``,
+``usda_ten_page_2``, ``usda_originals_ten`` and ``unknown_id``; ``get_posts``
+``get_posts_by_ids/most_recent_three``; ``search_recent_posts``
+``search_posts_recent/usda_ten``, ``usda_ten_page_2``, ``usda_since_by_relevancy``,
 ``usda_conversation``, ``fao_none`` and ``unbalanced_parenthesis``; ``count_posts``
-``get_posts_counts_all/usda_by_day``, ``usda_by_hour``, ``usda_by_hour_page_2`` and
-``usda_by_minute``; ``count_recent_posts`` ``get_posts_counts_recent/usda_by_day``;
-``get_list_posts`` ``get_lists_posts/xdevelopers_list_ten`` and ``unknown_id``;
+``get_posts_counts_all/usda_by_day``, ``usda_by_hour``, ``usda_by_hour_page_2``,
+``usda_by_minute`` and ``usda_since_newest``; ``count_recent_posts``
+``get_posts_counts_recent/usda_by_day``; ``get_list_posts``
+``get_lists_posts/xdevelopers_list_ten`` and ``unknown_id``;
 ``get_list_members`` ``get_lists_members/xdevelopers_list_ten``; ``get_usage``
 ``get_usage/seven_days``. Answers no recording gave are built in memory from recorded ones,
 each with its kind of conventions §10: for the MCP result caps pages of 100 posts, with texts
@@ -335,6 +337,32 @@ def test_get_user_posts_sends_the_token_and_the_times(replay_fixture: ReplayFixt
     assert result.meta.request["start_time"] == "2026-10-01T00:00:00Z"
 
 
+def test_get_user_posts_without_replies_and_reposts(replay_fixture: ReplayFixture) -> None:
+    """``exclude`` with both values replays a recorded page of @USDA's own posts: seven where
+    ten were asked for, none a reply and none referencing another post, and ``meta.request``
+    holds ``exclude`` (https://github.com/xippios/sdk-x/issues/25)."""
+    route = replay_fixture("get_users_posts", "usda_originals_ten")
+    result, before, after = call(
+        lambda: tasks.get_user_posts(USDA, exclude=[Exclude.REPLIES, Exclude.RETWEETS])
+    )
+    assert sent_query(route) == recorded("get_users_posts", "usda_originals_ten")
+    assert_meta(result.meta, "getUsersPosts", before, after)
+    assert result.meta.request == {
+        "id": USDA,
+        "max_results": 10,
+        "exclude": ["replies", "retweets"],
+        "post.fields": POST_FIELDS,
+    }
+    page = result.data
+    assert page.data is not None
+    assert page.meta is not None
+    assert len(page.data) == page.meta.result_count == 7
+    assert {post.author_id for post in page.data} == {USDA}
+    assert all(post.in_reply_to_user_id is None for post in page.data)
+    assert all(post.referenced_posts is None for post in page.data)
+    assert page.meta.next_token
+
+
 def test_get_user_posts_sends_the_ids_and_the_posts_left_out(
     replay_fixture: ReplayFixture,
 ) -> None:
@@ -529,6 +557,30 @@ def test_search_recent_posts_without_a_match_is_an_empty_page(
     assert page.meta.next_token is None
 
 
+def test_search_recent_posts_since_the_newest_post(replay_fixture: ReplayFixture) -> None:
+    """The newest post of a page read before as ``since_id``, ordered by relevancy: nothing came
+    after it, an empty page, and ``meta.request`` holds the id and the order
+    (https://github.com/xippios/sdk-x/issues/25)."""
+    first = SearchPostsRecentResponse.model_validate(body("search_posts_recent", "usda_ten"))
+    assert first.meta is not None
+    assert first.meta.newest_id is not None
+    route = replay_fixture("search_posts_recent", "usda_since_by_relevancy")
+    result = tasks.search_recent_posts(
+        "from:USDA", since_id=first.meta.newest_id, sort_order=SortOrder.RELEVANCY
+    )
+    assert sent_query(route) == recorded("search_posts_recent", "usda_since_by_relevancy")
+    assert result.meta.request == {
+        "query": "from:USDA",
+        "max_results": 10,
+        "since_id": first.meta.newest_id,
+        "sort_order": "relevancy",
+        "post.fields": POST_FIELDS,
+    }
+    assert result.data.data is None
+    assert result.data.meta is not None
+    assert result.data.meta.result_count == 0
+
+
 def test_search_recent_posts_sends_the_ids_and_the_order(replay_fixture: ReplayFixture) -> None:
     """``since_id``, ``until_id`` and ``sort_order`` go out under X's names, and
     ``meta.request`` holds each (https://github.com/xippios/sdk-x/issues/25).
@@ -712,6 +764,31 @@ def test_count_posts_by_minute(replay_fixture: ReplayFixture) -> None:
     assert page.meta is not None
     assert len(page.data) == 120
     assert {bucket.end - bucket.start for bucket in page.data} == {timedelta(minutes=1)}
+    assert page.meta.next_token is None
+
+
+def test_count_posts_since_a_post(replay_fixture: ReplayFixture) -> None:
+    """The newest post of a search read before as ``since_id``: the hours from that post's own
+    time on, in one page, and ``meta.request`` holds the id
+    (https://github.com/xippios/sdk-x/issues/25)."""
+    first = SearchPostsRecentResponse.model_validate(body("search_posts_recent", "usda_ten"))
+    assert first.meta is not None
+    assert first.data is not None
+    (newest,) = [post for post in first.data if post.id == first.meta.newest_id]
+    route = replay_fixture("get_posts_counts_all", "usda_since_newest")
+    result = tasks.count_posts("from:USDA", since_id=newest.id)
+    assert sent_query(route) == recorded("get_posts_counts_all", "usda_since_newest")
+    assert result.meta.request == {
+        "query": "from:USDA",
+        "granularity": "hour",
+        "since_id": newest.id,
+    }
+    page = result.data
+    assert page.data is not None
+    assert page.meta is not None
+    assert len(page.data) == 20
+    assert page.data[0].start == newest.created_at
+    assert page.meta.total_post_count == sum(bucket.post_count for bucket in page.data) == 1
     assert page.meta.next_token is None
 
 
@@ -1167,6 +1244,21 @@ async def test_get_user_posts_tool_end_to_end(replay_fixture: ReplayFixture) -> 
 
 
 @pytest.mark.anyio
+async def test_get_user_posts_tool_leaves_out_replies_and_reposts(
+    replay_fixture: ReplayFixture,
+) -> None:
+    """The tool takes ``exclude`` as a list of X's values
+    (https://github.com/xippios/sdk-x/issues/25)."""
+    route = replay_fixture("get_users_posts", "usda_originals_ten")
+    payload = await mcp_call(
+        server, "x_get_user_posts", {"id": USDA, "exclude": ["replies", "retweets"]}
+    )
+    assert sent_query(route) == recorded("get_users_posts", "usda_originals_ten")
+    assert payload["meta"]["request"]["exclude"] == ["replies", "retweets"]
+    assert len(payload["data"]["data"]) == 7
+
+
+@pytest.mark.anyio
 async def test_a_recorded_page_of_100_posts_comes_whole(replay_fixture: ReplayFixture) -> None:
     """@XDevelopers' 100 posts as X sent them, its long posts' ``note_post`` among them, fit
     the post tools' 140,000 bytes: the page comes whole, its ``next_token`` with it."""
@@ -1519,15 +1611,13 @@ def test_get_user_posts_route_takes_a_json_body(
 ) -> None:
     """The list of ``exclude`` makes the route a ``POST`` with a JSON body, as a list of
     usernames does ``get_users``' (sdk-core ADR-0007), and a ``GET`` is not answered
-    (https://github.com/xippios/sdk-x/issues/25).
-
-    The answer is the recorded first page, which was asked for without ``exclude``, and the
-    test asserts what was sent alone (conventions §10, kind 3)."""
-    route = replay_fixture("get_users_posts", "usda_ten")
-    answer = http.post("/x/get_user_posts", json={"id": USDA, "exclude": ["replies"]})
+    (https://github.com/xippios/sdk-x/issues/25)."""
+    route = replay_fixture("get_users_posts", "usda_originals_ten")
+    answer = http.post("/x/get_user_posts", json={"id": USDA, "exclude": ["replies", "retweets"]})
     assert answer.status_code == 200
-    assert sent_query(route)["exclude"] == "replies"
-    assert answer.json()["meta"]["request"]["exclude"] == ["replies"]
+    assert sent_query(route) == recorded("get_users_posts", "usda_originals_ten")
+    assert answer.json()["meta"]["request"]["exclude"] == ["replies", "retweets"]
+    assert len(answer.json()["data"]["data"]) == 7
     assert http.get("/x/get_user_posts", params={"id": USDA}).status_code == 405
     assert route.call_count == 1
 

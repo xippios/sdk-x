@@ -170,6 +170,24 @@ Probe: 2026-10-30, `GET /2/tweets/counts/all` with the query `from:XDevelopers` 
 `granularity=hour`, the request of `test_count_posts` in `tests/test_live.py`. The live run kept
 no answer.
 
+### Archive counts since a post count the post itself
+
+The OpenAPI document gives `since_id` of the counts a pattern and no description. With
+`since_id` and no `start_time`, the archive counts began at that post's creation time, to the
+second and not at an hour, and ended ten seconds before X answered, in one page without
+`next_token`. Their first bucket counted one post, the post of `since_id` itself: the recent
+search since the same id found no post, and so leaves that post out, and no later post of the
+account came in between.
+
+Probe: 2026-12-04, `GET /2/tweets/counts/all` with the query `from:USDA`, `granularity=hour` and
+`since_id=2128575426490441855`, @USDA's newest post, created at 19:41:43 UTC on 2026-12-03;
+sample `tests/fixtures/get_posts_counts_all/usda_since_newest.json`, answered at 14:34:03 UTC,
+whose 20 buckets run from 19:41:43 on 2026-12-03 to 14:33:53, the first counting 1 and the others
+0. The search of `from:USDA` since that id, answered at 14:34:02, found none,
+`tests/fixtures/search_posts_recent/usda_since_by_relevancy.json`, and @USDA's posts without
+replies and reposts, answered at 14:34:01, have that post as their newest,
+`tests/fixtures/get_users_posts/usda_originals_ten.json`.
+
 ### Recent counts by day are eight buckets
 
 Without a time the recent counts ended ten seconds before X answered and began at the same second

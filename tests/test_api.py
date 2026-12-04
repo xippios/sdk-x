@@ -432,6 +432,38 @@ def test_a_repost_reads_as_the_documents_value() -> None:
         PostReferencedPost.model_validate({"id": "1", "type": "liked"})
 
 
+async def test_users_posts_without_replies_and_reposts(replay_fixture: ReplayFixture) -> None:
+    """``exclude=replies,retweets``: @USDA's own posts alone, seven where ten were asked for and a
+    ``next_token``, none a reply and none referencing a post, where the page without ``exclude``
+    held a repost among the same days (https://github.com/xippios/sdk-x/issues/25)."""
+    route = replay_fixture("get_users_posts", "usda_originals_ten")
+    page = (
+        await api.get_users_posts(
+            "61853389",
+            max_results=10,
+            exclude=[Exclude.REPLIES, Exclude.RETWEETS],
+            post_fields=TASK_POST_FIELDS,
+        )
+    ).payload
+    assert sent_query(route) == recorded("get_users_posts", "usda_originals_ten")
+    assert page.data is not None
+    assert page.meta is not None
+    assert len(page.data) == page.meta.result_count == 7
+    assert page.meta.next_token
+    assert {post.author_id for post in page.data} == {"61853389"}
+    assert {(post.in_reply_to_user_id, post.referenced_posts) for post in page.data} == {
+        (None, None)
+    }
+    assert {post.text for post in page.data} == {TEXT}
+    everything = load_fixture(fixture_path(FIXTURES, "get_users_posts", "usda_ten"))
+    every = GetUsersPostsResponse.model_validate_json(everything.response.body).data
+    assert every is not None
+    reposts = {post.id for post in every if post.referenced_posts}
+    assert reposts
+    assert reposts.isdisjoint(post.id for post in page.data)
+    assert GetUsersPostsResponse.model_validate(page.dump_upstream()) == page
+
+
 async def test_users_posts_sends_the_documents_names(replay_fixture: ReplayFixture) -> None:
     """``since_id``, ``until_id`` and ``exclude`` go out under the document's names, ``exclude``
     comma-separated, beside the times, and a ``since_id`` below ``until_id`` by number goes out
@@ -565,6 +597,36 @@ async def test_posts_counts_send_the_ids_under_the_documents_names(
     }
 
 
+async def test_posts_counts_all_since_a_post(replay_fixture: ReplayFixture) -> None:
+    """``since_id``, the newest post of the search recorded before, and no ``start_time``: the
+    hours from that post's own creation time, to the second, to ten seconds before X answered,
+    in one page, the first counting the post itself (``docs/upstream/OBSERVED.md``, "Archive
+    counts since a post count the post itself")."""
+    first = load_fixture(fixture_path(FIXTURES, "search_posts_recent", "usda_ten"))
+    search = SearchPostsRecentResponse.model_validate_json(first.response.body)
+    assert search.meta is not None
+    assert search.data is not None
+    (newest,) = [post for post in search.data if post.id == search.meta.newest_id]
+    route = replay_fixture("get_posts_counts_all", "usda_since_newest")
+    page = (
+        await api.get_posts_counts_all(
+            "from:USDA", granularity=Granularity.HOUR, since_id=newest.id
+        )
+    ).payload
+    sent = sent_query(route)
+    assert sent == recorded("get_posts_counts_all", "usda_since_newest")
+    assert sent["since_id"] == newest.id
+    assert page.data is not None
+    assert len(page.data) == 20
+    assert page.data[0].start == newest.created_at
+    assert page.data[0].end == datetime(2026, 12, 3, 20, tzinfo=UTC)
+    assert page.data[-1].end == datetime(2026, 12, 4, 14, 33, 53, tzinfo=UTC)
+    assert [bucket.post_count for bucket in page.data] == [1] + [0] * 19
+    assert page.meta is not None
+    assert page.meta.total_post_count == 1
+    assert page.meta.next_token is None
+
+
 async def test_posts_counts_all_refuses_an_unknown_granularity(
     replay_fixture: ReplayFixture,
 ) -> None:
@@ -624,6 +686,36 @@ async def test_search_posts_recent_second_page(replay_fixture: ReplayFixture) ->
     assert all(int(post.id) < int(meta.oldest_id) for post in page.data)
     assert page.meta is not None
     assert page.meta.next_token
+
+
+async def test_search_posts_recent_since_a_post_by_relevancy(
+    replay_fixture: ReplayFixture,
+) -> None:
+    """``since_id``, the newest post of the search recorded before, with
+    ``sort_order=relevancy``: @USDA posted nothing after it, and the post itself is left out, an
+    HTTP 200 with a count of 0 and no ``data`` (https://github.com/xippios/sdk-x/issues/25)."""
+    first = load_fixture(fixture_path(FIXTURES, "search_posts_recent", "usda_ten"))
+    meta = SearchPostsRecentResponse.model_validate_json(first.response.body).meta
+    assert meta is not None
+    assert meta.newest_id is not None
+    route = replay_fixture("search_posts_recent", "usda_since_by_relevancy")
+    page = (
+        await api.search_posts_recent(
+            "from:USDA",
+            max_results=10,
+            since_id=meta.newest_id,
+            sort_order=SortOrder.RELEVANCY,
+            post_fields=TASK_POST_FIELDS,
+        )
+    ).payload
+    sent = sent_query(route)
+    assert sent == recorded("search_posts_recent", "usda_since_by_relevancy")
+    assert (sent["since_id"], sent["sort_order"]) == (meta.newest_id, "relevancy")
+    assert page.data is None
+    assert page.errors is None
+    assert page.meta is not None
+    assert page.meta.result_count == 0
+    assert page.meta.next_token is None
 
 
 async def test_search_posts_recent_sends_the_documents_names(
