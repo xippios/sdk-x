@@ -1090,9 +1090,10 @@ async def test_an_empty_paging_token_is_refused_before_the_call(
 def test_every_list_and_every_paging_token_is_held() -> None:
     """The two tests above read the arguments from the signatures: 32 lists of the wrappers, the
     two of ``get_users`` and of ``get_users_by_ids``, the one of ``get_posts`` and the ``exclude``
-    of ``get_user_posts``, and the tokens of the eight wrappers and the eight tasks that page."""
+    of ``get_user_posts``, and the tokens of the eight wrappers that page, three of them under two
+    names, and of the seven tasks that page."""
     assert len(LISTS) == 38
-    assert len(TOKENS) == 19
+    assert len(TOKENS) == 18
 
 
 def test_instant_is_rfc3339_in_utc() -> None:

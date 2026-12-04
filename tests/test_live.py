@@ -1,17 +1,16 @@
 """Live smoke tests, one per task, skipped unless XIPPIOS_LIVE_TESTS=1 (conventions §10).
 
-Each test calls its task once, one request, thirteen requests in a run on ``workflow_dispatch``
+Each test calls its task once, one request, twelve requests in a run on ``workflow_dispatch``
 or a local one, and spends X credits, at the prices of ``docs/upstream/pages/pricing.md`` in the
 snapshot that ``FETCHED.md`` dates. The nightly run (``GITHUB_EVENT_NAME`` ``schedule``) sends one
 request, ``test_get_users``' lookup of @XDevelopers, about 0.010 USD
-(https://github.com/xippios/sdk-x/pull/1); the other twelve skip there
+(https://github.com/xippios/sdk-x/pull/1); the other eleven skip there
 (``not_in_the_nightly_run``) and run on ``workflow_dispatch`` and locally
-(https://github.com/xippios/sdk-x/pull/8), together at most about 0.13 USD: one user by its id
+(https://github.com/xippios/sdk-x/pull/8), together at most about 0.125 USD: one user by its id
 (0.010), five posts of @XDevelopers' (0.025), one post by its id (0.005), a recent search of ten
 posts at most (0.050), one full-archive count (0.010), one recent count (0.005), one List that
-@XDevelopers owns and one that it follows (0.005 each), one post of a List (0.005), one member of
-the List, counted as a user (0.010), the usage and the credit balance (no price). After a run,
-xippios-core's
+@XDevelopers owns (0.005), one post of a List (0.005), one member of the List, counted as a user
+(0.010), the usage and the credit balance (no price). After a run, xippios-core's
 testing plugin prints the requests it sent in one line, ``requests sent by the live run: <n>``:
 in the log of ``live.yml``, that line is the count a release cites (``/release-prep``). They
 assert shapes and counts, never a payload, which ``--tb=short`` keeps out of a public log only in
@@ -126,14 +125,6 @@ def test_get_user_owned_lists() -> None:
     assert result.meta.endpoint == "getUsersOwnedLists"
     assert len(result.data.data or []) == 1
     assert all(item.name is not None for item in result.data.data or [])
-
-
-def test_get_user_followed_lists() -> None:
-    """One List that @XDevelopers follows, about 0.005 USD."""
-    not_in_the_nightly_run()
-    result = tasks.get_user_followed_lists(XDEVELOPERS, max_results=1)
-    assert result.meta.endpoint == "getUsersFollowedLists"
-    assert len(result.data.data or []) <= 1
 
 
 def test_get_list_posts() -> None:

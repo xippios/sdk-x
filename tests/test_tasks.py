@@ -58,7 +58,8 @@ from xippios.core.testing import (
     sent_query,
 )
 
-from xippios.x import tasks
+import xippios.x
+from xippios.x import api, tasks
 from xippios.x._client import client
 from xippios.x.http import router
 from xippios.x.mcp import server
@@ -152,7 +153,6 @@ SIGNATURES = {
         ["granularity", "next_token", "start_time", "end_time", *IDS],
     ),
     "get_user_owned_lists": (["id"], ["max_results", "pagination_token"]),
-    "get_user_followed_lists": (["id"], ["max_results", "pagination_token"]),
     "get_list_posts": (["id"], ["max_results", "pagination_token"]),
     "get_list_members": (["id"], ["max_results", "pagination_token"]),
     "get_usage": ([], ["days"]),
@@ -1051,10 +1051,9 @@ async def test_the_members_tool_says_what_an_unknown_list_returns() -> None:
     assert "raises no ``NotFoundError``, unlike ``get_list_posts``" in text
 
 
-# get_user_owned_lists and get_user_followed_lists
+# get_user_owned_lists
 
 
-@pytest.mark.parametrize("name", ["get_user_owned_lists", "get_user_followed_lists"])
 @pytest.mark.parametrize(
     ("arguments", "problem"),
     [
@@ -1064,17 +1063,17 @@ async def test_the_members_tool_says_what_an_unknown_list_returns() -> None:
         ({"id": USDA, "pagination_token": ""}, "pagination_token takes a non-empty string"),
     ],
 )
-def test_the_lists_of_a_user_refuse_before_the_call(
-    respx_mock: respx.MockRouter, name: str, arguments: dict[str, Any], problem: str
+def test_get_user_owned_lists_refuses_before_the_call(
+    respx_mock: respx.MockRouter, arguments: dict[str, Any], problem: str
 ) -> None:
     with pytest.raises(InvalidRequestError) as raised:
-        getattr(tasks, name)(**arguments)
+        tasks.get_user_owned_lists(**arguments)
     assert str(raised.value) == f"{problem}. Nothing was sent."
     assert not respx_mock.calls
 
 
-def test_the_lists_of_a_user_ask_for_every_list_field() -> None:
-    """A List is billed whatever fields it brings, so the tasks ask for each that the document
+def test_get_user_owned_lists_asks_for_every_list_field() -> None:
+    """A List is billed whatever fields it brings, so the task asks for each that the document
     names (https://github.com/xippios/sdk-x/issues/27)."""
     assert [str(field) for field in tasks.LIST_FIELDS] == [
         "created_at",
@@ -1085,6 +1084,17 @@ def test_the_lists_of_a_user_ask_for_every_list_field() -> None:
         "name",
         "private",
     ]
+
+
+def test_the_lists_that_a_user_follows_have_no_task() -> None:
+    """X answered the recorded request for them with HTTP 403, ``client-not-enrolled``
+    (``get_users_followed_lists/xdevelopers_five``), so neither the package nor its adapters
+    offer a task for them, while their wrapper stands
+    (https://github.com/xippios/sdk-x/issues/92)."""
+    assert "get_user_followed_lists" not in tasks.__all__
+    assert not hasattr(tasks, "get_user_followed_lists")
+    assert not hasattr(xippios.x, "get_user_followed_lists")
+    assert callable(api.get_users_followed_lists)
 
 
 # get_usage
@@ -1200,8 +1210,8 @@ async def test_the_servers_text_names_the_spend_the_order_and_the_paging() -> No
     assert "x_get_users turns usernames into the user ids that x_get_user_posts takes" in text
     assert "x_get_users_by_ids reads the users behind the ids that posts and members carry" in text
     assert (
-        "x_get_user_owned_lists and x_get_user_followed_lists give the List ids that "
-        "x_get_list_posts and x_get_list_members take"
+        "x_get_user_owned_lists gives the List ids that x_get_list_posts and "
+        "x_get_list_members take"
     ) in text
     assert "x_get_usage_credits gives the credits left" in text
     assert "next_token" in text
@@ -1220,7 +1230,6 @@ PAGE_SIZES = {
     "x_get_user_posts": ("/2/users/{id}/tweets", "post"),
     "x_search_recent_posts": ("/2/tweets/search/recent", "post"),
     "x_get_user_owned_lists": ("/2/users/{id}/owned_lists", "List"),
-    "x_get_user_followed_lists": ("/2/users/{id}/followed_lists", "List"),
     "x_get_list_posts": ("/2/lists/{id}/tweets", "post"),
     "x_get_list_members": ("/2/lists/{id}/members", "member"),
 }
@@ -1289,7 +1298,6 @@ def test_the_caps_hold_a_whole_page() -> None:
         "get_users": (200, 160_000),
         "get_users_by_ids": (200, 160_000),
         "get_user_owned_lists": (200, 65_536),
-        "get_user_followed_lists": (200, 65_536),
         "get_user_posts": (200, 140_000),
         "get_posts": (200, 140_000),
         "search_recent_posts": (200, 140_000),
@@ -1302,7 +1310,6 @@ def test_the_caps_hold_a_whole_page() -> None:
         "get_users": "usernames",
         "get_users_by_ids": "ids",
         "get_user_owned_lists": "pagination_token",
-        "get_user_followed_lists": "pagination_token",
         "get_user_posts": "pagination_token",
         "get_posts": "ids",
         "search_recent_posts": "next_token",
