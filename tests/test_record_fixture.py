@@ -513,6 +513,26 @@ def test_requests_beyond_the_three_accounts_are_refused(
         ("get_users_posts", {"id": "61853389", "user.fields": "url"}, False),
         ("get_users_posts", {"id": USDA, "max_results": "10", "post.fields": FOUR}, False),
         ("get_users_posts", {"id": USDA, "max_results": "10", "tweet.fields": GUIDES}, False),
+        (
+            "get_users_posts",
+            {"id": USDA, "exclude": "replies,retweets", "since_id": "1", "until_id": "2"},
+            False,
+        ),
+        (
+            "get_posts_counts_all",
+            {"query": "from:USDA", "since_id": "2128575426490441855", "until_id": "2"},
+            False,
+        ),
+        (
+            "get_posts_counts_recent",
+            {"query": "from:USDA", "since_id": "2128575426490441855", "until_id": "2"},
+            False,
+        ),
+        (
+            "search_posts_recent",
+            {"query": "from:USDA", "since_id": "2128575426490441855", "sort_order": "relevancy"},
+            False,
+        ),
         ("search_posts_recent", {"query": "from:USDA", "post.fields": FOUR}, False),
         ("search_posts_recent", {"query": "from:USDA", "tweet.fields": GUIDES}, False),
         ("get_lists_posts", {"id": LIST_ID, "post.fields": FOUR}, False),
