@@ -565,10 +565,11 @@ async def count_posts_async(
         start_time: The oldest time counted, a datetime with a zone, e.g.
             ``"2026-07-31T00:00:00Z"``; ``None`` leaves the range to upstream.
         end_time: The newest time counted, likewise, e.g. ``"2026-10-29T00:00:00Z"``.
-        since_id: Only posts newer than this post id, up to 19 digits, e.g. the ``id`` of a
-            post from ``search_recent_posts`` (over MCP, ``x_search_recent_posts``);
-            ``None`` sets no bound.
-        until_id: Only posts older than this post id, likewise.
+        since_id: The post that the count starts from, by its id of up to 19 digits, e.g.
+            the ``id`` of a post from ``search_recent_posts`` (over MCP,
+            ``x_search_recent_posts``): X starts at that post's time and counts the post
+            itself; ``None`` sets no bound.
+        until_id: The post that the count ends at, likewise.
     """
     sent = _query(query, COUNTS_QUERY_LIMIT)
     answer = await api.get_posts_counts_all(
@@ -631,10 +632,10 @@ async def count_recent_posts_async(
         start_time: The oldest time counted, a datetime with a zone within the last seven
             days, e.g. ``"2026-10-27T00:00:00Z"``; ``None`` leaves the range to upstream.
         end_time: The newest time counted, likewise, e.g. ``"2026-10-29T00:00:00Z"``.
-        since_id: Only posts newer than this post id, up to 19 digits, e.g. the ``id`` of a
-            post from ``search_recent_posts`` (over MCP, ``x_search_recent_posts``);
-            ``None`` sets no bound.
-        until_id: Only posts older than this post id, likewise.
+        since_id: The post that the count starts from, by its id of up to 19 digits, e.g.
+            the ``id`` of a post from ``search_recent_posts`` (over MCP,
+            ``x_search_recent_posts``); ``None`` sets no bound.
+        until_id: The post that the count ends at, likewise.
     """
     sent = _query(query, RECENT_COUNTS_QUERY_LIMIT)
     answer = await api.get_posts_counts_recent(

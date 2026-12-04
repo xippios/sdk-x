@@ -54,9 +54,9 @@ async def get_posts_counts_recent(
         start_time: ``start_time``, the oldest time counted, a datetime with a zone within
             the last seven days, e.g. ``datetime(2026, 10, 27, tzinfo=UTC)``.
         end_time: ``end_time``, the newest time counted, likewise.
-        since_id: ``since_id``, count the Posts newer than this Post id, e.g.
+        since_id: ``since_id``, the Post id that the count starts from, e.g.
             ``"2128575426490441855"``.
-        until_id: ``until_id``, count the Posts older than this Post id, likewise.
+        until_id: ``until_id``, the Post id that the count ends at, likewise.
         next_token: ``next_token``, the ``meta.next_token`` of the page before; give it or
             ``pagination_token``, not both.
         pagination_token: ``pagination_token``, the same token under the other name X
