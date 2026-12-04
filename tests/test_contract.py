@@ -12,6 +12,8 @@ import importlib.util
 import os
 import subprocess
 import sys
+import typing
+from enum import StrEnum
 from pathlib import Path
 
 from xippios.core import EnvVar
@@ -34,6 +36,32 @@ def test_the_package_ships_no_reference_scaffold() -> None:
 
 def test_env_vars_name_the_bearer_token_secret_and_required() -> None:
     assert (EnvVar(API_KEY_ENV, secret=True, required=True),) == ENV_VARS
+
+
+def enums_of(annotation: object) -> set[type[StrEnum]]:
+    """Each enum that an argument's annotation takes, inside a list or a union too."""
+    if typing.get_origin(annotation) is not None:
+        return {kind for inner in typing.get_args(annotation) for kind in enums_of(inner)}
+    if isinstance(annotation, type) and issubclass(annotation, StrEnum):
+        return {annotation}
+    return set()
+
+
+def test_the_package_exports_the_enums_of_the_tasks_arguments() -> None:
+    """A caller passes a typed value to ``granularity``, ``exclude`` or ``sort_order`` from the
+    package itself, and its docstring names each enum
+    (https://github.com/xippios/sdk-x/issues/99)."""
+    taken = {
+        kind
+        for name in tasks.__all__
+        for annotation in typing.get_type_hints(getattr(tasks, name)).values()
+        for kind in enums_of(annotation)
+    }
+    assert {kind.__name__ for kind in taken} == {"Exclude", "Granularity", "SortOrder"}
+    for kind in taken:
+        assert getattr(xippios.x, kind.__name__) is kind
+        assert kind.__name__ in xippios.x.__all__
+        assert f"``{kind.__name__}``" in (xippios.x.__doc__ or ""), kind.__name__
 
 
 def test_build_takes_the_caps_and_the_text_of_the_tasks_module() -> None:

@@ -385,8 +385,9 @@ async def test_users_posts_of_a_hundred_with_the_four_fields(
 ) -> None:
     """A page of 100 posts of @XDevelopers' with the four fields of
     https://github.com/xippios/sdk-x/issues/24: each post its author, each reply the user that it
-    answers, each reference its type and id, X's ``reposted`` read and dumped as the document's
-    ``retweeted``, and the long posts their whole text in ``note_post``, rewritten."""
+    answers, each reference its type and id, a repost's type ``reposted`` read and dumped as X
+    sends it, and the long posts their whole text in ``note_post``, rewritten
+    (https://github.com/xippios/sdk-x/issues/95)."""
     route = replay_fixture("get_users_posts", "xdevelopers_hundred")
     page = (
         await api.get_users_posts("2244994945", max_results=100, post_fields=TASK_POST_FIELDS)
@@ -398,20 +399,20 @@ async def test_users_posts_of_a_hundred_with_the_four_fields(
     replies = [post for post in page.data if post.in_reply_to_user_id]
     assert len(replies) == 29
     types = [ref.type for post in page.data for ref in post.referenced_posts or []]
-    assert types.count(ReferencedPostType.RETWEETED) == 58
+    assert types.count(ReferencedPostType.REPOSTED) == 58
     assert types.count(ReferencedPostType.REPLIED_TO) == 29
     assert types.count(ReferencedPostType.QUOTED) == 5
+    assert ReferencedPostType.RETWEETED not in types
     long_posts = [post for post in page.data if post.note_post is not None]
     assert len(long_posts) == 2
     assert all(post.note_post and post.note_post.text == TEXT for post in long_posts)
     dumped = page.dump_upstream()
-    assert (
-        '"reposted"'
-        in load_fixture(
-            fixture_path(FIXTURES, "get_users_posts", "xdevelopers_hundred")
-        ).response.body
+    sent = json.loads(
+        load_fixture(fixture_path(FIXTURES, "get_users_posts", "xdevelopers_hundred")).response.body
     )
-    assert "reposted" not in json.dumps(dumped)
+    assert [
+        ref["type"] for post in dumped["data"] for ref in post.get("referenced_posts") or []
+    ] == [ref["type"] for post in sent["data"] for ref in post.get("referenced_posts") or []]
     assert GetUsersPostsResponse.model_validate(dumped) == page
 
 
@@ -443,15 +444,19 @@ async def test_users_posts_second_page(replay_fixture: ReplayFixture) -> None:
     assert page.meta.next_token
 
 
-def test_a_repost_reads_as_the_documents_value() -> None:
-    """X's ``reposted`` is the document's ``retweeted``; any other value is refused
-    (``docs/upstream/OBSERVED.md``, "A repost is referenced as reposted").
+def test_a_repost_reads_as_x_sends_it() -> None:
+    """X's ``reposted`` is a value of its own beside the document's ``retweeted``, read and
+    dumped as X sends it, since a package converts no value of upstream's data (sdk-core
+    conventions §3; ``docs/upstream/OBSERVED.md``, "A repost is referenced as reposted";
+    https://github.com/xippios/sdk-x/issues/95). Any other value is refused.
 
     ``{"id": "1", "type": ...}`` is an input of the test, not an answer from X.
     """
-    assert ReferencedPostType("reposted") is ReferencedPostType.RETWEETED
-    reference = PostReferencedPost.model_validate({"id": "1", "type": "reposted"})
-    assert reference.dump_upstream() == {"id": "1", "type": "retweeted"}
+    assert ReferencedPostType("reposted") is ReferencedPostType.REPOSTED
+    assert ReferencedPostType("retweeted") is ReferencedPostType.RETWEETED
+    for sent in ("reposted", "retweeted"):
+        reference = PostReferencedPost.model_validate({"id": "1", "type": sent})
+        assert reference.dump_upstream() == {"id": "1", "type": sent}
     with pytest.raises(ValueError, match="type"):
         PostReferencedPost.model_validate({"id": "1", "type": "liked"})
 
@@ -1256,6 +1261,12 @@ def test_the_post_fields_taken_beside_the_parameter_are_the_documents_too() -> N
         assert name.replace("_posts", "_tweets") in stream, name
 
 
+SENT_AS_REFERENCE_TYPE = ["reposted"]
+"""The type of a reference that X sends and the document does not list, beside the document's
+three (``docs/upstream/OBSERVED.md``, "A repost is referenced as reposted";
+https://github.com/xippios/sdk-x/issues/95)."""
+
+
 VALUE_SETS: list[tuple[type[StrEnum], list[str]]] = [
     (UserField, shared("UserFieldsParameter")),
     (UserExpansion, shared("UserExpansionsParameter")),
@@ -1270,7 +1281,10 @@ VALUE_SETS: list[tuple[type[StrEnum], list[str]]] = [
     (Exclude, own("/2/users/{id}/tweets", "exclude")),
     (
         ReferencedPostType,
-        SCHEMAS["PostReferencedPosts"]["items"]["properties"]["type"]["oneOf"][0]["enum"],
+        [
+            *SCHEMAS["PostReferencedPosts"]["items"]["properties"]["type"]["oneOf"][0]["enum"],
+            *SENT_AS_REFERENCE_TYPE,
+        ],
     ),
     (PostWithheldScope, SCHEMAS["PostWithheld"]["properties"]["scope"]["enum"]),
     (UserWithheldScope, SCHEMAS["UserWithheld"]["properties"]["scope"]["enum"]),
