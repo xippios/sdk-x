@@ -179,8 +179,10 @@ since it pushes the tag with the job's token; every other checkout sets
 `live.yml` runs every `live` test against the upstream with `--tb=short --assert=plain`, so
 its public log holds neither a failing test's arguments nor the values an assertion compared.
 It runs every night at 01:24 UTC and on demand, never on a pull request.
-The nightly run spends one billable call, the lookup of one user, and skips the eleven other
-tests, which run on demand.
+Each test fails on an empty page. The nightly run spends one billable call, the test whose turn
+it is by the day's number, so that each of the ten tasks that X bills runs once in ten nights,
+and reads the usage and the credit balance, for which X's pricing page states no price; the nine
+other tests skip there, and every test runs on demand.
 Its pytest step alone is handed `XIPPIOS_LIVE_TESTS` and, each from the secret of the same
 name, `X_API_KEY`, so the checkout, setup-uv and `uv sync` see none.
 A variable `WORKFLOW_LIVE` of `off`, the repository's over the organization's, switches it off.

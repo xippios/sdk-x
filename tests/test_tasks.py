@@ -2021,8 +2021,8 @@ def test_the_nightly_run_sends_one_billable_test_and_the_two_unpriced(
     live: ModuleType, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The scheduled run sends the live test of the task whose turn it is by the day's number,
-    one billable call, and those of the usage and the credit balance, which X's pricing page
-    prices at nothing; the nine others skip there (https://github.com/xippios/sdk-x/issues/30)."""
+    one billable call, and those of the usage and the credit balance, for which X's pricing
+    page states no price; the nine others skip there (https://github.com/xippios/sdk-x/issues/30)."""
     monkeypatch.setenv("GITHUB_EVENT_NAME", "schedule")
     for night in range(len(tasks.__all__)):
         day = date(2026, 12, 5) + timedelta(days=night)
@@ -2043,7 +2043,7 @@ def test_every_task_runs_within_ten_nights(
         assert set().union(*(sent(live, day) for day in days)) == set(tasks.__all__)
 
 
-def test_the_nightly_run_reads_every_night_what_x_prices_at_nothing(live: ModuleType) -> None:
+def test_the_nightly_run_reads_every_night_what_x_states_no_price_for(live: ModuleType) -> None:
     """``UNPRICED`` are the tasks whose docstring says that X's pricing page states no price,
     and ``BILLABLE`` the others, in the order of ``tasks.__all__``."""
     unpriced = {
