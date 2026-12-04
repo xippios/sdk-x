@@ -25,6 +25,7 @@ from xippios.core import (
 )
 from xippios.core.testing import CLOCK_SLACK, fixture_path, load_fixture, response_from_fixture
 
+from xippios.x import tasks
 from xippios.x._client import (
     BILLING_CYCLE,
     RATE_LIMIT_WINDOW,
@@ -308,6 +309,26 @@ def test_a_usage_cap_waits_the_billing_cycle() -> None:
     assert isinstance(error, RateLimitError)
     assert error.retry_after == BILLING_CYCLE == 31 * 86_400
     assert "next billing cycle" in str(error)
+
+
+def test_a_usage_cap_names_the_task_that_gives_its_day() -> None:
+    """The refused answer names no day, so ``retry_after`` stays the longest cycle, and the text
+    names the task that gives the day, ``get_usage``, with its tool, and the field, as an error
+    that names another task does (conventions §8; https://github.com/xippios/sdk-x/issues/44).
+
+    NOT RECORDED: the 429 of a usage cap and its ``usage-capped`` problem, which
+    ``pages/response-codes-and-errors.md`` documents, in the shape of the recorded 401
+    (conventions §10, kind 2)."""
+    error = classify(answer(429, problem("usage-capped", 429)))
+    assert isinstance(error, RateLimitError)
+    assert error.retry_after == BILLING_CYCLE
+    assert str(error) == (
+        "X usage cap reached (HTTP 429 from GET /2/users/by): Usage Capped; A usage-capped "
+        "problem. Requests are blocked until the next billing cycle: get_usage() gives the day "
+        "of the month on which it starts as cap_reset_day (over MCP, the tool x_get_usage), and "
+        "the Developer Console shows the cycle and the spending limit."
+    )
+    assert "get_usage" in tasks.__all__
 
 
 def test_a_5xx_falls_through_to_core() -> None:

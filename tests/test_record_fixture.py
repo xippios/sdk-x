@@ -400,7 +400,8 @@ def test_every_recorded_request_passes_the_guard(recorder: ModuleType) -> None:
         ),
         ("get_posts_by_ids", {"ids": "1,2,3"}, False, 0.015),
         ("get_posts_by_ids", {"ids": "1,2,3", "expansions": "referenced_posts"}, False, 0.045),
-        ("get_users_posts", {"id": "61853389"}, False, 0.05),
+        ("get_users_posts", {"id": "61853389"}, False, 0.5),
+        ("get_users_posts", {"id": "61853389", "max_results": "10"}, False, 0.05),
         ("get_posts_counts_all", {"query": "from:USDA"}, False, 0.01),
         ("get_users_by_usernames", {"usernames": "XDevelopers"}, True, 0.0),
         ("search_posts_recent", {"query": "from:USDA"}, False, 0.05),
@@ -428,6 +429,9 @@ def test_every_recorded_request_passes_the_guard(recorder: ModuleType) -> None:
 def test_the_estimate_is_the_snapshots_prices(
     recorder: ModuleType, wrapper: str, params: dict[str, str], wrong_key: bool, cost: float
 ) -> None:
+    """An upper bound: a page without ``max_results`` counts the document's default, 10 posts of
+    the recent search and 100 of a List's posts or members, and a user's posts, for which the
+    document states none, its maximum, 100 (https://github.com/xippios/sdk-x/issues/72)."""
     estimate, uncounted = recorder.estimate(wrapper, params, wrong_key=wrong_key)
     assert estimate == pytest.approx(cost)
     assert uncounted == []

@@ -46,7 +46,9 @@ BILLING_CYCLE = 31 * 86_400.0
 
 X blocks requests "until the next billing cycle" once a spending limit is reached, and
 caps pay-per-usage plans per "monthly billing cycle" (``pages/pricing.md``); its answer
-does not say when the cycle starts, so the wait is the longest a cycle can last.
+does not say when the cycle starts, so the wait is the longest a cycle can last, and the error
+names the task that gives the day, ``get_usage`` with its ``cap_reset_day``
+(https://github.com/xippios/sdk-x/issues/44).
 """
 
 _INVALID_REQUEST = frozenset({"invalid-request"})
@@ -155,7 +157,9 @@ def classify(response: httpx.Response) -> XippiosError | None:
 
     - A ``usage-capped`` problem, at any 4xx status: ``RateLimitError`` with
       ``retry_after`` ``BILLING_CYCLE``, since the cap holds until the next billing
-      cycle, whose start the answer does not give.
+      cycle, whose start the answer does not give. Its text names the task that gives the
+      day, ``get_usage``, over MCP the tool ``x_get_usage``, and its field ``cap_reset_day``,
+      as an error that names another task does (conventions §8).
     - A 429, or a ``rate-limit-exceeded`` problem at any 4xx: ``RateLimitError`` with
       ``retry_after`` the seconds until the limit resets, which can be one of 15 minutes or of
       24 hours: X's ``retry-after``, else the latest reset of the limits that are spent, else
@@ -180,8 +184,9 @@ def classify(response: httpx.Response) -> XippiosError | None:
     if kind in _USAGE_CAPPED and status < 500:
         return RateLimitError(
             f"X usage cap reached (HTTP {status} from {where}){said}{stop} Requests are "
-            "blocked until the next billing cycle; the Developer Console shows the cycle and the "
-            "spending limit.",
+            "blocked until the next billing cycle: get_usage() gives the day of the month on "
+            "which it starts as cap_reset_day (over MCP, the tool x_get_usage), and the "
+            "Developer Console shows the cycle and the spending limit.",
             retry_after=BILLING_CYCLE,
             source=SOURCE,
         )
