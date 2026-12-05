@@ -22,10 +22,16 @@ this file.
 The snapshot listed in `docs/upstream/FETCHED.md` is the reference for names, parameters and
 semantics; a wrapper is never written from memory of the API. What X does but never documents
 stands in `docs/upstream/OBSERVED.md`, each note with its request and its date, and the
-docstring where the code reads it cites the note.
+docstring where the code reads it cites the note. An enumeration cites its note in the comment
+beside its member, as that of `ReferencedPostType.REPOSTED` does, since its docstring reaches a
+tool's schema and `tests/test_api.py` refuses a note there (sdk-core conventions §8; sdk-core
+ADR-0031, decision 6; https://github.com/xippios/sdk-x/issues/103).
 
-Release 0.4.0 ships under ADR-0001 of this repository, X as a metered, content-bearing source
-(`docs/adr/0001-x-metered-content-source.md`), and sdk-core's conventions 1.31.
+Release 0.4.0 ships under three records of this repository and sdk-core's conventions 1.31:
+ADR-0001, X as a metered, content-bearing source (`docs/adr/0001-x-metered-content-source.md`);
+ADR-0002, where the problems of an HTTP 200 page become an error
+(`docs/adr/0002-where-the-problems-of-an-http-200-page-become-an-error.md`); and ADR-0003, the
+cap of the post tools' answers (`docs/adr/0003-the-cap-of-the-post-tools-answers.md`).
 
 ## Layout
 
