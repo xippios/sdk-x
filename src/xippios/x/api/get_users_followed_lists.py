@@ -13,18 +13,15 @@ Price: 0.005 USD a List returned, List: Read (``pages/pricing.md``). Limit: ``pa
 names this read in no table.
 """
 
-import re
 from collections.abc import Sequence
 
 from xippios.core import Answer
 
 from xippios.x._client import client
-from xippios.x.api._query import bounded, chosen, matching, text
+from xippios.x.api._query import ID, bounded, chosen, matching, text
 from xippios.x.models import GetUsersFollowedListsResponse, ListExpansion, ListField, UserField
 
 __all__ = ["get_users_followed_lists"]
-
-_USER_ID = re.compile(r"[0-9]{1,19}")
 
 
 async def get_users_followed_lists(
@@ -75,7 +72,7 @@ async def get_users_followed_lists(
         params["expansions"] = chosen("expansions", expansions, ListExpansion)
     if user_fields is not None:
         params["user.fields"] = chosen("user.fields", user_fields, UserField)
-    path = f"/users/{matching('id', id, _USER_ID)}/followed_lists"
+    path = f"/users/{matching('id', id, ID)}/followed_lists"
     return await client.get_answer(
         path, params=params, parse=GetUsersFollowedListsResponse, endpoint="getUsersFollowedLists"
     )

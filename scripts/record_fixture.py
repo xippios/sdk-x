@@ -7,10 +7,10 @@ Run from the clone or a worktree, the key in the environment through direnv::
 
 ``<wrapper>`` is one of the fifteen endpoint wrappers (``WRAPPERS``); the fixture lands at
 ``tests/fixtures/<wrapper>/<case>.json`` and is never overwritten. ``key=value`` pairs are
-the query parameters under the names the wire takes (``user.fields``, ``expansions``),
-sent in the order given; ``id`` of ``get_users_posts``, ``get_users_owned_lists``,
-``get_users_followed_lists``, ``get_lists_by_id``, ``get_lists_posts`` and
-``get_lists_members`` fills the path.
+the query parameters under the names the wire takes (``user.fields``, ``expansions``), sent in
+the order given, and a wrapper takes those of its own signature (``taken``). ``id`` of
+``get_users_posts``, ``get_users_owned_lists``, ``get_users_followed_lists``,
+``get_lists_by_id``, ``get_lists_posts`` and ``get_lists_members`` fills the path.
 ``--wrong-key`` sends ``Bearer not-a-valid-key`` instead of the key, to record the 401, which
 bills nothing. A case named ``rate_limited`` is X's 429 and nothing else (``STATUS_OF_CASE``): an
 answer of another status is refused after the request, nothing written, and the refusal gives its
@@ -23,17 +23,16 @@ adds what X's terms and prices ask of this source: the guard on the accounts and
 and the estimate before the request, and the rewrite between core's scrub and its write
 (``step``).
 
-Spend. Before the request the recorder prints its estimate, an upper bound at the prices
-of ``docs/upstream/pages/pricing.md`` in the snapshot that ``docs/upstream/FETCHED.md`` dates:
-0.005 USD a post, 0.010 USD a user and 0.005 USD a List returned, a List's posts and members
-counted as posts and users, 0.010 USD a ``GET /2/tweets/counts/all`` request and 0.005 USD a
-``GET /2/tweets/counts/recent`` request; ``GET /2/usage/tweets`` and ``GET /2/usage/credits``
-have no price on the page; a 4xx bills nothing, and a resource read earlier in the same UTC day
-is not billed again. A page sent without ``max_results`` is counted at the OpenAPI document's
-default, 10 posts of either search, 100 posts or members of a List and 100 Lists of a user,
-and a user's posts, for which the document states no default, at its maximum, 100
-(https://github.com/xippios/sdk-x/issues/72). Core sends a
-recording's request once, so a 5xx spends no second one.
+Spend. Before the request the recorder prints its estimate, an upper bound at the prices of
+``xippios.x._prices``, those of ``docs/upstream/pages/pricing.md``: one for each post, user and
+List returned, a List's posts and members counted as posts and users, and one for each request
+of ``GET /2/tweets/counts/all`` and of ``GET /2/tweets/counts/recent``. ``GET /2/usage/tweets``
+and ``GET /2/usage/credits`` have no price on the page; a 4xx bills nothing, and a resource read
+earlier in the same UTC day is not billed again. A page sent without ``max_results`` is counted
+at the OpenAPI document's default, 10 posts of either search, 100 posts or members of a List and
+100 Lists of a user, and a user's posts, for which the document states no default, at its
+maximum, 100 (https://github.com/xippios/sdk-x/issues/72). Core sends a recording's request
+once, so a 5xx spends no second one.
 
 The accounts. Fixtures are recorded from @XDevelopers, @USDA and @FAO only (``ACCOUNTS``,
 https://github.com/xippios/sdk-x/pull/3). The recorder's guard covers what a request names,
@@ -78,9 +77,10 @@ its usernames, ids and query, and refuses before any request one that names anot
   the rewrite invents (below).
 
 An expansion brings other objects into an answer, and a field can carry values that
-describe other accounts. So the recorder also refuses, before any request, every
-``expansions``, ``user.fields``, ``post.fields``, ``tweet.fields`` and ``list.fields`` value
-outside ``ADMITTED``:
+describe other accounts. So the recorder also refuses, before any request, every value of
+``expansions`` and of a parameter that ends in ``.fields`` outside ``ADMITTED``. A parameter that a
+wrapper gains is taken at once, by its signature, and one of these admits no value until
+``ADMITTED`` names it:
 
 - ``expansions``: ``most_recent_post_id`` alone, which brings a post of the requested user and
   no user object. ``owner_id`` is refused, since it brings the user who owns each List, another
@@ -102,8 +102,10 @@ outside ``ADMITTED``:
   whole text of a long post, which the rewrite covers with its entities.
 - ``list.fields``: each of the document's seven values, ``name`` and ``description`` the List's
   free text, which the rewrite covers (https://github.com/xippios/sdk-x/issues/27).
-- ``tweet.fields``: the same values in the names of the guides, ``referenced_tweets`` and
-  ``note_tweet``, as the OpenAPI document gives them for its stream operations and the guide on
+- ``usage.fields``: each of the document's values, numbers and ids of the project and its apps, no
+  X Content.
+- ``tweet.fields``: the values of ``post.fields`` in the names of the guides, ``referenced_tweets``
+  and ``note_tweet``, as the OpenAPI document gives them for its stream operations and the guide on
   fields writes them (``pages/fields.md``). No operation that the recorder serves names this
   parameter in the document: it is admitted so that a recording can ask for the same page
   under ``tweet.fields`` where X refuses the first three of the four in ``post.fields``
@@ -177,19 +179,22 @@ lengths of its texts and the ``x-rate-limit-*`` headers are printed.
 """
 
 import argparse
+import inspect
 import json
 import os
 import re
 import sys
 from collections.abc import Callable, Iterator, Sequence
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from xippios.core import KeyAuth
 from xippios.core.testing import Fixture, Scrub, fixture_path, fixture_text, record
 
+from xippios.x import _prices, api
 from xippios.x._client import API_KEY_ENV, SOURCE, auth, client
+from xippios.x.api._query import ID, USERNAME
+from xippios.x.models import UsageField
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = ROOT / "tests" / "fixtures"
@@ -199,17 +204,6 @@ MAX_FIXTURE_BYTES = 256 * 1024
 ACCOUNTS = ("XDevelopers", "USDA", "FAO")
 """The only accounts fixtures are recorded from (https://github.com/xippios/sdk-x/pull/3)."""
 _ACCOUNTS = frozenset(name.lower() for name in ACCOUNTS)
-
-PRICE_POST = 0.005
-PRICE_USER = 0.010
-PRICE_LIST = 0.005
-PRICE_COUNTS_ALL = 0.010
-PRICE_COUNTS_RECENT = 0.005
-"""USD at ``docs/upstream/pages/pricing.md``: Posts: Read, User: Read and List: Read per resource
-returned, Counts: All and Counts: Recent per request."""
-UNPRICED = frozenset({"get_usage", "get_usage_credits"})
-"""Wrappers whose operation ``pages/pricing.md`` gives no price: ``GET /2/usage/tweets`` and
-``GET /2/usage/credits``."""
 
 LISTS = {"715919216927322112": "XDevelopers"}
 """The Lists fixtures are recorded from, by id, with the account that owns each.
@@ -242,6 +236,22 @@ _OF_OTHER_USERS = ("username", "name", "location")
 _NOTES = ("note_post", "note_tweet")
 _URL_KEYS = frozenset({"url", "expanded_url", "display_url", "unwound_url"})
 
+_POST_FIELDS = frozenset(
+    {
+        "author_id",
+        "conversation_id",
+        "created_at",
+        "id",
+        "in_reply_to_user_id",
+        "lang",
+        "note_post",
+        "public_metrics",
+        "referenced_posts",
+        "text",
+    }
+)
+_GUIDES_NAMES = {"note_post": "note_tweet", "referenced_posts": "referenced_tweets"}
+"""The post fields that X's guides name otherwise than the OpenAPI document."""
 ADMITTED = {
     "expansions": frozenset({"most_recent_post_id"}),
     "user.fields": frozenset(
@@ -259,20 +269,7 @@ ADMITTED = {
             "verified_type",
         }
     ),
-    "post.fields": frozenset(
-        {
-            "author_id",
-            "conversation_id",
-            "created_at",
-            "id",
-            "in_reply_to_user_id",
-            "lang",
-            "note_post",
-            "public_metrics",
-            "referenced_posts",
-            "text",
-        }
-    ),
+    "post.fields": _POST_FIELDS,
     "list.fields": frozenset(
         {
             "created_at",
@@ -284,20 +281,8 @@ ADMITTED = {
             "private",
         }
     ),
-    "tweet.fields": frozenset(
-        {
-            "author_id",
-            "conversation_id",
-            "created_at",
-            "id",
-            "in_reply_to_user_id",
-            "lang",
-            "note_tweet",
-            "public_metrics",
-            "referenced_tweets",
-            "text",
-        }
-    ),
+    "tweet.fields": frozenset(_GUIDES_NAMES.get(name, name) for name in _POST_FIELDS),
+    "usage.fields": frozenset(field.value for field in UsageField),
 }
 """The values the recorder sends for these parameters; any other is refused (docstring).
 
@@ -308,6 +293,10 @@ conversation's search, whose replies are other accounts' among them: there
 ``NOT_ADMITTED_FOR`` refuses ``url`` for ``get_lists_members``, and the field values
 admitted carry nothing of other accounts the rewrite leaves but their ids, creation
 dates and public metrics, kept as sent (https://github.com/xippios/sdk-x/pull/7).
+
+The user, post and List fields are written here and not read from ``USER_FIELDS``, ``POST_FIELDS``
+and ``LIST_FIELDS`` of the tasks: the list is the guard on what the rewrite covers, and a field
+that a task gains is refused until it is added here with its rewrite (ADR-0001, decision 3).
 """
 NOT_ADMITTED_FOR = {"get_lists_members": {"user.fields": frozenset({"url"})}}
 """Values of ``ADMITTED`` a wrapper refuses: a List's members are other accounts, and a
@@ -321,189 +310,41 @@ _POST_ID_FIELDS = (
 STATUS_OF_CASE = {"rate_limited": 429}
 """The HTTP status that the name of a case promises: no other answer is written under it."""
 _CASE = re.compile(r"[a-z0-9][a-z0-9_]*")
-_ID = re.compile(r"[0-9]{1,19}")
-
-
-@dataclass(frozen=True)
-class Operation:
-    """One wrapped operation: its path relative to ``BASE_URL`` and the parameters taken.
-
-    ``params`` are the OpenAPI document's names, the ones that the wrappers send
-    (``CLAUDE.md``, Paths, names and errors), and ``tweet.fields``, the guides' name, beside each
-    ``post.fields`` (the docstring).
-    """
-
-    operation_id: str
-    path: str
-    params: frozenset[str]
-
 
 WRAPPERS = {
-    "get_users_by_usernames": Operation(
-        "getUsersByUsernames",
-        "/users/by",
-        frozenset({"usernames", "user.fields", "expansions", "post.fields", "tweet.fields"}),
-    ),
-    "get_posts_by_ids": Operation(
-        "getPostsByIds",
-        "/tweets",
-        frozenset({"ids", "post.fields", "tweet.fields", "expansions", "user.fields"}),
-    ),
-    "get_users_posts": Operation(
-        "getUsersPosts",
-        "/users/{id}/tweets",
-        frozenset(
-            {
-                "id",
-                "max_results",
-                "pagination_token",
-                "start_time",
-                "end_time",
-                "since_id",
-                "until_id",
-                "exclude",
-                "post.fields",
-                "tweet.fields",
-                "expansions",
-                "user.fields",
-            }
-        ),
-    ),
-    "get_posts_counts_all": Operation(
-        "getPostsCountsAll",
-        "/tweets/counts/all",
-        frozenset(
-            {
-                "query",
-                "start_time",
-                "end_time",
-                "since_id",
-                "until_id",
-                "next_token",
-                "pagination_token",
-                "granularity",
-            }
-        ),
-    ),
-    "search_posts_recent": Operation(
-        "searchPostsRecent",
-        "/tweets/search/recent",
-        frozenset(
-            {
-                "query",
-                "max_results",
-                "next_token",
-                "pagination_token",
-                "start_time",
-                "end_time",
-                "since_id",
-                "until_id",
-                "sort_order",
-                "post.fields",
-                "tweet.fields",
-                "expansions",
-                "user.fields",
-            }
-        ),
-    ),
-    "search_posts_all": Operation(
-        "searchPostsAll",
-        "/tweets/search/all",
-        frozenset(
-            {
-                "query",
-                "max_results",
-                "next_token",
-                "pagination_token",
-                "start_time",
-                "end_time",
-                "since_id",
-                "until_id",
-                "sort_order",
-                "post.fields",
-                "tweet.fields",
-                "expansions",
-                "user.fields",
-            }
-        ),
-    ),
-    "get_posts_counts_recent": Operation(
-        "getPostsCountsRecent",
-        "/tweets/counts/recent",
-        frozenset(
-            {
-                "query",
-                "start_time",
-                "end_time",
-                "since_id",
-                "until_id",
-                "next_token",
-                "pagination_token",
-                "granularity",
-            }
-        ),
-    ),
-    "get_lists_by_id": Operation(
-        "getListsById",
-        "/lists/{id}",
-        frozenset({"id", "list.fields", "expansions", "user.fields"}),
-    ),
-    "get_lists_posts": Operation(
-        "getListsPosts",
-        "/lists/{id}/tweets",
-        frozenset(
-            {
-                "id",
-                "max_results",
-                "pagination_token",
-                "post.fields",
-                "tweet.fields",
-                "expansions",
-                "user.fields",
-            }
-        ),
-    ),
-    "get_lists_members": Operation(
-        "getListsMembers",
-        "/lists/{id}/members",
-        frozenset(
-            {
-                "id",
-                "max_results",
-                "pagination_token",
-                "user.fields",
-                "expansions",
-                "post.fields",
-                "tweet.fields",
-            }
-        ),
-    ),
-    "get_usage": Operation("getUsage", "/usage/tweets", frozenset({"days", "usage.fields"})),
-    "get_users_by_ids": Operation(
-        "getUsersByIds",
-        "/users",
-        frozenset({"ids", "user.fields", "expansions", "post.fields", "tweet.fields"}),
-    ),
-    "get_users_owned_lists": Operation(
-        "getUsersOwnedLists",
-        "/users/{id}/owned_lists",
-        frozenset(
-            {"id", "max_results", "pagination_token", "list.fields", "expansions", "user.fields"}
-        ),
-    ),
-    "get_users_followed_lists": Operation(
-        "getUsersFollowedLists",
-        "/users/{id}/followed_lists",
-        frozenset(
-            {"id", "max_results", "pagination_token", "list.fields", "expansions", "user.fields"}
-        ),
-    ),
-    "get_usage_credits": Operation("getUsageCredits", "/usage/credits", frozenset()),
+    "get_users_by_usernames": "/users/by",
+    "get_posts_by_ids": "/tweets",
+    "get_users_posts": "/users/{id}/tweets",
+    "get_posts_counts_all": "/tweets/counts/all",
+    "search_posts_recent": "/tweets/search/recent",
+    "search_posts_all": "/tweets/search/all",
+    "get_posts_counts_recent": "/tweets/counts/recent",
+    "get_lists_by_id": "/lists/{id}",
+    "get_lists_posts": "/lists/{id}/tweets",
+    "get_lists_members": "/lists/{id}/members",
+    "get_usage": "/usage/tweets",
+    "get_users_by_ids": "/users",
+    "get_users_owned_lists": "/users/{id}/owned_lists",
+    "get_users_followed_lists": "/users/{id}/followed_lists",
+    "get_usage_credits": "/usage/credits",
 }
-"""The fifteen wrappers the recorder serves; any other is refused."""
+"""The fifteen wrappers the recorder serves, each with the path of its operation relative to
+``BASE_URL``; any other is refused."""
 _SEARCH_WRAPPERS = ("search_posts_recent", "search_posts_all")
 _LIST_WRAPPERS = ("get_lists_by_id", "get_lists_posts", "get_lists_members")
 _USER_LISTS_WRAPPERS = ("get_users_owned_lists", "get_users_followed_lists")
+
+
+def taken(wrapper: str) -> frozenset[str]:
+    """The parameters that ``wrapper`` sends, by the names of the OpenAPI document.
+
+    They are read from its signature, whose arguments are these names in Python's spelling,
+    ``post_fields`` for ``post.fields`` (``CLAUDE.md``, Paths, names and errors), with
+    ``tweet.fields``, the guides' name, beside each ``post.fields`` (the docstring).
+    """
+    arguments = inspect.signature(getattr(api, wrapper)).parameters
+    names = {name.replace("_fields", ".fields") for name in arguments}
+    return frozenset(names | {"tweet.fields"} if "post.fields" in names else names)
 
 
 def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
@@ -583,9 +424,9 @@ def account_post_ids() -> frozenset[str]:
 
 
 _USER_OPERAND = re.compile(r"(?i)(?:\b(from|to|retweets_of):\s*|@)([A-Za-z0-9_]+)")
-_SEARCH_FROM = re.compile(r"from:([A-Za-z0-9_]{1,15})")
+_SEARCH_FROM = re.compile(rf"from:({USERNAME.pattern})")
 _SEARCH_NARROWING = frozenset({"-is:retweet", "-is:reply"})
-_SEARCH_CONVERSATION = re.compile(r"conversation_id:([0-9]{1,19})")
+_SEARCH_CONVERSATION = re.compile(rf"conversation_id:({ID.pattern})")
 
 
 def search_query_admitted(query: str) -> bool:
@@ -611,20 +452,24 @@ def search_query_admitted(query: str) -> bool:
 
 def refusal(wrapper: str, params: dict[str, str], *, unknown: bool) -> str | None:
     """Why the request must not be sent, else ``None`` (the three accounts, the names)."""
-    operation = WRAPPERS.get(wrapper)
-    if operation is None:
+    if wrapper not in WRAPPERS:
         return f"{wrapper!r} is not one of the fifteen wrappers ({', '.join(WRAPPERS)})"
-    stray = sorted(set(params) - operation.params)
+    stray = sorted(set(params) - taken(wrapper))
     if stray:
-        taken = ", ".join(sorted(operation.params))
-        return f"{wrapper} takes no {', '.join(stray)}; it takes {taken}"
-    for name, values in ADMITTED.items():
-        admitted = values - NOT_ADMITTED_FOR.get(wrapper, {}).get(name, frozenset())
-        refused = [value for value in _csv(params.get(name)) if value not in admitted]
+        return (
+            f"{wrapper} takes no {', '.join(stray)}; it takes {', '.join(sorted(taken(wrapper)))}"
+        )
+    for name in sorted(params):
+        if name != "expansions" and not name.endswith(".fields"):
+            continue
+        excluded = NOT_ADMITTED_FOR.get(wrapper, {}).get(name, frozenset())
+        admitted = ADMITTED.get(name, frozenset()) - excluded
+        refused = [value for value in _csv(params[name]) if value not in admitted]
         if refused:
             return (
                 f"{name} {', '.join(refused)} is refused: it may bring other accounts' objects "
-                f"or values the rewrite does not cover; {name} admits {', '.join(sorted(admitted))}"
+                f"or values the rewrite does not cover; {name} admits "
+                f"{', '.join(sorted(admitted)) or 'no value'}"
             )
     if wrapper == "get_users_by_usernames":
         others = [name for name in _csv(params.get("usernames")) if name.lower() not in _ACCOUNTS]
@@ -635,7 +480,7 @@ def refusal(wrapper: str, params: dict[str, str], *, unknown: bool) -> str | Non
             )
     if wrapper == "get_users_by_ids":
         ids = _csv(params.get("ids"))
-        if not ids or not all(_ID.fullmatch(user_id) for user_id in ids):
+        if not ids or not all(ID.fullmatch(user_id) for user_id in ids):
             return "get_users_by_ids needs ids=<user ids of up to 19 digits, comma-separated>"
         others = [user_id for user_id in ids if user_id not in account_ids()]
         if len(others) > (1 if unknown else 0):
@@ -645,7 +490,7 @@ def refusal(wrapper: str, params: dict[str, str], *, unknown: bool) -> str | Non
             )
     if wrapper in ("get_users_posts", *_USER_LISTS_WRAPPERS):
         user_id = params.get("id", "")
-        if not _ID.fullmatch(user_id):
+        if not ID.fullmatch(user_id):
             return f"{wrapper} needs id=<a user id of up to 19 digits>"
         if user_id not in account_ids() and not unknown:
             return (
@@ -674,7 +519,7 @@ def refusal(wrapper: str, params: dict[str, str], *, unknown: bool) -> str | Non
         )
     if wrapper in _LIST_WRAPPERS:
         list_id = params.get("id", "")
-        if not _ID.fullmatch(list_id):
+        if not ID.fullmatch(list_id):
             return f"{wrapper} needs id=<a List id of up to 19 digits>"
         if list_id not in LISTS and not unknown:
             return (
@@ -690,18 +535,18 @@ def estimate(wrapper: str, params: dict[str, str], *, wrong_key: bool) -> tuple[
     ``get_usage`` and ``get_usage_credits`` are 0.0: ``pages/pricing.md`` states no price for
     them (``UNPRICED``).
     """
-    if wrong_key or wrapper in UNPRICED:
+    if wrong_key or wrapper in _prices.UNPRICED:
         return 0.0, []
     if wrapper == "get_posts_counts_all":
-        return PRICE_COUNTS_ALL, []
+        return _prices.COUNTS_ALL, []
     if wrapper == "get_posts_counts_recent":
-        return PRICE_COUNTS_RECENT, []
+        return _prices.COUNTS_RECENT, []
     if wrapper == "get_lists_by_id":
-        return PRICE_LIST, []
+        return _prices.LIST, []
     expansions = set(_csv(params.get("expansions")))
     uncounted: list[str] = []
     if wrapper in _USER_LISTS_WRAPPERS:
-        return int(params.get("max_results", "100")) * PRICE_LIST, []  # the document's default
+        return int(params.get("max_results", "100")) * _prices.LIST, []  # the document's default
     if wrapper in ("get_users_by_usernames", "get_users_by_ids", "get_lists_members"):
         if wrapper == "get_users_by_usernames":
             users = len(_csv(params.get("usernames")))
@@ -709,10 +554,10 @@ def estimate(wrapper: str, params: dict[str, str], *, wrong_key: bool) -> tuple[
             users = len(_csv(params.get("ids")))
         else:
             users = int(params.get("max_results", "100"))  # the document's default
-        cost = users * PRICE_USER
+        cost = users * _prices.USER
         for expansion in sorted(expansions):
             if expansion in _POST_ID_FIELDS:
-                cost += users * PRICE_POST
+                cost += users * _prices.POST
             else:
                 uncounted.append(expansion)
         return cost, uncounted
@@ -724,12 +569,12 @@ def estimate(wrapper: str, params: dict[str, str], *, wrong_key: bool) -> tuple[
         posts = int(params.get("max_results", "100"))  # no default stated: the document's maximum
     else:
         posts = int(params.get("max_results", "10"))  # the document's default
-    cost = posts * PRICE_POST
+    cost = posts * _prices.POST
     for expansion in sorted(expansions):
         if expansion in ("referenced_posts", "referenced_tweets.id"):
-            cost += 2 * posts * PRICE_POST  # a reply that quotes references two posts
+            cost += 2 * posts * _prices.POST  # a reply that quotes references two posts
         elif expansion in ("author_id", "in_reply_to_user_id"):
-            cost += posts * PRICE_USER
+            cost += posts * _prices.USER
         else:
             uncounted.append(expansion)
     return cost, uncounted
@@ -1011,19 +856,18 @@ def main(argv: Sequence[str] | None = None) -> int:
     if refused:
         print(f"not recorded: {refused}")  # noqa: T201
         return 1
-    operation = WRAPPERS[args.wrapper]
     path = fixture_path(FIXTURES, args.wrapper, args.case)
     if path.exists():
         print(f"not recorded: {path.relative_to(ROOT)} exists; fixtures are recorded once")  # noqa: T201
         return 1
     params = dict(args.params)
-    request_path = operation.path.format(id=params.pop("id", ""))
+    request_path = WRAPPERS[args.wrapper].format(id=params.pop("id", ""))
     cost, uncounted = estimate(args.wrapper, args.params, wrong_key=args.wrong_key)
     note = f" plus the expansions it does not count ({', '.join(uncounted)})" if uncounted else ""
-    if args.wrapper in UNPRICED and not args.wrong_key:
+    if args.wrapper in _prices.UNPRICED and not args.wrong_key:
         print(  # noqa: T201
             f"estimate: no price; docs/upstream/pages/pricing.md states none for GET "
-            f"/2{operation.path}"
+            f"/2{WRAPPERS[args.wrapper]}"
         )
     else:
         print(  # noqa: T201

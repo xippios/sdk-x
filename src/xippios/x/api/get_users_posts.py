@@ -20,20 +20,16 @@ which the wrapper returns as the page. Price: 0.005 USD a Post returned (``pages
 Limit: 10,000 requests in 15 minutes for an app (``pages/rate-limits.md``).
 """
 
-import re
 from collections.abc import Sequence
 from datetime import datetime
 
 from xippios.core import Answer
 
 from xippios.x._client import client
-from xippios.x.api._query import bounded, chosen, instant, less_than, matching, text
+from xippios.x.api._query import ID, bounded, chosen, instant, less_than, matching, text
 from xippios.x.models import Exclude, GetUsersPostsResponse, PostExpansion, PostField, UserField
 
 __all__ = ["get_users_posts"]
-
-_USER_ID = re.compile(r"[0-9]{1,19}")
-_POST_ID = re.compile(r"[0-9]{1,19}")
 
 
 async def get_users_posts(
@@ -93,9 +89,9 @@ async def get_users_posts(
     if end_time is not None:
         params["end_time"] = instant("end_time", end_time)
     if since_id is not None:
-        params["since_id"] = matching("since_id", since_id, _POST_ID)
+        params["since_id"] = matching("since_id", since_id, ID)
     if until_id is not None:
-        params["until_id"] = matching("until_id", until_id, _POST_ID)
+        params["until_id"] = matching("until_id", until_id, ID)
     less_than("since_id", since_id, "until_id", until_id)
     if exclude is not None:
         params["exclude"] = chosen("exclude", exclude, Exclude)
@@ -105,7 +101,7 @@ async def get_users_posts(
         params["expansions"] = chosen("expansions", expansions, PostExpansion)
     if user_fields is not None:
         params["user.fields"] = chosen("user.fields", user_fields, UserField)
-    path = f"/users/{matching('id', id, _USER_ID)}/tweets"
+    path = f"/users/{matching('id', id, ID)}/tweets"
     return await client.get_answer(
         path, params=params, parse=GetUsersPostsResponse, endpoint="getUsersPosts"
     )

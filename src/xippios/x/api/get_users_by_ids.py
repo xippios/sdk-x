@@ -9,18 +9,15 @@ the ids that Posts (``author_id``) and List members carry. Price: 0.010 USD a Us
 app (``pages/rate-limits.md``).
 """
 
-import re
 from collections.abc import Sequence
 
 from xippios.core import Answer
 
 from xippios.x._client import client
-from xippios.x.api._query import chosen, listed
+from xippios.x.api._query import ID, chosen, listed
 from xippios.x.models import GetUsersByIdsResponse, PostField, UserExpansion, UserField
 
 __all__ = ["get_users_by_ids"]
-
-_USER_ID = re.compile(r"[0-9]{1,19}")
 
 
 async def get_users_by_ids(
@@ -53,7 +50,7 @@ async def get_users_by_ids(
         AuthError: X refused the key in ``X_API_KEY`` (HTTP 401).
         RateLimitError: A rate limit of X is spent, ``retry_after`` set.
     """
-    params = {"ids": listed("ids", ids, max_items=100, pattern=_USER_ID)}
+    params = {"ids": listed("ids", ids, max_items=100, pattern=ID)}
     if user_fields is not None:
         params["user.fields"] = chosen("user.fields", user_fields, UserField)
     if expansions is not None:

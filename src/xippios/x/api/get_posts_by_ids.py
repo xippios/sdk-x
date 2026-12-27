@@ -16,18 +16,15 @@ brings other accounts' Posts (``scripts/record_fixture.py``). Price: 0.005 USD a
 in ``data`` or ``includes`` (``pages/pricing.md``).
 """
 
-import re
 from collections.abc import Sequence
 
 from xippios.core import Answer
 
 from xippios.x._client import client
-from xippios.x.api._query import chosen, listed
+from xippios.x.api._query import ID, chosen, listed
 from xippios.x.models import GetPostsByIdsResponse, PostExpansion, PostField, UserField
 
 __all__ = ["get_posts_by_ids"]
-
-_ID = re.compile(r"[0-9]{1,19}")
 
 
 async def get_posts_by_ids(
@@ -60,7 +57,7 @@ async def get_posts_by_ids(
         AuthError: X refused the key in ``X_API_KEY`` (HTTP 401).
         RateLimitError: A rate limit of X is spent, ``retry_after`` set.
     """
-    params = {"ids": listed("ids", ids, max_items=100, pattern=_ID)}
+    params = {"ids": listed("ids", ids, max_items=100, pattern=ID)}
     if post_fields is not None:
         params["post.fields"] = chosen("post.fields", post_fields, PostField)
     if expansions is not None:

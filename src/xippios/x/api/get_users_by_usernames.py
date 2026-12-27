@@ -17,18 +17,15 @@ USD a Post in ``includes`` (``pages/pricing.md``). Limit: 300 requests in 15 min
 username has a higher limit than its page gives").
 """
 
-import re
 from collections.abc import Sequence
 
 from xippios.core import Answer
 
 from xippios.x._client import client
-from xippios.x.api._query import chosen, listed
+from xippios.x.api._query import USERNAME, chosen, listed
 from xippios.x.models import GetUsersByUsernamesResponse, PostField, UserExpansion, UserField
 
 __all__ = ["get_users_by_usernames"]
-
-_USERNAME = re.compile(r"[A-Za-z0-9_]{1,15}")
 
 
 async def get_users_by_usernames(
@@ -61,7 +58,7 @@ async def get_users_by_usernames(
         AuthError: X refused the key in ``X_API_KEY`` (HTTP 401).
         RateLimitError: A rate limit of X is spent, ``retry_after`` set.
     """
-    params = {"usernames": listed("usernames", usernames, max_items=100, pattern=_USERNAME)}
+    params = {"usernames": listed("usernames", usernames, max_items=100, pattern=USERNAME)}
     if user_fields is not None:
         params["user.fields"] = chosen("user.fields", user_fields, UserField)
     if expansions is not None:

@@ -17,18 +17,15 @@ unknown id in the path is a 200 without data"), which the wrapper returns as the
 requests in 15 minutes for an app (``pages/rate-limits.md``).
 """
 
-import re
 from collections.abc import Sequence
 
 from xippios.core import Answer
 
 from xippios.x._client import client
-from xippios.x.api._query import bounded, chosen, matching, text
+from xippios.x.api._query import ID, bounded, chosen, matching, text
 from xippios.x.models import GetListsMembersResponse, PostField, UserExpansion, UserField
 
 __all__ = ["get_lists_members"]
-
-_LIST_ID = re.compile(r"[0-9]{1,19}")
 
 
 async def get_lists_members(
@@ -77,7 +74,7 @@ async def get_lists_members(
         params["expansions"] = chosen("expansions", expansions, UserExpansion)
     if post_fields is not None:
         params["post.fields"] = chosen("post.fields", post_fields, PostField)
-    path = f"/lists/{matching('id', id, _LIST_ID)}/members"
+    path = f"/lists/{matching('id', id, ID)}/members"
     return await client.get_answer(
         path, params=params, parse=GetListsMembersResponse, endpoint="getListsMembers"
     )
