@@ -1135,6 +1135,30 @@ def test_main_records_the_balance_with_invented_figures(
         assert figure not in out, figure
 
 
+def test_main_writes_a_rate_limited_case_from_a_429_alone(
+    recorder: ModuleType,
+    scratch: Path,
+    placeholder_api_key: str,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """A case named ``rate_limited`` promises X's 429, so the balance that X sends where its limit
+    is not spent is refused after the request, and nothing is written. The print gives the status
+    and the limit's headers, which say how far off the limit was, and no figure."""
+    recorded = loaded("get_usage_credits", "balance")
+    with respx.mock(assert_all_called=True) as router:
+        route = router.get(recorded.request.url).mock(return_value=response_from_fixture(recorded))
+        assert recorder.main(["get_usage_credits", "rate_limited"]) == 1
+    assert route.call_count == 1
+    assert not scratch.exists()
+    out = capsys.readouterr().out
+    assert "rate_limited.json, though the request was sent: " in out
+    assert "from HTTP 429 alone, and X answered HTTP 200, x-rate-limit-limit: 30, " in out
+    assert "x-rate-limit-remaining: 29" in out
+    for figure in ("13.75", "12.5", "1.25"):
+        assert figure in recorded.response.body, figure
+        assert figure not in out, figure
+
+
 def test_main_refuses_a_search_beyond_the_three_accounts(
     recorder: ModuleType, scratch: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
