@@ -19,7 +19,7 @@ from pathlib import Path
 from xippios.core import EnvVar
 
 import xippios.x
-from xippios.x import mcp, tasks
+from xippios.x import api, mcp, tasks
 from xippios.x._client import API_KEY_ENV, ENV_VARS
 
 ENTRY_POINT = "xippios-x-mcp"
@@ -62,6 +62,16 @@ def test_the_package_exports_the_enums_of_the_tasks_arguments() -> None:
         assert getattr(xippios.x, kind.__name__) is kind
         assert kind.__name__ in xippios.x.__all__
         assert f"``{kind.__name__}``" in (xippios.x.__doc__ or ""), kind.__name__
+
+
+def test_the_package_exports_the_page_of_every_wrapper() -> None:
+    """A caller annotates with the page that a wrapper reads from the package itself, that of a
+    wrapper without a task among them."""
+    for name in api.__all__:
+        answer = typing.get_type_hints(getattr(api, name))["return"]
+        (page,) = typing.get_args(answer)
+        assert getattr(xippios.x, page.__name__) is page, name
+        assert page.__name__ in xippios.x.__all__, name
 
 
 def test_build_takes_the_caps_and_the_text_of_the_tasks_module() -> None:

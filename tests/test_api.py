@@ -1,4 +1,4 @@
-"""Replay tests for the thirteen endpoint wrappers (layer 1), one per recorded case.
+"""Replay tests for the fifteen endpoint wrappers (layer 1), one per recorded case.
 
 The fixtures were recorded on 2026-10-29, 2026-12-04 and 2026-12-27 from @XDevelopers, @USDA and
 @FAO and from a List @XDevelopers owns, with the free text rewritten by the recorder
@@ -829,6 +829,54 @@ async def test_search_posts_recent_refused_query(replay_fixture: ReplayFixture) 
     assert route.call_count == 1
 
 
+async def test_search_posts_all_sends_the_documents_names(
+    replay_fixture: ReplayFixture,
+) -> None:
+    """Every parameter goes out under the document's names and forms, to the archive's own path,
+    and a page takes up to 500 posts where the recent search takes 100
+    (https://github.com/xippios/sdk-x/issues/39).
+
+    The answer is a recorded page of the recent search, and the test asserts what was sent alone
+    (conventions §10, kind 3)."""
+    archive = "https://api.x.com/2/tweets/search/all"
+    route = replay_fixture("search_posts_recent", "usda_ten", url=archive)
+    await api.search_posts_all(
+        "from:USDA -is:retweet -is:reply",
+        max_results=500,
+        next_token="page-2",
+        start_time=datetime(2026, 10, 3, tzinfo=UTC),
+        until_id="2115854906124861473",
+        sort_order=SortOrder.RELEVANCY,
+        post_fields=[PostField.CREATED_AT, PostField.LANG],
+        expansions=[PostExpansion.AUTHOR_ID],
+        user_fields=[UserField.CREATED_AT],
+    )
+    assert httpx.URL(sent_urls(route)[-1]).path == "/2/tweets/search/all"
+    assert sent_query(route) == {
+        "query": "from:USDA -is:retweet -is:reply",
+        "max_results": "500",
+        "next_token": "page-2",
+        "start_time": "2026-10-03T00:00:00Z",
+        "until_id": "2115854906124861473",
+        "sort_order": "relevancy",
+        "post.fields": "created_at,lang",
+        "expansions": "author_id",
+        "user.fields": "created_at",
+    }
+    await api.search_posts_all(
+        "from:USDA",
+        pagination_token="page-2",
+        end_time=datetime(2026, 10, 5, tzinfo=UTC),
+        since_id="2115854906124861473",
+    )
+    assert sent_query(route) == {
+        "query": "from:USDA",
+        "pagination_token": "page-2",
+        "end_time": "2026-10-05T00:00:00Z",
+        "since_id": "2115854906124861473",
+    }
+
+
 async def test_posts_counts_recent_by_day(replay_fixture: ReplayFixture) -> None:
     """Eight buckets over the seven days up to the request, oldest first, the first and
     the last partial days; ``tweet_count`` read as ``post_count``, no ``next_token``."""
@@ -959,6 +1007,30 @@ async def test_lists_members_sends_the_documents_names(replay_fixture: ReplayFix
         "expansions": "most_recent_post_id",
         "post.fields": "created_at",
     }
+
+
+async def test_lists_by_id_sends_the_documents_names(replay_fixture: ReplayFixture) -> None:
+    """The List's id fills the path, and the fields and the expansion go out under the document's
+    names (https://github.com/xippios/sdk-x/issues/40).
+
+    The answer is the recorded one for the posts of an unknown List, and the test asserts what
+    was sent alone (conventions §10, kind 3)."""
+    path = f"/2/lists/{LIST_ID}"
+    route = replay_fixture("get_lists_posts", "unknown_id", url=f"https://api.x.com{path}")
+    await api.get_lists_by_id(
+        LIST_ID,
+        list_fields=list(ListField),
+        expansions=[ListExpansion.OWNER_ID],
+        user_fields=[UserField.CREATED_AT],
+    )
+    assert httpx.URL(sent_urls(route)[-1]).path == path
+    assert sent_query(route) == {
+        "list.fields": "created_at,description,follower_count,id,member_count,name,private",
+        "expansions": "owner_id",
+        "user.fields": "created_at",
+    }
+    await api.get_lists_by_id(LIST_ID)
+    assert sent_query(route) == {}
 
 
 async def test_usage(replay_fixture: ReplayFixture) -> None:
@@ -1123,6 +1195,17 @@ async def test_users_followed_lists_is_refused(replay_fixture: ReplayFixture) ->
         lambda: api.search_posts_recent("from:USDA", until_id="1" * 20),
         lambda: api.search_posts_recent("from:USDA", sort_order="newest"),  # type: ignore[arg-type]
         lambda: api.search_posts_recent("from:USDA", start_time=datetime(2026, 10, 27)),
+        lambda: api.search_posts_all(""),
+        lambda: api.search_posts_all("x" * 4097),
+        lambda: api.search_posts_all("from:USDA", max_results=9),
+        lambda: api.search_posts_all("from:USDA", max_results=501),
+        lambda: api.search_posts_all("from:USDA", next_token="a", pagination_token="b"),
+        lambda: api.search_posts_all("from:USDA", start_time=START, since_id="1"),
+        lambda: api.search_posts_all("from:USDA", end_time=START, until_id="1"),
+        lambda: api.search_posts_all("from:USDA", since_id="not-an-id"),
+        lambda: api.search_posts_all("from:USDA", until_id="1" * 20),
+        lambda: api.search_posts_all("from:USDA", sort_order="newest"),  # type: ignore[arg-type]
+        lambda: api.search_posts_all("from:USDA", start_time=datetime(2026, 10, 27)),
         lambda: api.get_posts_counts_recent(""),
         lambda: api.get_posts_counts_recent("x" * 4097),
         lambda: api.get_posts_counts_recent("from:USDA", next_token="a", pagination_token="b"),
@@ -1137,6 +1220,12 @@ async def test_users_followed_lists_is_refused(replay_fixture: ReplayFixture) ->
         lambda: api.get_lists_members(LIST_ID, max_results=0),
         lambda: api.get_lists_members(LIST_ID, max_results=101),
         lambda: api.get_lists_members(LIST_ID, user_fields=["bio"]),  # type: ignore[list-item]
+        lambda: api.get_lists_by_id("not-a-list"),
+        lambda: api.get_lists_by_id("1" * 20),
+        lambda: api.get_lists_by_id(LIST_ID, list_fields=[]),
+        lambda: api.get_lists_by_id(LIST_ID, list_fields=["owner_id"]),  # type: ignore[list-item]
+        lambda: api.get_lists_by_id(LIST_ID, expansions=["pinned_post_id"]),  # type: ignore[list-item]
+        lambda: api.get_lists_by_id(LIST_ID, user_fields=["bio"]),  # type: ignore[list-item]
         lambda: api.get_users_by_ids([]),
         lambda: api.get_users_by_ids("61853389"),
         lambda: api.get_users_by_ids([str(n) for n in range(101)]),
@@ -1226,12 +1315,12 @@ async def test_an_empty_paging_token_is_refused_before_the_call(
 
 
 def test_every_list_and_every_paging_token_is_held() -> None:
-    """The two tests above read the arguments from the signatures: 32 lists of the wrappers, the
+    """The two tests above read the arguments from the signatures: 38 lists of the wrappers, the
     two of ``get_users`` and of ``get_users_by_ids``, the one of ``get_posts`` and the ``exclude``
-    of ``get_user_posts``, and the tokens of the eight wrappers that page, three of them under two
+    of ``get_user_posts``, and the tokens of the nine wrappers that page, four of them under two
     names, and of the seven tasks that page."""
-    assert len(LISTS) == 38
-    assert len(TOKENS) == 18
+    assert len(LISTS) == 44
+    assert len(TOKENS) == 20
 
 
 def test_instant_is_rfc3339_in_utc() -> None:
@@ -1297,6 +1386,7 @@ VALUE_SETS: list[tuple[type[StrEnum], list[str]]] = [
     (Granularity, own("/2/tweets/counts/all", "granularity")),
     (Granularity, own("/2/tweets/counts/recent", "granularity")),
     (SortOrder, own("/2/tweets/search/recent", "sort_order")),
+    (SortOrder, own("/2/tweets/search/all", "sort_order")),
     (Exclude, own("/2/users/{id}/tweets", "exclude")),
     (
         ReferencedPostType,
@@ -1362,6 +1452,6 @@ def test_a_model_has_every_field_of_its_schema() -> None:
         and issubclass(model, BaseModel)
         and "properties" in SCHEMAS.get(name, {})
     }
-    assert len(compared) == 34
+    assert len(compared) == 36
     for name, model in compared.items():
         assert set(SCHEMAS[name]["properties"]) - set(model.model_fields) == set(), name
