@@ -954,11 +954,17 @@ def test_search_all_posts_takes_a_query_of_1024_characters(
 
 
 def test_search_all_posts_refused_query(replay_fixture: ReplayFixture) -> None:
-    """X's HTTP 400 with its parser's words, recorded without ``max_results`` and the post
-    fields, as the recent search's (conventions §10, kind 3)."""
-    replay_fixture("search_posts_all", "unbalanced_parenthesis")
+    """X's HTTP 400 with its parser's words, recorded for this query without ``max_results`` and the
+    post fields, which the task sends too. X answers alike at those parameters where it cannot parse
+    the query: the refusal names ``query`` as its one parameter, and X answered the two others with
+    a page in ``search_posts_all/usda_ten`` (conventions §10, kind 3)."""
+    route = replay_fixture("search_posts_all", "unbalanced_parenthesis")
     with pytest.raises(InvalidRequestError, match="mismatched input"):
         tasks.search_all_posts("(from:USDA")
+    (refusal,) = body("search_posts_all", "unbalanced_parenthesis")["errors"]
+    assert refusal["parameters"] == {"query": [sent_query(route)["query"]]}
+    page = recorded("search_posts_all", "usda_ten")
+    assert {**sent_query(route), "query": page["query"]} == page
 
 
 # count_posts
