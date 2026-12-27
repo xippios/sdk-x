@@ -61,8 +61,10 @@ https://github.com/xippios/sdk-x/issues/89; https://github.com/xippios/sdk-x/iss
 ``AuthError`` with X's words for such a page whose every problem is
 ``not-authorized-for-resource``, X's documented answer for a protected user's posts or a private
 List's, where 0.3.0 returned the page (conventions §5; ADR-0002, decision 3;
-https://github.com/xippios/sdk-x/issues/32). The task decides, never ``classify``, which maps the
-error answers alone (ADR-0002, decision 1).
+https://github.com/xippios/sdk-x/issues/32). The other tasks return such a page as sent: for a List
+that X withholds, ``get_list`` and ``get_list_members`` give no ``data`` and X's problem in
+``errors`` (ADR-0002, decision 4 with its amendments; https://github.com/xippios/sdk-x/issues/124).
+The task decides, never ``classify``, which maps the error answers alone (ADR-0002, decision 1).
 """
 
 from collections.abc import Mapping, Sequence
@@ -944,8 +946,9 @@ async def get_list_async(id: str) -> Result[GetListsByIdResponse]:
     ``private``, as ``get_user_owned_lists`` (over MCP, ``x_get_user_owned_lists``) gives each
     List of a user, and without its owner. ``get_list_posts`` and ``get_list_members`` (over MCP,
     ``x_get_list_posts`` and ``x_get_list_members``) take the same id for what it holds. A List
-    id X does not find raises ``NotFoundError``. Price: 0.005 USD, one List
-    (https://docs.x.com/x-api/getting-started/pricing.md, List: Read).
+    id X does not find raises ``NotFoundError``. For a List that X withholds, a private one say,
+    X's HTTP 200 comes back as sent, without ``data`` and with X's problem in ``errors``.
+    Price: 0.005 USD, one List (https://docs.x.com/x-api/getting-started/pricing.md, List: Read).
 
     Args:
         id: The List's id, up to 19 digits, from the ``data[].id`` of
@@ -1021,9 +1024,11 @@ async def get_list_members_async(
     ``name``, ``username``, ``created_at``, ``description``, ``location``, ``protected``,
     ``public_metrics`` and ``verified_type``, and without ``url``; ``data.meta`` holds
     ``result_count`` and the ``next_token`` of the next page, absent on the last. A List id
-    X does not find raises ``NotFoundError``. Price: 0.010 USD a member returned, at most
-    1.00 USD a call (https://docs.x.com/x-api/getting-started/pricing.md lists List reads at
-    0.005 USD a resource without saying how a List's members are billed; counted as users).
+    X does not find raises ``NotFoundError``. For a List that X withholds, a private one say,
+    X's HTTP 200 comes back as sent, without ``data`` and with X's problem in ``errors``.
+    Price: 0.010 USD a member returned, at most 1.00 USD a call
+    (https://docs.x.com/x-api/getting-started/pricing.md lists List reads at 0.005 USD a
+    resource without saying how a List's members are billed; counted as users).
 
     Args:
         id: The List's id, up to 19 digits, e.g. ``"715919216927322112"`` (a List of

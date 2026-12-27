@@ -92,8 +92,10 @@ X does not find, also where it finds none, `get_users_by_ids` likewise for each 
 `get_user_owned_lists`, `get_list`, `get_list_posts` and `get_list_members` raise
 `NotFoundError` for a user or a List that X lacks. `get_user_posts` and `get_list_posts` raise
 `AuthError` with X's words for a user or a List whose posts X withholds, a protected user or a
-private List say. A call that the package refuses before its request raises
-`InvalidRequestError`, whose text ends with `Nothing was sent.`.
+private List say. Every other HTTP 200 page comes back as sent: for a List that X withholds,
+`get_list` and `get_list_members` return no `data` and X's problem in `errors`. A call that the
+package refuses before its request raises `InvalidRequestError`, whose text ends with
+`Nothing was sent.`.
 `meta.published_at` and `meta.vintage` stay empty: X states no release time and no release
 identifier for a page, and each post carries its own `created_at`.
 
