@@ -43,7 +43,8 @@ tests/
   test_api.py      the fifteen wrappers over their recordings, the refusals of their arguments,
                    and the enumerations and the models of models.py against the OpenAPI document
   test_client.py   classify over the recorded refusals, and over answers that a test builds
-                   where X's documentation states one that no recording holds; the one attempt
+                   where X's documentation states one that no recording holds; the pace and the one
+                   attempt
   test_contract.py what the package declares to a host, ENV_VARS and build(), and the name of its
                    entry point
   test_observed.py  the notes of docs/upstream/OBSERVED.md: the day of each sample, the notes that

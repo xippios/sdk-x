@@ -1,13 +1,13 @@
 """``classify`` and the one attempt: X's recorded refusals, and the answers no recording holds.
 
-The 401, the four 400s, the 429 of a spent window of 15 minutes and the unknown ids' 200s are
+The 401, the five 400s, the 429 of a spent window of 15 minutes and the unknown ids' 200s are
 recorded (``tests/fixtures/``): a List id X does not find is answered with HTTP 200 and a
 problem, like a user id, not with a 404. No 429 of a limit of 24 hours, no usage cap, no 404
 and no 5xx was recorded, since none can be provoked without using up a day's limit or the
 spending limit. Those tests build the answer that
 ``pages/response-codes-and-errors.md`` and ``pages/rate-limits.md`` document, or change a
 recorded one, and each says which (conventions §10): they test what the source does with it,
-not that X sends it. Last, the client sends each request once.
+not that X sends it. Last, the client sends one request a second and each request once.
 """
 
 import json
@@ -100,6 +100,7 @@ def test_the_wrong_keys_401_falls_through_to_cores_auth_error() -> None:
         (("get_posts_counts_all", "granularity_week"), "is not one of [minute,hour,day]"),
         (("get_posts_counts_recent", "granularity_week"), "is not one of [minute,hour,day]"),
         (("search_posts_recent", "unbalanced_parenthesis"), "mismatched input '<EOF>'"),
+        (("search_posts_all", "unbalanced_parenthesis"), "mismatched input '<EOF>'"),
     ],
 )
 def test_a_recorded_400_is_an_invalid_request(case: tuple[str, str], words: str) -> None:
@@ -116,6 +117,7 @@ def test_a_200_with_errors_is_the_page_not_an_error() -> None:
     assert classify(recorded("get_users_posts", "unknown_id")) is None
     assert classify(recorded("get_lists_posts", "unknown_id")) is None
     assert classify(recorded("get_lists_members", "unknown_id")) is None
+    assert classify(recorded("get_lists_by_id", "unknown_id")) is None
     assert classify(recorded("get_users_by_usernames", "partial_errors")) is None
 
 
@@ -353,6 +355,24 @@ def test_a_body_that_is_not_json_maps_by_status() -> None:
     alone maps it (conventions §10, kind 5)."""
     response = httpx.Response(400, content=b"<html>bad</html>", request=httpx.Request("GET", URL))
     assert isinstance(classify(response), InvalidRequestError)
+
+
+# The pace
+
+
+@pytest.mark.rate_limited
+async def test_the_second_of_two_archive_searches_waits_its_second(
+    replay_fixture: ReplayFixture,
+) -> None:
+    """X takes one request of the archive search a second beside its 300 in 15 minutes
+    (``pages/rate-limits.md``), and the client's own pace keeps it: two calls, one after the
+    other, take a second at least (https://github.com/xippios/sdk-x/issues/39)."""
+    route = replay_fixture("search_posts_all", "usda_ten")
+    started = time.monotonic()
+    await tasks.search_all_posts_async("from:USDA")
+    await tasks.search_all_posts_async("from:USDA")
+    assert time.monotonic() - started >= 0.99, "a second, less the resolution of the loop's clock"
+    assert route.call_count == 2
 
 
 # One attempt
