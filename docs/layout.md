@@ -30,9 +30,12 @@ src/xippios/x/
                    queries that they send, SEARCH_QUERY_LIMIT, COUNTS_QUERY_LIMIT and
                    RECENT_COUNTS_QUERY_LIMIT
 scripts/
+  reach_rate_limit.py  uses up X's limit of the credit balance, thirty requests at most, so that
+                   the recorder's next request is answered with a 429
   record_fixture.py  the recorder, on core's record: it refuses before the request what could
                    bring in another account's content, prints what the request may cost, and
-                   rewrites X Content and invents the credit balance's figures before the write
+                   rewrites X Content and invents the credit balance's figures before the write;
+                   it writes a case named rate_limited from a 429 alone
 tests/
   fixtures/        recorded exchanges, <wrapper>/<case>.json, X Content rewritten, never
                    hand-written
@@ -44,6 +47,8 @@ tests/
                    entry point
   test_observed.py  the notes of docs/upstream/OBSERVED.md: the day of each sample, the notes that
                    the code cites, and that no dated note of what X answered stands elsewhere
+  test_reach_rate_limit.py  the script that reaches the limit: its ceiling, where it stops, and
+                   that it prints nothing of the balance
   test_record_fixture.py  the recorder's guard, its estimate and its rewrite, and every recorded
                    fixture through the rewrite unchanged
   test_refresh_upstream.py  the snapshot script's declaration and hooks, offline, against the

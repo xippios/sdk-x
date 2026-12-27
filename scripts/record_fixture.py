@@ -11,7 +11,10 @@ the query parameters under the names the wire takes (``user.fields``, ``expansio
 sent in the order given; ``id`` of ``get_users_posts``, ``get_users_owned_lists``,
 ``get_users_followed_lists``, ``get_lists_posts`` and ``get_lists_members`` fills the path.
 ``--wrong-key`` sends ``Bearer not-a-valid-key`` instead of the key, to record the 401, which
-bills nothing.
+bills nothing. A case named ``rate_limited`` is X's 429 and nothing else (``STATUS_OF_CASE``): an
+answer of another status is refused after the request, nothing written, and the refusal gives its
+status and its ``x-rate-limit-*`` headers. ``scripts/reach_rate_limit.py`` uses up a limit before
+such a recording.
 
 The request, the scrub, the checks and the write are core's ``record``
 (``xippios.core.testing``, sdk-core ADR-0066), through the package's own client. The script
@@ -314,6 +317,8 @@ _POST_ID_FIELDS = (
     "pinned_post_id",
     "pinned_tweet_id",
 )
+STATUS_OF_CASE = {"rate_limited": 429}
+"""The HTTP status that the name of a case promises: no other answer is written under it."""
 _CASE = re.compile(r"[a-z0-9][a-z0-9_]*")
 _ID = re.compile(r"[0-9]{1,19}")
 
@@ -902,7 +907,17 @@ def unknown_answered(wrapper: str, fixture: Fixture) -> str | None:
     return None
 
 
-def step(wrapper: str, *, unknown: bool) -> Callable[[Fixture], tuple[Fixture, list[str]]]:
+def limits(fixture: Fixture) -> list[str]:
+    """The ``x-rate-limit-*`` headers of the answer, each as ``name: value``."""
+    headers = {name.lower(): value for name, value in fixture.response.headers}
+    return [
+        f"{name}: {headers[name]}" for name in sorted(headers) if name.startswith("x-rate-limit")
+    ]
+
+
+def step(
+    wrapper: str, *, unknown: bool, case: str = ""
+) -> Callable[[Fixture], tuple[Fixture, list[str]]]:
     """The step that core's ``record`` runs on the scrubbed fixture, before its write.
 
     It prints the length of each ``text`` (``text_lengths``), rewrites (``rewrite``) and gives
@@ -910,11 +925,18 @@ def step(wrapper: str, *, unknown: bool) -> Callable[[Fixture], tuple[Fixture, l
     core then looks for in what it would write. A replaced value that is the handle of one of
     the three accounts, a hashtag #USDA say, is kept from core: the handle stands as sent in the
     request's query and in the three's own objects, so core would refuse every such write
-    (https://github.com/xippios/sdk-x/issues/97). It refuses, with ``ValueError``, an answer to
+    (https://github.com/xippios/sdk-x/issues/97). It refuses, with ``ValueError``, an answer of
+    another status than the name of ``case`` promises (``STATUS_OF_CASE``), an answer to
     ``--unknown`` that found someone and a fixture over ``MAX_FIXTURE_BYTES``.
     """
 
     def run(fixture: Fixture) -> tuple[Fixture, list[str]]:
+        status = STATUS_OF_CASE.get(case, fixture.response.status)
+        if fixture.response.status != status:
+            answered = ", ".join([f"HTTP {fixture.response.status}", *limits(fixture)])
+            raise ValueError(
+                f"a case {case} is recorded from HTTP {status} alone, and X answered {answered}"
+            )
         found = unknown_answered(wrapper, fixture) if unknown else None
         if found:
             raise ValueError(found)
@@ -947,10 +969,7 @@ def _summary(fixture: Fixture) -> str:
         includes = body.get("includes")
         if isinstance(includes, dict):
             parts += [f"includes.{k}: {len(v)}" for k, v in includes.items() if isinstance(v, list)]
-    headers = {name.lower(): value for name, value in fixture.response.headers}
-    parts += [
-        f"{name}: {headers[name]}" for name in sorted(headers) if name.startswith("x-rate-limit")
-    ]
+    parts += limits(fixture)
     marked = sum(fixture.response.body.count(text) for text in PLACEHOLDERS.values())
     return ", ".join([*parts, f"{marked} values rewritten"])
 
@@ -994,7 +1013,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             params=params,
             scrub=Scrub(secrets=[key] if key else []),
             auth=wrong if args.wrong_key else auth,
-            rewrite=step(args.wrapper, unknown=args.unknown),
+            rewrite=step(args.wrapper, unknown=args.unknown, case=args.case),
         )
     except ValueError as refused_after_the_request:  # names the place, never a value
         print(  # noqa: T201
