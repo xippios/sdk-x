@@ -154,11 +154,13 @@ operation (`WRAPPERS`), and reads the parameters that a wrapper takes from its s
 
 - **The guard.** A request that names another account than the three, its usernames, ids or
   query, is refused before it is sent. Users by id, a user's posts and a user's Lists name one
-  of the three's ids, posts by id a post of theirs that a fixture holds, a search is
-  `from:<one of the three>`, alone or with `-is:retweet` and `-is:reply`, or a conversation
-  that a post of theirs started, and a List is one of `LISTS`. `--unknown` admits one other
-  username, user id or List id for an error case, and the answer is not written where X found
-  it.
+  of the three's ids, posts by id a post of theirs that a fixture of `get_users_by_usernames` or
+  `get_users_posts` gives, a search is `from:<one of the three>`, alone or with `-is:retweet` and
+  `-is:reply`, or the conversation of such a post, and a List is one of `LISTS`. `--unknown`
+  admits one other username, user id or List id for an error case. Its answer is not written
+  where a lookup of users returns a user who is not one of the three, nor where an id in the path
+  is answered with any `data`, be it posts, Lists, the List or its members (`unknown_answered`).
+  An answer without `data` is written, also for an id that X has.
 - **The fields.** Each value of `expansions` and of a parameter that ends in `.fields` is refused
   before the request unless `ADMITTED` names it, so a list of fields that a wrapper gains takes
   no value until it stands there. An expansion or a field that could bring another account's
@@ -171,11 +173,12 @@ operation (`WRAPPERS`), and reads the parameters that a wrapper takes from its s
   The user, post and List fields are written out there and not imported from the tasks' sets,
   since the list guards what the rewrite covers (ADR-0001, decision 3). A List's members are
   other accounts, so `url` is refused for them (`NOT_ADMITTED_FOR`).
-- **The rewrite.** `step` writes a placeholder for each value that it rewrites and returns
-  each value that it replaced, and core refuses the write where one is left anywhere in the
-  fixture. The unrewritten body is never written, and an answer with nothing to rewrite stays
-  byte for byte. Before the rewrite it prints the length of each `text`, a `note_post`'s among
-  them, and never a text (https://github.com/xippios/sdk-x/issues/24).
+- **The rewrite.** `step` writes a placeholder for each value that it rewrites, for the balance an
+  invented figure, and returns each value that it replaced but a handle of one of the three, which
+  stands as sent elsewhere in the exchange. Core refuses the write where a returned value is left
+  anywhere in the fixture. The unrewritten body is never written, and an answer with nothing to
+  rewrite stays byte for byte. Before the rewrite it prints the length of each `text`, a
+  `note_post`'s among them, and never a text (https://github.com/xippios/sdk-x/issues/24).
 - **The spend.** The script prints its estimate before the request, an upper bound at the prices
   of `src/xippios/x/_prices.py`: a page sent without `max_results` counts at the document's
   default, and a user's posts, for which it states none, at its maximum, 100
