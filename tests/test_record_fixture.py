@@ -10,8 +10,10 @@ into ``tests/fixtures/``.
 """
 
 import importlib.util
+import inspect
 import json
 import shutil
+from datetime import UTC, datetime
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -27,6 +29,10 @@ from xippios.core.testing import (
     load_fixture,
     response_from_fixture,
 )
+
+from xippios.x import api
+from xippios.x._client import client
+from xippios.x.models import ListExpansion, PostExpansion, UserExpansion
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "record_fixture.py"
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -587,6 +593,7 @@ def test_the_three_accounts_ids_come_from_the_recorded_answers(recorder: ModuleT
             "referenced_posts is refused",
         ),
         ("get_usage", {"days": "7", "user.fields": "url"}, False, "takes no user.fields"),
+        ("get_usage", {"usage.fields": "made_up"}, False, "usage.fields made_up is refused"),
         (
             "search_posts_recent",
             {"query": "from:USDA", "expansions": "author_id"},
@@ -783,6 +790,95 @@ def test_requests_for_the_three_accounts_pass(
     recorder: ModuleType, wrapper: str, params: dict[str, str], unknown: bool
 ) -> None:
     assert recorder.refusal(wrapper, params, unknown=unknown) is None
+
+
+GIVEN: dict[str, Any] = {
+    "usernames": ["USDA"],
+    "ids": [USDA],
+    "id": USDA,
+    "query": "from:USDA",
+    "max_results": 10,
+    "next_token": "a",
+    "pagination_token": "a",
+    "start_time": datetime(2026, 10, 27, tzinfo=UTC),
+    "end_time": datetime(2026, 10, 28, tzinfo=UTC),
+    "since_id": "1",
+    "until_id": "2",
+    "exclude": ["replies"],
+    "sort_order": "recency",
+    "granularity": "day",
+    "days": 7,
+    "user_fields": ["created_at"],
+    "post_fields": ["lang"],
+    "list_fields": ["name"],
+    "usage_fields": ["project_cap"],
+}
+"""A valid value of each argument of a wrapper but ``expansions``, whose values differ."""
+
+
+def given(parameter: inspect.Parameter) -> Any:
+    """A valid value of ``parameter``, an argument of a wrapper."""
+    if parameter.name != "expansions":
+        return GIVEN[parameter.name]
+    kinds = (ListExpansion, PostExpansion, UserExpansion)
+    (kind,) = [kind for kind in kinds if kind.__name__ in str(parameter.annotation)]
+    return [next(iter(kind))]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("wrapper", api.__all__)
+async def test_the_recorder_takes_what_the_wrapper_sends(
+    recorder: ModuleType, monkeypatch: pytest.MonkeyPatch, wrapper: str
+) -> None:
+    """``taken`` reads a wrapper's parameters from its signature, so each argument, given one at a
+    time beside those that the wrapper needs, is sent under the name that ``taken`` gives it, to the
+    path of ``WRAPPERS``. ``tweet.fields``, the guides' name, stands beside each ``post.fields``."""
+    paths: set[str] = set()
+    sent: set[str] = set()
+
+    async def seen(path: str, *, params: dict[str, str] | None = None, **_: Any) -> None:
+        paths.add(path)
+        sent.update(params or {})
+
+    monkeypatch.setattr(client, "get_answer", seen)
+    call = getattr(api, wrapper)
+    parameters = inspect.signature(call).parameters.values()
+    needed = {p.name: given(p) for p in parameters if p.default is p.empty}
+    await call(**needed)
+    for parameter in parameters:
+        await call(**{**needed, parameter.name: given(parameter)})
+    path = recorder.WRAPPERS[wrapper]
+    assert paths == {path.format(id=USDA)}
+    guides = {"tweet.fields"} if "post.fields" in sent else set()
+    assert recorder.taken(wrapper) == sent | guides | ({"id"} if "{id}" in path else set())
+
+
+def test_the_recorder_serves_every_wrapper(recorder: ModuleType) -> None:
+    assert set(recorder.WRAPPERS) == set(api.__all__)
+
+
+@pytest.mark.parametrize(
+    ("wrapper", "params", "name"),
+    [
+        ("get_users_by_ids", {"ids": USDA, "user.fields": "created_at"}, "user.fields"),
+        ("get_lists_by_id", {"id": LIST_ID, "expansions": "owner_id"}, "expansions"),
+        ("get_usage", {"usage.fields": "project_cap"}, "usage.fields"),
+    ],
+)
+def test_a_list_of_fields_without_its_admitted_values_is_refused(
+    recorder: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    wrapper: str,
+    params: dict[str, str],
+    name: str,
+) -> None:
+    """``taken`` follows a wrapper to a list of fields that it gains, and the recorder sends none of
+    its values before ``ADMITTED`` names them, with the rewrite that they need."""
+    monkeypatch.delitem(recorder.ADMITTED, name)
+    reason = recorder.refusal(wrapper, params, unknown=False)
+    assert reason is not None
+    assert f"{name} {params[name]} is refused" in reason
+    assert f"{name} admits no value" in reason
 
 
 def test_every_recorded_request_passes_the_guard(recorder: ModuleType) -> None:

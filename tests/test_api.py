@@ -39,7 +39,7 @@ from xippios.core.testing import (
 )
 
 from xippios.x import api, models, tasks
-from xippios.x.api._query import instant
+from xippios.x.api._query import ID, USERNAME, instant
 from xippios.x.models import (
     ConnectionStatus,
     Exclude,
@@ -1550,6 +1550,24 @@ def test_every_value_set_is_compared() -> None:
     }
     assert held == {kind for kind, _ in VALUE_SETS}
     assert len(held) == 14
+
+
+def test_an_id_and_a_username_have_the_documents_patterns() -> None:
+    """``ID`` and ``USERNAME`` of ``_query``, the one place of each, are what the document gives
+    every id and every username that a wrapper takes."""
+    stated: dict[str, set[str]] = {}
+    for operations in DOCUMENT["paths"].values():
+        operation = operations.get("get", {})
+        if re.sub(r"(?=[A-Z])", "_", operation.get("operationId", "")).lower() not in api.__all__:
+            continue
+        for parameter in operation.get("parameters", []):
+            schema = parameter.get("schema", {})
+            schema = schema.get("items", schema)
+            schema = SCHEMAS.get(schema.get("$ref", "").rpartition("/")[2], schema)
+            if "pattern" in schema:
+                stated.setdefault(parameter["name"], set()).add(schema["pattern"])
+    ids = {name: {f"^{ID.pattern}$"} for name in ("id", "ids", "since_id", "until_id")}
+    assert stated == {**ids, "usernames": {f"^{USERNAME.pattern}$"}}
 
 
 def test_an_enumeration_names_the_document_it_comes_from() -> None:

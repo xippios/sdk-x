@@ -19,6 +19,8 @@ from xippios.core.testing import (
     response_from_fixture,
 )
 
+from xippios.x._prices import UNPRICED
+
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "reach_rate_limit.py"
 FIXTURES = Path(__file__).parent / "fixtures"
 URL = "https://api.x.com/2/usage/credits"
@@ -133,7 +135,9 @@ def test_it_sends_nothing_without_the_key(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """The estimate is printed first, so a run without the key shows what a run with it sends."""
+    """The estimate is printed first, so a run without the key shows what a run with it sends. It
+    prints no price, so the operation is one of ``UNPRICED``."""
+    assert "get_usage_credits" in UNPRICED
     monkeypatch.delenv("X_API_KEY")
     assert reach.main() == 1
     assert respx_mock.calls.call_count == 0
