@@ -95,10 +95,12 @@ Probe: 2026-10-29, `GET /2/users/{id}/tweets` and `GET /2/lists/{id}/tweets` wit
 9000000000000000000, the first again on 2026-12-04 with the fields of
 https://github.com/xippios/sdk-x/issues/24, on 2026-12-04 `GET /2/users/{id}/owned_lists` with the
 same id and every `list.fields` value, and on 2026-12-27 `GET /2/lists/{id}/members` with the same
-id, `max_results=1` and the `user.fields` that `get_list_members` asks for; samples
+id, `max_results=1` and the `user.fields` that `get_list_members` asks for, and `GET /2/lists/{id}`
+with the same id and every `list.fields` value; samples
 `tests/fixtures/get_users_posts/unknown_id.json`, `tests/fixtures/get_lists_posts/unknown_id.json`,
-`tests/fixtures/get_users_owned_lists/unknown_id.json` and
-`tests/fixtures/get_lists_members/unknown_id.json`.
+`tests/fixtures/get_users_owned_lists/unknown_id.json`,
+`tests/fixtures/get_lists_members/unknown_id.json` and
+`tests/fixtures/get_lists_by_id/unknown_id.json`.
 
 ### The Lists that a user follows are refused to the app's Bearer Token
 
@@ -121,10 +123,12 @@ every `list.fields` value, after `GET /2/users/{id}/owned_lists` of the same acc
 The document's `List` has an `owner_id`, which `list.fields` does not name and the one expansion
 of a List, `owner_id`, does. A request with every `list.fields` value and no expansion is
 answered with each List's `id`, `name`, `description`, `created_at`, `follower_count`,
-`member_count` and `private`, and no `owner_id`.
+`member_count` and `private`, and no `owner_id`. One List read by its id comes with the same seven.
 
-Probe: 2026-12-04, `GET /2/users/{id}/owned_lists` of @XDevelopers with every `list.fields` value;
-sample `tests/fixtures/get_users_owned_lists/xdevelopers_ten.json`.
+Probe: 2026-12-04, `GET /2/users/{id}/owned_lists` of @XDevelopers with every `list.fields` value,
+and on 2026-12-27 `GET /2/lists/{id}` of one of them, likewise; samples
+`tests/fixtures/get_users_owned_lists/xdevelopers_ten.json` and
+`tests/fixtures/get_lists_by_id/xdevelopers_list.json`.
 
 ### The text of a long post is cut
 
@@ -153,12 +157,14 @@ fields, and without the `x-rate-limit` headers that every other recorded answer 
 
 Probe: 2026-10-29, `GET /2/users/by` with a username of 21 characters and with a key that is none,
 `GET /2/tweets/counts/all` and `GET /2/tweets/counts/recent` with `granularity=week`, and
-`GET /2/tweets/search/recent` with the query `(from:USDA`; samples
+`GET /2/tweets/search/recent` with the query `(from:USDA`, and on 2026-12-27
+`GET /2/tweets/search/all` with the same query; samples
 `tests/fixtures/get_users_by_usernames/username_too_long.json`,
 `tests/fixtures/get_users_by_usernames/wrong_key.json`,
 `tests/fixtures/get_posts_counts_all/granularity_week.json`,
-`tests/fixtures/get_posts_counts_recent/granularity_week.json` and
-`tests/fixtures/search_posts_recent/unbalanced_parenthesis.json`.
+`tests/fixtures/get_posts_counts_recent/granularity_week.json`,
+`tests/fixtures/search_posts_recent/unbalanced_parenthesis.json` and
+`tests/fixtures/search_posts_all/unbalanced_parenthesis.json`.
 
 ### A search returns the earlier versions of an edited post
 
@@ -235,13 +241,16 @@ run from 20:21:54 on 2026-10-22 to 20:21:54 on 2026-10-29.
 X reported `x-rate-limit-limit: 2000` on `GET /2/users/by`, where the page on rate limits lists
 300 in 15 minutes for an app. On the eight other operations that the package wrapped then the
 header and the page agreed, and so they do on `GET /2/users` and `GET /2/users/{id}/owned_lists`,
-300 and 15.
+300 and 15, and on `GET /2/tweets/search/all` and `GET /2/lists/{id}`, 300 and 75.
 
 Probe: 2026-10-29, `GET /2/users/by`; samples
 `tests/fixtures/get_users_by_usernames/three_accounts.json` and the three other answers beside it
 that carry the header. Again on 2026-12-04, `GET /2/users` and `GET /2/users/{id}/owned_lists`;
 samples `tests/fixtures/get_users_by_ids/three_accounts.json` and
-`tests/fixtures/get_users_owned_lists/xdevelopers_ten.json`.
+`tests/fixtures/get_users_owned_lists/xdevelopers_ten.json`. Again on 2026-12-27,
+`GET /2/tweets/search/all` and `GET /2/lists/{id}`; samples
+`tests/fixtures/search_posts_all/usda_ten.json` and
+`tests/fixtures/get_lists_by_id/xdevelopers_list.json`.
 
 ### The credit balance has a limit that the page does not list
 

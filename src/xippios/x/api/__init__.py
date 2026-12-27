@@ -11,6 +11,7 @@ docstring and in the ``endpoint=`` it passes. Each sends one request, reads it w
 document's bounds.
 """
 
+from xippios.x.api.get_lists_by_id import get_lists_by_id
 from xippios.x.api.get_lists_members import get_lists_members
 from xippios.x.api.get_lists_posts import get_lists_posts
 from xippios.x.api.get_posts_by_ids import get_posts_by_ids
@@ -23,9 +24,11 @@ from xippios.x.api.get_users_by_usernames import get_users_by_usernames
 from xippios.x.api.get_users_followed_lists import get_users_followed_lists
 from xippios.x.api.get_users_owned_lists import get_users_owned_lists
 from xippios.x.api.get_users_posts import get_users_posts
+from xippios.x.api.search_posts_all import search_posts_all
 from xippios.x.api.search_posts_recent import search_posts_recent
 
 __all__ = [
+    "get_lists_by_id",
     "get_lists_members",
     "get_lists_posts",
     "get_posts_by_ids",
@@ -38,5 +41,6 @@ __all__ = [
     "get_users_followed_lists",
     "get_users_owned_lists",
     "get_users_posts",
+    "search_posts_all",
     "search_posts_recent",
 ]

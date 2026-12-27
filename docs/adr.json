@@ -37,6 +37,10 @@
         {
           "date": "2026-12-27",
           "by": "https://github.com/xippios/sdk-x/issues/89"
+        },
+        {
+          "date": "2026-12-27",
+          "by": "https://github.com/xippios/sdk-x/issues/40"
         }
       ],
       "amends": [],
@@ -52,7 +56,12 @@
       "status": "Accepted",
       "date": "2026-12-04",
       "decided_by": "https://github.com/xippios/sdk-x/issues/101",
-      "amended": [],
+      "amended": [
+        {
+          "date": "2026-12-27",
+          "by": "https://github.com/xippios/sdk-x/issues/39"
+        }
+      ],
       "amends": [],
       "supersedes": [],
       "other": [],

@@ -31,8 +31,9 @@ ENV_VARS: tuple[EnvVar, ...] = (EnvVar(API_KEY_ENV, secret=True, required=True),
 beside these joins the list."""
 # A self-imposed pace (sdk-core ADR-0033 decision 1): X documents no per-minute limit. For the
 # operations this package wraps it documents one window of 15 minutes each, per app
-# (docs/upstream/pages/rate-limits.md), and for others limits of 24 hours and of one second. A
-# limit is spent, not rationed (sdk-core ADR-0033 decision 2): classify turns its 429 into
+# (docs/upstream/pages/rate-limits.md), and one request a second besides for the archive
+# search, which this pace keeps; for others it documents limits of 24 hours and of one second.
+# A limit is spent, not rationed (sdk-core ADR-0033 decision 2): classify turns its 429 into
 # RateLimitError with retry_after (https://github.com/xippios/sdk-x/pull/3).
 RATE_LIMIT = RateLimit(per_minute=60, burst=1)
 

@@ -4,7 +4,7 @@ Conventions §3 and ``/add-endpoint`` give the rules.
 
 The models mirror the schemas of the OpenAPI document in ``docs/upstream/openapi/
 openapi.json`` under its names: ``User``, ``Post``, ``List``, ``Expansions``, ``Problem``,
-``Usage``, the thirteen operations' responses and their parts. Every field the document gives
+``Usage``, the fifteen operations' responses and their parts. Every field the document gives
 is a field here, optional unless the document requires it (``id`` of a ``User``, a ``Post`` and a
 ``List`` is required too: it is the object's identifier, sent in every recorded answer).
 Times parse to ``datetime``, and the credit balance's US dollars to ``Decimal``, which keeps the
@@ -38,6 +38,7 @@ __all__ = [
     "ConnectionStatus",
     "Exclude",
     "Expansions",
+    "GetListsByIdResponse",
     "GetListsMembersResponse",
     "GetListsMembersResponseMeta",
     "GetListsPostsResponse",
@@ -80,6 +81,8 @@ __all__ = [
     "PostWithheldScope",
     "Problem",
     "ReferencedPostType",
+    "SearchPostsAllResponse",
+    "SearchPostsAllResponseMeta",
     "SearchPostsRecentResponse",
     "SearchPostsRecentResponseMeta",
     "SortOrder",
@@ -108,8 +111,8 @@ def _either(name: str, guides: str) -> AliasChoices:
 # enums (components.parameters UserFieldsParameter, UserExpansionsParameter,
 # PostFieldsParameter, PostExpansionsParameter, UsageFieldsParameter, ListFieldsParameter,
 # ListExpansionsParameter, the granularity of
-# getPostsCountsAll and getPostsCountsRecent, the sort_order of searchPostsRecent, the items of
-# the exclude of getUsersPosts) and the schemas'
+# getPostsCountsAll and getPostsCountsRecent, the sort_order of searchPostsRecent and
+# searchPostsAll, the items of the exclude of getUsersPosts) and the schemas'
 # (PostReferencedPosts, UserWithheld, PostWithheld, UserConnectionStatus).
 # The adapters publish each class docstring as the schema's description, so it names the
 # upstream list, the snapshot it comes from and the document's public URL, where the wheel
@@ -286,10 +289,11 @@ class Granularity(StrEnum):
 
 
 class SortOrder(StrEnum):
-    """The order of a recent search's Posts: "recency" or "relevancy".
+    """The order of a search's Posts: "recency" or "relevancy".
 
-    Values of the ``sort_order`` parameter of ``searchPostsRecent`` in X API v2's OpenAPI
-    document, version 2.175, snapshot of 2026-12-02 (https://api.x.com/2/openapi.json).
+    Values of the ``sort_order`` parameter of ``searchPostsRecent`` and of ``searchPostsAll``,
+    the same two, in X API v2's OpenAPI document, version 2.175, snapshot of 2026-12-02
+    (https://api.x.com/2/openapi.json).
     """
 
     RECENCY = "recency"
@@ -946,6 +950,40 @@ class SearchPostsRecentResponse(UpstreamModel):
     meta: SearchPostsRecentResponseMeta | None = None
 
 
+class SearchPostsAllResponseMeta(UpstreamModel):
+    """The ``meta`` of ``SearchPostsAllResponse``.
+
+    Attributes:
+        result_count: The number of items in ``data``.
+        newest_id: The most recent id in ``data``.
+        oldest_id: The oldest id in ``data``.
+        next_token: The ``next_token`` of the next page; absent on the last.
+        previous_token: The token of the previous page.
+    """
+
+    result_count: int | None = None
+    newest_id: str | None = None
+    oldest_id: str | None = None
+    next_token: str | None = None
+    previous_token: str | None = None
+
+
+class SearchPostsAllResponse(UpstreamModel):
+    """``SearchPostsAllResponse``: one page of ``searchPostsAll``.
+
+    Attributes:
+        data: The Posts of the full archive that match the query, on this page.
+        includes: The expanded objects.
+        errors: Problems, when X sends any beside the Posts or instead of them.
+        meta: The page's counts, ids and tokens.
+    """
+
+    data: list[Post] | None = None
+    includes: Expansions | None = None
+    errors: list[Problem] | None = None
+    meta: SearchPostsAllResponseMeta | None = None
+
+
 class GetPostsCountsRecentResponseData(UpstreamModel):
     """``GetPostsCountsRecentResponseData``: the Posts matching the query in one bucket.
 
@@ -1046,6 +1084,20 @@ class GetListsMembersResponse(UpstreamModel):
     includes: Expansions | None = None
     errors: list[Problem] | None = None
     meta: GetListsMembersResponseMeta | None = None
+
+
+class GetListsByIdResponse(UpstreamModel):
+    """``GetListsByIdResponse``: the answer of ``getListsById``.
+
+    Attributes:
+        data: The List.
+        includes: The expanded objects, e.g. the List's owner.
+        errors: Problems, when X sends any beside the List or instead of it.
+    """
+
+    data: List | None = None
+    includes: Expansions | None = None
+    errors: list[Problem] | None = None
 
 
 class GetUsersOwnedListsResponseMeta(UpstreamModel):

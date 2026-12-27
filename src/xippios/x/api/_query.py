@@ -145,8 +145,9 @@ def at_most_one(**given: object) -> None:
     """Refuse two of ``given`` set where the document says "At most one of" them.
 
     E.g. ``at_most_one(next_token=..., pagination_token=...)``: the description of
-    ``searchPostsRecent``, ``getPostsCountsRecent`` and ``getPostsCountsAll`` says "At most
-    one of ``pagination_token``, ``next_token`` may be provided".
+    ``searchPostsRecent``, ``searchPostsAll``, ``getPostsCountsRecent`` and
+    ``getPostsCountsAll`` says "At most one of ``pagination_token``, ``next_token`` may be
+    provided".
 
     Raises:
         InvalidRequestError: More than one of ``given`` is not ``None``.

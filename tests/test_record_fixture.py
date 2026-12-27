@@ -107,11 +107,11 @@ def unrewritten(fixture: Fixture) -> tuple[Fixture, list[str]]:
 
 
 def test_every_recorded_fixture_passes_the_step_unchanged(recorder: ModuleType) -> None:
-    """The 40 recorded fixtures hold placeholders where X sent text, which the step leaves and
+    """The 46 recorded fixtures hold placeholders where X sent text, which the step leaves and
     does not call replaced: core would find each of them and refuse the write. The one named
     ``rate_limited`` is a 429, or the step would refuse it."""
     paths = sorted(FIXTURES.glob("*/*.json"))
-    assert len(paths) == 40
+    assert len(paths) == 46
     for path in paths:
         fixture = load_fixture(path)
         step = recorder.step(path.parent.name, unknown=path.stem == "unknown_id", case=path.stem)
@@ -136,7 +136,7 @@ def test_the_rewrite_gives_every_recorded_body_back(recorder: ModuleType) -> Non
         assert sorted(replaced) == sorted(made_up), path.stem
         after = stepped(recorder, path.parent.name, fixture)
         assert after.response.body == recorded.response.body, path.stem
-    assert rewritten == 17
+    assert rewritten == 20
 
 
 def test_the_rewrite_keeps_what_names_the_three_accounts(recorder: ModuleType) -> None:
@@ -482,7 +482,7 @@ def test_the_three_accounts_ids_come_from_the_recorded_answers(recorder: ModuleT
 @pytest.mark.parametrize(
     ("wrapper", "params", "unknown", "refused"),
     [
-        ("search_posts_all", {"query": "from:USDA"}, False, "not one of the thirteen wrappers"),
+        ("search_users", {"query": "USDA"}, False, "not one of the fifteen wrappers"),
         ("get_users_by_usernames", {"usernames": "USDA", "bio": "x"}, False, "takes no bio"),
         ("get_users_by_usernames", {"usernames": "USDA,someone"}, False, "admits one other"),
         ("get_users_by_usernames", {"usernames": "USDA,someone,other"}, True, "2 were given"),
@@ -574,6 +574,18 @@ def test_the_three_accounts_ids_come_from_the_recorded_answers(recorder: ModuleT
             False,
             "posts it matches",
         ),
+        ("search_posts_all", {"query": "from:someone"}, False, "returns the posts it matches"),
+        ("search_posts_all", {"query": "from:USDA OR from:someone"}, False, "posts it matches"),
+        ("search_posts_all", {"query": "from:USDA wheat"}, False, "posts it matches"),
+        ("search_posts_all", {"query": "to:USDA"}, False, "posts it matches"),
+        ("search_posts_all", {"query": ""}, False, "posts it matches"),
+        ("search_posts_all", {"query": "conversation_id:20"}, False, "posts it matches"),
+        (
+            "search_posts_all",
+            {"query": "from:USDA", "expansions": "referenced_posts"},
+            False,
+            "referenced_posts is refused",
+        ),
         ("get_usage", {"days": "7", "user.fields": "url"}, False, "takes no user.fields"),
         (
             "search_posts_recent",
@@ -600,6 +612,15 @@ def test_the_three_accounts_ids_come_from_the_recorded_answers(recorder: ModuleT
             "referenced_posts is refused",
         ),
         ("get_lists_posts", {"id": LIST_ID, "post.fields": "entities"}, False, "entities is"),
+        ("get_lists_by_id", {"id": "12"}, False, "not one of the Lists"),
+        ("get_lists_by_id", {"id": "list"}, True, "needs id="),
+        ("get_lists_by_id", {"id": LIST_ID, "max_results": "1"}, False, "takes no max_results"),
+        (
+            "get_lists_by_id",
+            {"id": LIST_ID, "expansions": "owner_id"},
+            False,
+            "expansions owner_id is refused",
+        ),
         ("get_users_by_ids", {"ids": f"{USDA},12"}, False, "admits one other"),
         ("get_users_by_ids", {"ids": "12,13"}, True, "2 were given"),
         ("get_users_by_ids", {"ids": "@USDA"}, True, "ids of up to 19 digits"),
@@ -694,6 +715,24 @@ def test_requests_beyond_the_three_accounts_are_refused(
         ),
         ("search_posts_recent", {"query": "from:USDA", "post.fields": FOUR}, False),
         ("search_posts_recent", {"query": "from:USDA", "tweet.fields": GUIDES}, False),
+        (
+            "search_posts_all",
+            {"query": "from:USDA", "max_results": "10", "post.fields": FOUR, "next_token": "a"},
+            False,
+        ),
+        (
+            "search_posts_all",
+            {
+                "query": "from:USDA",
+                "start_time": "2026-10-03T00:00:00Z",
+                "end_time": "2026-10-05T00:00:00Z",
+            },
+            False,
+        ),
+        ("search_posts_all", {"query": "(from:USDA"}, False),
+        ("search_posts_all", {"query": "conversation_id:2115806101480337475"}, False),
+        ("get_lists_by_id", {"id": LIST_ID, "list.fields": LIST_FIELDS}, False),
+        ("get_lists_by_id", {"id": "9000000000000000000", "list.fields": LIST_FIELDS}, True),
         ("get_lists_posts", {"id": LIST_ID, "post.fields": FOUR}, False),
         ("get_lists_posts", {"id": LIST_ID, "tweet.fields": GUIDES}, False),
         ("get_posts_by_ids", {"ids": "2115806101480337475", "post.fields": FOUR}, False),
@@ -758,6 +797,7 @@ def test_every_recorded_request_passes_the_guard(recorder: ModuleType) -> None:
         params = dict(url.params)
         if path.parent.name in (
             "get_users_posts",
+            "get_lists_by_id",
             "get_lists_posts",
             "get_lists_members",
             "get_users_owned_lists",
@@ -787,6 +827,10 @@ def test_every_recorded_request_passes_the_guard(recorder: ModuleType) -> None:
         ("get_users_by_usernames", {"usernames": "XDevelopers"}, True, 0.0),
         ("search_posts_recent", {"query": "from:USDA"}, False, 0.05),
         ("search_posts_recent", {"query": "from:USDA", "max_results": "100"}, False, 0.5),
+        ("search_posts_all", {"query": "from:USDA"}, False, 0.05),
+        ("search_posts_all", {"query": "from:USDA", "max_results": "10"}, False, 0.05),
+        ("search_posts_all", {"query": "from:USDA", "max_results": "500"}, False, 2.5),
+        ("get_lists_by_id", {"id": LIST_ID, "list.fields": LIST_FIELDS}, False, 0.005),
         ("get_posts_counts_recent", {"query": "from:USDA"}, False, 0.005),
         ("get_lists_posts", {"id": LIST_ID}, False, 0.5),
         ("get_lists_posts", {"id": LIST_ID, "max_results": "10"}, False, 0.05),
@@ -817,9 +861,9 @@ def test_the_estimate_is_the_snapshots_prices(
     recorder: ModuleType, wrapper: str, params: dict[str, str], wrong_key: bool, cost: float
 ) -> None:
     """An upper bound: a page without ``max_results`` counts the document's default, 10 posts of
-    the recent search and 100 of a List's posts or members or of a user's Lists, a List at 0.005
-    USD (List: Read), and a user's posts, for which the document states none, its maximum, 100
-    (https://github.com/xippios/sdk-x/issues/72)."""
+    either search and 100 of a List's posts or members or of a user's Lists, a List at 0.005 USD
+    (List: Read), one by its id too, and a user's posts, for which the document states none, its
+    maximum, 100 (https://github.com/xippios/sdk-x/issues/72)."""
     estimate, uncounted = recorder.estimate(wrapper, params, wrong_key=wrong_key)
     assert estimate == pytest.approx(cost)
     assert uncounted == []
@@ -850,6 +894,13 @@ def test_an_unknown_that_exists_is_not_written(recorder: ModuleType) -> None:
         assert "names a List" in recorder.unknown_answered(
             wrapper, loaded(wrapper, "xdevelopers_list_ten")
         )
+    assert (
+        recorder.unknown_answered("get_lists_by_id", loaded("get_lists_by_id", "unknown_id"))
+        is None
+    )
+    assert "names a List" in recorder.unknown_answered(
+        "get_lists_by_id", loaded("get_lists_by_id", "xdevelopers_list")
+    )
     nobody = loaded("get_lists_posts", "unknown_id")
     for wrapper in ("get_users_owned_lists", "get_users_followed_lists"):
         assert recorder.unknown_answered(wrapper, nobody) is None
@@ -1106,6 +1157,35 @@ def test_main_records_a_users_lists_rewritten(
     assert names == ["[name rewritten]", "[name rewritten]"]
 
 
+def test_main_records_a_list_by_id_rewritten(
+    recorder: ModuleType,
+    scratch: Path,
+    placeholder_api_key: str,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """The List id fills the path and leaves the query, the estimate is that of one List, and
+    the name and the description of the one List in ``data`` are rewritten before the write.
+
+    NOT RECORDED: a List, composed from the OpenAPI document's ``GetListsByIdResponse``
+    (conventions §10, kind 2).
+    """
+    sent = {"data": made_up_lists()["data"][0]}
+    argv = ["get_lists_by_id", "made_up", f"id={LIST_ID}", f"list.fields={LIST_FIELDS}"]
+    with respx.mock(assert_all_called=True) as router:
+        route = router.get(f"https://api.x.com/2/lists/{LIST_ID}").mock(
+            return_value=httpx.Response(200, json=sent)
+        )
+        assert recorder.main(argv) == 0
+    assert route.call_count == 1
+    assert dict(route.calls.last.request.url.params) == {"list.fields": LIST_FIELDS}
+    written = (scratch / "get_lists_by_id" / "made_up.json").read_text(encoding="utf-8")
+    assert "Made-up" not in written
+    after = json.loads(json.loads(written)["response"]["body"])["data"]
+    assert (after["name"], after["description"]) == ("[name rewritten]", "[description rewritten]")
+    assert (after["id"], after["member_count"]) == ("1", 2)
+    assert "estimate: at most 0.005 USD" in capsys.readouterr().out
+
+
 def test_main_records_the_balance_with_invented_figures(
     recorder: ModuleType,
     scratch: Path,
@@ -1181,12 +1261,13 @@ def test_main_records_a_429_as_sent(
     assert "0 values rewritten" in out
 
 
+@pytest.mark.parametrize("wrapper", ["search_posts_recent", "search_posts_all"])
 def test_main_refuses_a_search_beyond_the_three_accounts(
-    recorder: ModuleType, scratch: Path, capsys: pytest.CaptureFixture[str]
+    recorder: ModuleType, scratch: Path, capsys: pytest.CaptureFixture[str], wrapper: str
 ) -> None:
     with respx.mock(assert_all_called=False) as router:
         route = router.route()
-        argv = ["search_posts_recent", "other", "query=from:USDA OR wheat"]
+        argv = [wrapper, "other", "query=from:USDA OR wheat"]
         assert recorder.main(argv) == 1
     assert route.call_count == 0
     assert not scratch.exists()

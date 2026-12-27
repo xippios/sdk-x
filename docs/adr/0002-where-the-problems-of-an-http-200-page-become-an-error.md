@@ -1,7 +1,8 @@
 # ADR-0002: Where the problems of an HTTP 200 page become an error
 
 Status: Accepted · Date: 2026-12-04 · Decided by https://github.com/xippios/sdk-x/issues/101 ·
-Amended 2026-12-27 by https://github.com/xippios/sdk-x/issues/89
+Amended 2026-12-27 by https://github.com/xippios/sdk-x/issues/89 ·
+Amended 2026-12-27 by https://github.com/xippios/sdk-x/issues/40
 
 ## Context
 
@@ -78,3 +79,17 @@ is a 200 without data"). The text above keeps the words of its day, and these po
 
 `classify` still takes neither error. It would need its table of paths for the lookups, whose page
 without `data` is returned as sent.
+
+## Amendment 2026-12-27, a List by its id
+
+Amended by https://github.com/xippios/sdk-x/issues/40: `get_list` returns one List by its id. X
+answers an id that no List has as it answers that List's posts and members, with HTTP 200, no
+`data` and one `resource-not-found` problem (`docs/upstream/OBSERVED.md`, "An unknown id in the path
+is a 200 without data"). The text above keeps the words of its day, and these points of it change:
+
+- **Decision 2, the tasks that decide on absence.** `get_list` is the fifth of them. It returns one
+  record, and raises `NotFoundError` with X's words for an answer without `data` whose every
+  problem is `resource-not-found`.
+- **Decision 4, the pages returned as sent.** `get_list` returns its other answers as sent, as
+  `get_list_members` does, one whose every problem is `not-authorized-for-resource` among them,
+  since decision 3 names the tasks that return posts alone.

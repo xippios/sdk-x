@@ -9,27 +9,29 @@ on 2026-10-29, 2026-12-04 and 2026-12-27 from @XDevelopers, @USDA and @FAO and f
 ``usda_ten_page_2``, ``usda_originals_ten`` and ``unknown_id``; ``get_posts``
 ``get_posts_by_ids/most_recent_three``; ``search_recent_posts``
 ``search_posts_recent/usda_ten``, ``usda_ten_page_2``, ``usda_since_by_relevancy``,
-``usda_conversation``, ``fao_none`` and ``unbalanced_parenthesis``; ``count_posts``
-``get_posts_counts_all/usda_by_day``, ``usda_by_hour``, ``usda_by_hour_page_2``,
+``usda_conversation``, ``fao_none`` and ``unbalanced_parenthesis``; ``search_all_posts``
+``search_posts_all/usda_ten``, ``usda_ten_page_2``, ``usda_none`` and ``unbalanced_parenthesis``;
+``count_posts`` ``get_posts_counts_all/usda_by_day``, ``usda_by_hour``, ``usda_by_hour_page_2``,
 ``usda_by_minute`` and ``usda_since_newest``; ``count_recent_posts``
 ``get_posts_counts_recent/usda_by_day``; ``get_list_posts``
 ``get_lists_posts/xdevelopers_list_ten`` and ``unknown_id``;
 ``get_list_members`` ``get_lists_members/xdevelopers_list_ten`` and ``unknown_id``; ``get_usage``
 ``get_usage/seven_days``; ``get_users_by_ids`` ``get_users_by_ids/three_accounts``;
 ``get_user_owned_lists`` ``get_users_owned_lists/xdevelopers_ten`` and ``unknown_id``;
+``get_list`` ``get_lists_by_id/xdevelopers_list`` and ``unknown_id``;
 ``get_usage_credits`` ``get_usage_credits/balance``, its figures the recorder's invented ones.
 Answers no recording gave are built in memory from recorded ones,
 each with its kind of conventions §10: for the MCP result caps pages of 100 posts, with texts
 of 302 Latin characters and the longest fields the tasks ask for, and with texts of 280
 characters of three bytes, with and without a problem in ``errors``, lookups of 100 users, a
 page of 100 members, a page of 100 Lists, and 930 count buckets; and X's documented answer for a
-user or a List whose posts it withholds, composed in the shape of a recorded one.
+user or a List that it withholds from the key, composed in the shape of a recorded one.
 
 Before them stands the order of the arguments, after them the time in each task's ``meta`` and
 the adapters: the MCP server through core's in-process client (its text, the price in each
 tool's description, its default page against the OpenAPI document's, its caps, a whole page and a
 cut one, the error answers) and the HTTP router (an answer, a refusal as a problem); then the live
-tests' nightly rule. That the adapters serve the twelve tasks is the family check's
+tests' nightly rule. That the adapters serve the fourteen tasks is the family check's
 (``tests/test_family.py``).
 """
 
@@ -73,6 +75,7 @@ from xippios.x.models import (
     GetPostsCountsAllResponse,
     GetUsersPostsResponse,
     Granularity,
+    SearchPostsAllResponse,
     SearchPostsRecentResponse,
     SortOrder,
     UserExpansion,
@@ -164,12 +167,17 @@ SIGNATURES = {
         ["query"],
         ["max_results", "next_token", "start_time", "end_time", *IDS, "sort_order"],
     ),
+    "search_all_posts": (
+        ["query"],
+        ["max_results", "next_token", "start_time", "end_time", *IDS, "sort_order"],
+    ),
     "count_posts": (["query"], ["granularity", "next_token", "start_time", "end_time", *IDS]),
     "count_recent_posts": (
         ["query"],
         ["granularity", "next_token", "start_time", "end_time", *IDS],
     ),
     "get_user_owned_lists": (["id"], ["max_results", "pagination_token"]),
+    "get_list": (["id"], []),
     "get_list_posts": (["id"], ["max_results", "pagination_token"]),
     "get_list_members": (["id"], ["max_results", "pagination_token"]),
     "get_usage": ([], ["days"]),
@@ -390,6 +398,7 @@ def test_the_post_tasks_name_the_type_of_a_repost() -> None:
         tasks.get_user_posts,
         tasks.get_posts,
         tasks.search_recent_posts,
+        tasks.search_all_posts,
         tasks.get_list_posts,
     ):
         assert "``reposted``" in (task.__doc__ or ""), task.__name__
@@ -830,6 +839,147 @@ def test_search_recent_posts_of_a_conversation(replay_fixture: ReplayFixture) ->
         assert "replied_to" in {ref.type for ref in reply.referenced_posts}
 
 
+# search_all_posts
+
+
+def test_search_all_posts(replay_fixture: ReplayFixture) -> None:
+    """One page of the archive, newest first, ten posts asked for where none are named
+    (https://github.com/xippios/sdk-x/issues/39)."""
+    route = replay_fixture("search_posts_all", "usda_ten")
+    result, before, after = call(lambda: tasks.search_all_posts("from:USDA"))
+    assert sent_query(route) == recorded("search_posts_all", "usda_ten")
+    assert_meta(result.meta, "searchPostsAll", before, after)
+    assert result.meta.request == {
+        "query": "from:USDA",
+        "max_results": 10,
+        "post.fields": POST_FIELDS,
+    }
+    page = result.data
+    assert page.data is not None
+    assert len(page.data) == 10
+    assert page.data[0].created_at == datetime(2026, 12, 25, 17, 1, 51, tzinfo=UTC)
+    assert {post.author_id for post in page.data} == {USDA}
+
+
+def test_search_all_posts_second_page(replay_fixture: ReplayFixture) -> None:
+    """The first page's ``next_token`` leads to the ten posts before; it goes out and stays
+    in ``meta.request`` as sent."""
+    first = SearchPostsAllResponse.model_validate(body("search_posts_all", "usda_ten"))
+    assert first.meta is not None
+    assert first.meta.next_token is not None
+    assert first.meta.oldest_id is not None
+    route = replay_fixture("search_posts_all", "usda_ten_page_2")
+    result = tasks.search_all_posts("from:USDA", next_token=first.meta.next_token)
+    assert sent_query(route) == recorded("search_posts_all", "usda_ten_page_2")
+    assert result.meta.request["next_token"] == first.meta.next_token
+    assert result.data.data is not None
+    assert all(int(post.id) < int(first.meta.oldest_id) for post in result.data.data)
+
+
+def test_search_all_posts_without_a_match_is_an_empty_page(replay_fixture: ReplayFixture) -> None:
+    """Two days on which @USDA posted nothing: X's HTTP 200 with a count of 0 and no ``data``,
+    no error, and ``meta.request`` holds the times as sent."""
+    route = replay_fixture("search_posts_all", "usda_none")
+    result = tasks.search_all_posts(
+        "from:USDA",
+        start_time=datetime(2026, 10, 3, tzinfo=UTC),
+        end_time=datetime(2026, 10, 5, tzinfo=UTC),
+    )
+    assert sent_query(route) == recorded("search_posts_all", "usda_none")
+    assert result.meta.request["start_time"] == "2026-10-03T00:00:00Z"
+    assert result.meta.request["end_time"] == "2026-10-05T00:00:00Z"
+    page = result.data
+    assert page.data is None
+    assert page.meta is not None
+    assert (page.meta.result_count, page.meta.next_token) == (0, None)
+
+
+def test_search_all_posts_sends_the_page_size_the_ids_and_the_order(
+    replay_fixture: ReplayFixture,
+) -> None:
+    """``max_results`` up to 100, ``since_id``, ``until_id`` and ``sort_order`` go out under X's
+    names, and ``meta.request`` holds each.
+
+    The answer is the recorded first page, which was asked for without them, and the test
+    asserts what was sent alone (conventions §10, kind 3)."""
+    route = replay_fixture("search_posts_all", "usda_ten")
+    result = tasks.search_all_posts(
+        "from:USDA",
+        max_results=100,
+        since_id="2127441407615058272",
+        until_id="2128575426490441855",
+        sort_order=SortOrder.RELEVANCY,
+    )
+    sent = {
+        "query": "from:USDA",
+        "max_results": "100",
+        "since_id": "2127441407615058272",
+        "until_id": "2128575426490441855",
+        "sort_order": "relevancy",
+        "post.fields": ",".join(POST_FIELDS),
+    }
+    assert sent_query(route) == sent
+    assert result.meta.request == {
+        **sent,
+        "max_results": 100,
+        "post.fields": POST_FIELDS,
+    }
+
+
+@pytest.mark.parametrize(
+    ("given", "problem"),
+    [
+        ({"max_results": 9}, "max_results takes an integer from 10 to 100, not 9"),
+        ({"max_results": 101}, "max_results takes an integer from 10 to 100, not 101"),
+        ({"max_results": 500}, "max_results takes an integer from 10 to 100, not 500"),
+        (
+            {"start_time": datetime(2026, 12, 1, tzinfo=UTC), "since_id": "2127441407615058272"},
+            "give start_time or since_id, not both: at most one may be provided",
+        ),
+        (
+            {"end_time": datetime(2026, 12, 3, tzinfo=UTC), "until_id": "2128575426490441855"},
+            "give end_time or until_id, not both: at most one may be provided",
+        ),
+    ],
+)
+def test_search_all_posts_refuses_before_the_call(
+    respx_mock: respx.MockRouter, given: dict[str, Any], problem: str
+) -> None:
+    """A page past 100 posts, though X takes up to 500, since one call returns 100 at most
+    (ADR-0001, decision 4; https://github.com/xippios/sdk-x/issues/117); and an id beside its
+    time, of which the OpenAPI document's ``searchPostsAll`` allows "at most one"."""
+    with pytest.raises(InvalidRequestError) as raised:
+        tasks.search_all_posts("from:USDA", **given)
+    assert str(raised.value) == f"{problem}. Nothing was sent."
+    assert not respx_mock.calls
+
+
+def test_search_all_posts_takes_a_query_of_1024_characters(
+    replay_fixture: ReplayFixture, respx_mock: respx.MockRouter
+) -> None:
+    """1,024 characters at most, as X's pages give the full-archive search for a self-serve app
+    (``pages/search-operators.md``, "Query limitations"; ``pages/rate-limits.md``), where the
+    wrapper keeps the OpenAPI document's 4,096: 1,025 are refused before the call, 1,024 go out.
+
+    The answer to the query of 1,024 is a recorded page, and the test asserts what was sent
+    alone (conventions §10, kind 3)."""
+    with pytest.raises(InvalidRequestError) as raised:
+        tasks.search_all_posts("from:USDA " + "x" * 1015)
+    assert str(raised.value) == "query takes at most 1024 characters, not 1025. Nothing was sent."
+    assert not respx_mock.calls
+    route = replay_fixture("search_posts_all", "usda_ten")
+    tasks.search_all_posts("from:USDA " + "x" * 1014)
+    assert len(sent_query(route)["query"]) == 1024
+
+
+def test_search_all_posts_refused_query(replay_fixture: ReplayFixture) -> None:
+    """X's HTTP 400 with its parser's words, recorded without ``max_results`` and the post
+    fields, as the recent search's (conventions §10, kind 3)."""
+    replay_fixture("search_posts_all", "unbalanced_parenthesis")
+    with pytest.raises(InvalidRequestError, match="mismatched input"):
+        tasks.search_all_posts("(from:USDA")
+
+
 # count_posts
 
 
@@ -1206,12 +1356,12 @@ def test_get_list_members_of_a_withheld_list_is_the_page(respx_mock: respx.MockR
 
 @pytest.mark.anyio
 async def test_the_list_tools_name_the_error_of_an_unknown_list() -> None:
-    """Both tools that take a List's id say in their description, which an agent reads, that an
+    """Each tool that takes a List's id says in its description, which an agent reads, that an
     id X does not find raises ``NotFoundError`` (https://github.com/xippios/sdk-x/issues/89)."""
     described = {
         tool.name: " ".join((tool.description or "").split()) for tool in await server.list_tools()
     }
-    for name in ("x_get_list_posts", "x_get_list_members"):
+    for name in ("x_get_list", "x_get_list_posts", "x_get_list_members"):
         assert "raises ``NotFoundError``" in described[name], name
 
 
@@ -1278,6 +1428,64 @@ def test_get_user_owned_lists_asks_for_every_list_field() -> None:
         "name",
         "private",
     ]
+
+
+# get_list
+
+
+def test_get_list(replay_fixture: ReplayFixture) -> None:
+    """One List by its id with every ``list.fields`` value, an object in ``data`` and no list
+    (https://github.com/xippios/sdk-x/issues/40)."""
+    route = replay_fixture("get_lists_by_id", "xdevelopers_list")
+    result, before, after = call(lambda: tasks.get_list(LIST_ID))
+    assert sent_query(route) == recorded("get_lists_by_id", "xdevelopers_list")
+    assert_meta(result.meta, "getListsById", before, after)
+    assert result.meta.request == {"id": LIST_ID, "list.fields": LIST_FIELDS}
+    item = result.data.data
+    assert item is not None
+    assert (item.id, item.name, item.private) == (LIST_ID, "[name rewritten]", False)
+    assert (item.member_count, item.follower_count) == (8, 307)
+    assert item.created_at == datetime(2016, 4, 1, 15, 10, 17, tzinfo=UTC)
+
+
+def test_get_list_unknown_id_is_not_found(replay_fixture: ReplayFixture) -> None:
+    """X's HTTP 200 without ``data`` and with a not-found problem, as ``get_list_posts`` meets it:
+    ``NotFoundError`` with X's words, which name the id (ADR-0002, decision 2, the amendment for a
+    List by its id; https://github.com/xippios/sdk-x/issues/40)."""
+    route = replay_fixture("get_lists_by_id", "unknown_id")
+    with pytest.raises(NotFoundError) as raised:
+        tasks.get_list(UNKNOWN)
+    assert str(raised.value) == (
+        f"X found nothing (HTTP 200 from GET /2/lists/{UNKNOWN}): "
+        f"Could not find list with id: [{UNKNOWN}]."
+    )
+    assert sent_query(route) == recorded("get_lists_by_id", "unknown_id")
+
+
+def test_get_list_of_a_withheld_list_is_the_answer(respx_mock: respx.MockRouter) -> None:
+    """An answer without ``data`` whose every problem withholds content is returned as sent, as
+    ``get_list_members`` returns it (ADR-0002, decision 4, the amendment for a List by its id).
+
+    NOT RECORDED: ``withheld``, served at the path of a List (conventions §10, kind 2).
+    """
+    respx_mock.get(f"https://api.x.com/2/lists/{UNKNOWN}").mock(
+        return_value=httpx.Response(200, json=withheld("list"))
+    )
+    answer = tasks.get_list(UNKNOWN).data
+    assert answer.data is None
+    assert answer.errors is not None
+    assert [problem.resource_id for problem in answer.errors] == [UNKNOWN]
+
+
+def test_get_list_refuses_an_id_that_is_none(respx_mock: respx.MockRouter) -> None:
+    for given in ("not-an-id", "1" * 20):
+        with pytest.raises(InvalidRequestError) as raised:
+            tasks.get_list(given)
+        assert str(raised.value) == f"id: '{given}' does not match [0-9]{{1,19}}. Nothing was sent."
+    assert not respx_mock.calls
+
+
+# The Lists without a task
 
 
 def test_the_lists_that_a_user_follows_have_no_task() -> None:
@@ -1357,6 +1565,7 @@ RETRIEVED = datetime(2026, 10, 29, 18, 0, tzinfo=UTC)
         ("get_users_posts", "usda_ten", lambda: tasks.get_user_posts(USDA)),
         ("get_posts_by_ids", "most_recent_three", lambda: tasks.get_posts(POSTS)),
         ("search_posts_recent", "usda_ten", lambda: tasks.search_recent_posts("from:USDA")),
+        ("search_posts_all", "usda_ten", lambda: tasks.search_all_posts("from:USDA")),
         (
             "get_posts_counts_all",
             "usda_by_day",
@@ -1371,6 +1580,7 @@ RETRIEVED = datetime(2026, 10, 29, 18, 0, tzinfo=UTC)
             "usda_by_day",
             lambda: tasks.count_recent_posts("from:USDA", granularity=Granularity.DAY),
         ),
+        ("get_lists_by_id", "xdevelopers_list", lambda: tasks.get_list(LIST_ID)),
         ("get_lists_posts", "xdevelopers_list_ten", lambda: tasks.get_list_posts(LIST_ID)),
         ("get_lists_members", "xdevelopers_list_ten", lambda: tasks.get_list_members(LIST_ID)),
         ("get_usage", "seven_days", lambda: tasks.get_usage()),
@@ -1380,8 +1590,10 @@ RETRIEVED = datetime(2026, 10, 29, 18, 0, tzinfo=UTC)
         "get_user_posts",
         "get_posts",
         "search_recent_posts",
+        "search_all_posts",
         "count_posts",
         "count_recent_posts",
+        "get_list",
         "get_list_posts",
         "get_list_members",
         "get_usage",
@@ -1421,7 +1633,7 @@ async def test_the_servers_text_names_the_spend_the_order_and_the_paging() -> No
     assert "x_get_users turns usernames into the user ids that x_get_user_posts takes" in text
     assert "x_get_users_by_ids reads the users behind the ids that posts and members carry" in text
     assert (
-        "x_get_user_owned_lists gives the List ids that x_get_list_posts and "
+        "x_get_user_owned_lists gives the List ids that x_get_list, x_get_list_posts and "
         "x_get_list_members take"
     ) in text
     assert "x_get_usage_credits gives the credits left" in text
@@ -1437,9 +1649,22 @@ async def test_every_tools_description_names_its_price() -> None:
         assert "Price: " in (tool.description or ""), tool.name
 
 
+@pytest.mark.anyio
+async def test_the_archive_search_shows_a_conversation_with_its_start_time() -> None:
+    """The text of ``query``, which an agent reads, names ``start_time`` where it shows the query of
+    a conversation: X's document does not state how far back the search reaches without one, so an
+    empty page could be read as no conversation (https://github.com/xippios/sdk-x/pull/119)."""
+    (tool,) = [tool for tool in await server.list_tools() if tool.name == "x_search_all_posts"]
+    text = tool.input_schema["properties"]["query"]["description"]
+    _, shown, after = text.partition('``"conversation_id:')
+    assert shown
+    assert "``start_time``" in after
+
+
 PAGE_SIZES = {
     "x_get_user_posts": ("/2/users/{id}/tweets", "post"),
     "x_search_recent_posts": ("/2/tweets/search/recent", "post"),
+    "x_search_all_posts": ("/2/tweets/search/all", "post"),
     "x_get_user_owned_lists": ("/2/users/{id}/owned_lists", "List"),
     "x_get_list_posts": ("/2/lists/{id}/tweets", "post"),
     "x_get_list_members": ("/2/lists/{id}/members", "member"),
@@ -1501,10 +1726,11 @@ async def test_the_adapters_name_public_pages_and_no_file_of_the_repository() ->
 def test_the_caps_hold_a_whole_page() -> None:
     """A page's list is its rows, cut past the byte bound to the row bound, which stays the
     family's 200; the bytes hold 100 posts or 100 users as core serialises them, the counts and
-    the Lists of a user keep 64 KB, ``get_usage`` and ``get_usage_credits`` have no entry, and
-    every note names the tool's own parameters (https://github.com/xippios/sdk-x/pull/8)."""
+    the Lists of a user keep 64 KB, ``get_list``, ``get_usage`` and ``get_usage_credits``, whose
+    answers stay under it, have no entry, and every note names the tool's own parameters
+    (https://github.com/xippios/sdk-x/pull/8)."""
     caps = tasks.MCP_CAPS
-    assert set(caps) == set(tasks.__all__) - {"get_usage", "get_usage_credits"}
+    assert set(caps) == set(tasks.__all__) - {"get_list", "get_usage", "get_usage_credits"}
     assert {name: (cap.max_rows, cap.max_bytes) for name, cap in caps.items()} == {
         "get_users": (200, 160_000),
         "get_users_by_ids": (200, 160_000),
@@ -1512,6 +1738,7 @@ def test_the_caps_hold_a_whole_page() -> None:
         "get_user_posts": (200, 140_000),
         "get_posts": (200, 140_000),
         "search_recent_posts": (200, 140_000),
+        "search_all_posts": (200, 140_000),
         "count_posts": (200, 65_536),
         "count_recent_posts": (200, 65_536),
         "get_list_posts": (200, 140_000),
@@ -1524,6 +1751,7 @@ def test_the_caps_hold_a_whole_page() -> None:
         "get_user_posts": "pagination_token",
         "get_posts": "ids",
         "search_recent_posts": "next_token",
+        "search_all_posts": "next_token",
         "count_posts": "start_time",
         "count_recent_posts": "start_time",
         "get_list_posts": "pagination_token",
@@ -1589,17 +1817,47 @@ async def test_get_users_tool_end_to_end(replay_fixture: ReplayFixture) -> None:
 
 
 @pytest.mark.anyio
-async def test_a_page_of_100_posts_comes_whole(respx_mock: respx.MockRouter) -> None:
+async def test_search_all_posts_tool_end_to_end(replay_fixture: ReplayFixture) -> None:
+    route = replay_fixture("search_posts_all", "usda_ten")
+    payload = await mcp_call(server, "x_search_all_posts", {"query": "from:USDA"})
+    assert sent_query(route) == recorded("search_posts_all", "usda_ten")
+    assert payload["meta"]["endpoint"] == "searchPostsAll"
+    assert len(payload["data"]["data"]) == 10
+    assert payload["data"]["meta"]["next_token"]
+    assert "note" not in payload
+
+
+@pytest.mark.anyio
+async def test_get_list_tool_end_to_end(replay_fixture: ReplayFixture) -> None:
+    route = replay_fixture("get_lists_by_id", "xdevelopers_list")
+    payload = await mcp_call(server, "x_get_list", {"id": LIST_ID})
+    assert sent_query(route) == recorded("get_lists_by_id", "xdevelopers_list")
+    assert payload["meta"]["endpoint"] == "getListsById"
+    assert (payload["data"]["data"]["id"], payload["data"]["data"]["member_count"]) == (LIST_ID, 8)
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("tool", "wrapper", "path"),
+    [
+        ("x_search_recent_posts", "search_posts_recent", "/2/tweets/search/recent"),
+        ("x_search_all_posts", "search_posts_all", "/2/tweets/search/all"),
+    ],
+    ids=["x_search_recent_posts", "x_search_all_posts"],
+)
+async def test_a_page_of_100_posts_comes_whole(
+    respx_mock: respx.MockRouter, tool: str, wrapper: str, path: str
+) -> None:
     """100 posts with 302-character texts, the longest that X sent without a ``note_post``
     (``docs/upstream/OBSERVED.md``, "The text of a long post is cut"), each a reply that quotes
     a post, the most that its fields name, fit the post tools' 140,000 bytes: the page comes
     whole, its ``next_token`` with it.
 
-    NOT RECORDED: ``search_posts_recent/usda_ten``, its ten posts ten times over without a
+    NOT RECORDED: the search's own ``usda_ten``, its ten posts ten times over without a
     ``note_post``, each text 302 letters, and each answering a user of a 19-digit id and
     referencing two posts of 19-digit ids (conventions §10, kind 4).
     """
-    answer = body("search_posts_recent", "usda_ten")
+    answer = body(wrapper, "usda_ten")
     longest = {
         "text": "x" * 302,
         "author_id": "1" * 19,
@@ -1615,12 +1873,8 @@ async def test_a_page_of_100_posts_comes_whole(respx_mock: respx.MockRouter) -> 
     ]
     answer["data"] = [{**post, **longest} for post in posts * 10]
     answer["meta"]["result_count"] = len(answer["data"])
-    respx_mock.get("https://api.x.com/2/tweets/search/recent").mock(
-        return_value=httpx.Response(200, json=answer)
-    )
-    text = await mcp_call_text(
-        server, "x_search_recent_posts", {"query": "from:USDA", "max_results": 100}
-    )
+    respx_mock.get(f"https://api.x.com{path}").mock(return_value=httpx.Response(200, json=answer))
+    text = await mcp_call_text(server, tool, {"query": "from:USDA", "max_results": 100})
     assert 65_536 < len(text.encode()) <= 140_000, len(text.encode())
     payload = json.loads(text)
     assert "note" not in payload
@@ -1888,6 +2142,19 @@ async def test_an_unknown_list_is_a_not_found_answer(replay_fixture: ReplayFixtu
 
 
 @pytest.mark.anyio
+async def test_an_unknown_list_by_its_id_is_a_not_found_answer(
+    replay_fixture: ReplayFixture,
+) -> None:
+    replay_fixture("get_lists_by_id", "unknown_id")
+    text = await mcp_call_text(server, "x_get_list", {"id": UNKNOWN})
+    assert text == (
+        "error: NotFoundError: X found nothing "
+        f"(HTTP 200 from GET /2/lists/{UNKNOWN}): "
+        f"Could not find list with id: [{UNKNOWN}]."
+    )
+
+
+@pytest.mark.anyio
 async def test_the_members_of_an_unknown_list_are_a_not_found_answer(
     replay_fixture: ReplayFixture,
 ) -> None:
@@ -1975,6 +2242,40 @@ def test_the_members_of_an_unknown_list_are_a_404(
 ) -> None:
     replay_fixture("get_lists_members", "unknown_id")
     answer = http.get("/x/get_list_members", params={"id": UNKNOWN, "max_results": 1})
+    assert answer.status_code == 404
+    assert f"Could not find list with id: [{UNKNOWN}]." in answer.json()["detail"]
+
+
+def test_search_all_posts_and_get_list_routes_end_to_end(
+    replay_fixture: ReplayFixture, http: TestClient
+) -> None:
+    """Neither task takes a list, so each route is a ``GET`` (sdk-core ADR-0007), and a page past
+    100 posts is a refusal of its own, a 422 (conventions §9)."""
+    search = replay_fixture("search_posts_all", "usda_none")
+    given = {
+        "query": "from:USDA",
+        "start_time": "2026-10-03T00:00:00Z",
+        "end_time": "2026-10-05T00:00:00Z",
+    }
+    found = http.get("/x/search_all_posts", params=given)
+    assert found.status_code == 200
+    assert sent_query(search) == recorded("search_posts_all", "usda_none")
+    assert found.json()["data"]["meta"]["result_count"] == 0
+    refused = http.get("/x/search_all_posts", params={"query": "from:USDA", "max_results": "101"})
+    assert refused.status_code == 422
+    assert search.call_count == 1
+    one = replay_fixture("get_lists_by_id", "xdevelopers_list")
+    item = http.get("/x/get_list", params={"id": LIST_ID})
+    assert item.status_code == 200
+    assert sent_query(one) == recorded("get_lists_by_id", "xdevelopers_list")
+    assert item.json()["data"]["data"]["id"] == LIST_ID
+
+
+def test_an_unknown_list_by_its_id_is_a_404(
+    replay_fixture: ReplayFixture, http: TestClient
+) -> None:
+    replay_fixture("get_lists_by_id", "unknown_id")
+    answer = http.get("/x/get_list", params={"id": UNKNOWN})
     assert answer.status_code == 404
     assert f"Could not find list with id: [{UNKNOWN}]." in answer.json()["detail"]
 
@@ -2087,7 +2388,8 @@ def test_the_nightly_run_sends_one_billable_test_and_the_two_unpriced(
 ) -> None:
     """The scheduled run sends the live test of the task whose turn it is by the day's number,
     one billable call, and those of the usage and the credit balance, for which X's pricing
-    page states no price; the nine others skip there (https://github.com/xippios/sdk-x/issues/30)."""
+    page states no price; the eleven others skip there
+    (https://github.com/xippios/sdk-x/issues/30)."""
     monkeypatch.setenv("GITHUB_EVENT_NAME", "schedule")
     for night in range(len(tasks.__all__)):
         day = date(2026, 12, 5) + timedelta(days=night)
@@ -2095,15 +2397,16 @@ def test_the_nightly_run_sends_one_billable_test_and_the_two_unpriced(
         assert sent(live, day) == {live.tonight(day), *live.UNPRICED}
 
 
-def test_every_task_runs_within_ten_nights(
+def test_every_task_runs_within_twelve_nights(
     live: ModuleType, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The turn goes round the ten billable tasks, one a night, so that any ten nights in a row
-    send each of their tests once and every live test, across a year's end and a leap day too."""
+    """The turn goes round the twelve billable tasks, one a night, so that any twelve nights in a
+    row send each of their tests once and every live test, across a year's end and a leap day
+    too."""
     monkeypatch.setenv("GITHUB_EVENT_NAME", "schedule")
-    assert len(live.BILLABLE) == 10
+    assert len(live.BILLABLE) == 12
     for first in (date(2026, 12, 27), date(2028, 2, 25)):
-        days = [first + timedelta(days=night) for night in range(10)]
+        days = [first + timedelta(days=night) for night in range(12)]
         assert sorted(live.tonight(day) for day in days) == sorted(live.BILLABLE)
         assert set().union(*(sent(live, day) for day in days)) == set(tasks.__all__)
 
