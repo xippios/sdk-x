@@ -107,11 +107,11 @@ def unrewritten(fixture: Fixture) -> tuple[Fixture, list[str]]:
 
 
 def test_every_recorded_fixture_passes_the_step_unchanged(recorder: ModuleType) -> None:
-    """The 40 recorded fixtures hold placeholders where X sent text, which the step leaves and
+    """The 46 recorded fixtures hold placeholders where X sent text, which the step leaves and
     does not call replaced: core would find each of them and refuse the write. The one named
     ``rate_limited`` is a 429, or the step would refuse it."""
     paths = sorted(FIXTURES.glob("*/*.json"))
-    assert len(paths) == 40
+    assert len(paths) == 46
     for path in paths:
         fixture = load_fixture(path)
         step = recorder.step(path.parent.name, unknown=path.stem == "unknown_id", case=path.stem)
@@ -136,7 +136,7 @@ def test_the_rewrite_gives_every_recorded_body_back(recorder: ModuleType) -> Non
         assert sorted(replaced) == sorted(made_up), path.stem
         after = stepped(recorder, path.parent.name, fixture)
         assert after.response.body == recorded.response.body, path.stem
-    assert rewritten == 17
+    assert rewritten == 20
 
 
 def test_the_rewrite_keeps_what_names_the_three_accounts(recorder: ModuleType) -> None:
@@ -797,6 +797,7 @@ def test_every_recorded_request_passes_the_guard(recorder: ModuleType) -> None:
         params = dict(url.params)
         if path.parent.name in (
             "get_users_posts",
+            "get_lists_by_id",
             "get_lists_posts",
             "get_lists_members",
             "get_users_owned_lists",
@@ -893,11 +894,14 @@ def test_an_unknown_that_exists_is_not_written(recorder: ModuleType) -> None:
         assert "names a List" in recorder.unknown_answered(
             wrapper, loaded(wrapper, "xdevelopers_list_ten")
         )
-    nobody = loaded("get_lists_posts", "unknown_id")
-    assert recorder.unknown_answered("get_lists_by_id", nobody) is None
-    assert "names a List" in recorder.unknown_answered(
-        "get_lists_by_id", with_body(nobody, {"data": {"id": "1", "name": "Made-up List"}})
+    assert (
+        recorder.unknown_answered("get_lists_by_id", loaded("get_lists_by_id", "unknown_id"))
+        is None
     )
+    assert "names a List" in recorder.unknown_answered(
+        "get_lists_by_id", loaded("get_lists_by_id", "xdevelopers_list")
+    )
+    nobody = loaded("get_lists_posts", "unknown_id")
     for wrapper in ("get_users_owned_lists", "get_users_followed_lists"):
         assert recorder.unknown_answered(wrapper, nobody) is None
         assert "owns or follows Lists" in recorder.unknown_answered(

@@ -1,19 +1,21 @@
 """Live smoke tests, one per task, skipped unless XIPPIOS_LIVE_TESTS=1 (conventions §10).
 
 Each test calls its task once, one request, and fails on an empty page. A run on
-``workflow_dispatch`` or a local one sends all twelve and spends X credits, at the prices of
+``workflow_dispatch`` or a local one sends all fourteen and spends X credits, at the prices of
 ``docs/upstream/pages/pricing.md`` in the snapshot that ``FETCHED.md`` dates, together at most
-about 0.135 USD: one user by username (0.010) and one by its id (0.010), five posts of
-@XDevelopers' at most (0.025), one post by its id (0.005), a recent search of ten posts at most
-(0.050), one full-archive count (0.010), one recent count (0.005), one List that @XDevelopers owns
-(0.005), one post of a List (0.005), one member of the List, counted as a user (0.010), and the
-usage and the credit balance (no price).
+about 0.190 USD: one user by username (0.010) and one by its id (0.010), five posts of
+@XDevelopers' at most (0.025), one post by its id (0.005), a recent search and an archive search
+of ten posts at most each (0.050 and 0.050), one full-archive count (0.010), one recent count
+(0.005), one List that @XDevelopers owns (0.005), one List by its id (0.005), one post of a List
+(0.005), one member of the List, counted as a user (0.010), and the usage and the credit balance
+(no price).
 
 The nightly run (``GITHUB_EVENT_NAME`` ``schedule``) sends three requests: the test of one of the
-ten tasks that X bills, ``tonight``'s, whose turn comes by the day's number, so that each of them
-runs once in ten nights, 0.005 to 0.050 USD, and those of the two for which X's pricing page states
-no price, ``UNPRICED``; the nine others skip there (``skip_unless_its_turn``), as ADR-0001's
-decision 2 has it since its amendment of 2026-12-04 (https://github.com/xippios/sdk-x/issues/30).
+twelve tasks that X bills, ``tonight``'s, whose turn comes by the day's number, so that each of
+them runs once in twelve nights, 0.005 to 0.050 USD, and those of the two for which X's pricing
+page states no price, ``UNPRICED``; the eleven others skip there (``skip_unless_its_turn``), as
+ADR-0001's decision 2 has it since its amendment of 2026-12-04
+(https://github.com/xippios/sdk-x/issues/30).
 After a run, xippios-core's testing plugin prints the requests it sent in one line, ``requests sent
 by the live run: <n>``: in the log of ``live.yml``, that line is the count a release cites
 (``/release-prep``). The tests assert shapes and counts, never a payload, which ``--tb=short``
@@ -122,6 +124,19 @@ def test_search_recent_posts() -> None:
     assert {post.author_id for post in posts} <= {USDA, FAO, XDEVELOPERS}
 
 
+def test_search_all_posts() -> None:
+    """@USDA's posts of November 2026, which the recent search no longer reaches, ten at most, about
+    0.050 USD: at least one, each by @USDA and of that month."""
+    start, end = datetime(2026, 11, 1, tzinfo=UTC), datetime(2026, 12, 1, tzinfo=UTC)
+    result = tasks.search_all_posts("from:USDA", start_time=start, end_time=end)
+    assert result.meta.endpoint == "searchPostsAll"
+    assert result.data.meta is not None
+    posts = result.data.data or []
+    assert 1 <= len(posts) <= 10
+    assert {post.author_id for post in posts} == {USDA}
+    assert all(post.created_at is not None and start <= post.created_at <= end for post in posts)
+
+
 def test_count_posts() -> None:
     """Hourly buckets, upstream's default, about 0.010 USD: none longer than an hour (the newest
     can end early), their sum the page's total."""
@@ -156,6 +171,15 @@ def test_get_user_owned_lists() -> None:
     assert result.meta.endpoint == "getUsersOwnedLists"
     assert len(result.data.data or []) == 1
     assert all(item.name is not None for item in result.data.data or [])
+
+
+def test_get_list() -> None:
+    """One List of @XDevelopers' by its id, about 0.005 USD."""
+    result = tasks.get_list(LIST_ID)
+    assert result.meta.endpoint == "getListsById"
+    assert result.data.data is not None
+    assert result.data.data.id == LIST_ID
+    assert result.data.data.name is not None
 
 
 def test_get_list_posts() -> None:

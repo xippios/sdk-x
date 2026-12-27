@@ -1318,9 +1318,9 @@ def test_every_list_and_every_paging_token_is_held() -> None:
     """The two tests above read the arguments from the signatures: 38 lists of the wrappers, the
     two of ``get_users`` and of ``get_users_by_ids``, the one of ``get_posts`` and the ``exclude``
     of ``get_user_posts``, and the tokens of the nine wrappers that page, four of them under two
-    names, and of the seven tasks that page."""
+    names, and of the eight tasks that page."""
     assert len(LISTS) == 44
-    assert len(TOKENS) == 20
+    assert len(TOKENS) == 21
 
 
 def test_instant_is_rfc3339_in_utc() -> None:
