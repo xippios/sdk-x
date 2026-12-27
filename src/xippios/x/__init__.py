@@ -9,6 +9,7 @@ wrappers are ``xippios.x.api``.
 from xippios.x._version import __version__
 from xippios.x.models import (
     Exclude,
+    GetListsByIdResponse,
     GetListsMembersResponse,
     GetListsPostsResponse,
     GetPostsByIdsResponse,
@@ -25,6 +26,7 @@ from xippios.x.models import (
     List,
     Post,
     Problem,
+    SearchPostsAllResponse,
     SearchPostsRecentResponse,
     SortOrder,
     Usage,
@@ -47,6 +49,7 @@ from xippios.x.tasks import (
 
 __all__ = [
     "Exclude",
+    "GetListsByIdResponse",
     "GetListsMembersResponse",
     "GetListsPostsResponse",
     "GetPostsByIdsResponse",
@@ -63,6 +66,7 @@ __all__ = [
     "List",
     "Post",
     "Problem",
+    "SearchPostsAllResponse",
     "SearchPostsRecentResponse",
     "SortOrder",
     "Usage",

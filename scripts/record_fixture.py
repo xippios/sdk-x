@@ -5,11 +5,12 @@ Run from the clone or a worktree, the key in the environment through direnv::
     direnv exec . uv run scripts/record_fixture.py <wrapper> <case> key=value ...
     uv run scripts/record_fixture.py get_users_by_usernames wrong_key usernames=FAO --wrong-key
 
-``<wrapper>`` is one of the thirteen endpoint wrappers (``WRAPPERS``); the fixture lands at
+``<wrapper>`` is one of the fifteen endpoint wrappers (``WRAPPERS``); the fixture lands at
 ``tests/fixtures/<wrapper>/<case>.json`` and is never overwritten. ``key=value`` pairs are
 the query parameters under the names the wire takes (``user.fields``, ``expansions``),
 sent in the order given; ``id`` of ``get_users_posts``, ``get_users_owned_lists``,
-``get_users_followed_lists``, ``get_lists_posts`` and ``get_lists_members`` fills the path.
+``get_users_followed_lists``, ``get_lists_by_id``, ``get_lists_posts`` and
+``get_lists_members`` fills the path.
 ``--wrong-key`` sends ``Bearer not-a-valid-key`` instead of the key, to record the 401, which
 bills nothing. A case named ``rate_limited`` is X's 429 and nothing else (``STATUS_OF_CASE``): an
 answer of another status is refused after the request, nothing written, and the refusal gives its
@@ -29,7 +30,7 @@ counted as posts and users, 0.010 USD a ``GET /2/tweets/counts/all`` request and
 ``GET /2/tweets/counts/recent`` request; ``GET /2/usage/tweets`` and ``GET /2/usage/credits``
 have no price on the page; a 4xx bills nothing, and a resource read earlier in the same UTC day
 is not billed again. A page sent without ``max_results`` is counted at the OpenAPI document's
-default, 10 posts of the recent search, 100 posts or members of a List and 100 Lists of a user,
+default, 10 posts of either search, 100 posts or members of a List and 100 Lists of a user,
 and a user's posts, for which the document states no default, at its maximum, 100
 (https://github.com/xippios/sdk-x/issues/72). Core sends a
 recording's request once, so a 5xx spends no second one.
@@ -57,20 +58,20 @@ its usernames, ids and query, and refuses before any request one that names anot
 - ``get_posts_counts_all`` and ``get_posts_counts_recent``: ``query`` names one of the
   three with ``from:`` and no other account (``from:``, ``to:``, ``retweets_of:`` or
   ``@``). A count carries no X Content, only numbers.
-- ``search_posts_recent``: ``query`` is ``from:<one of the three>``, alone or followed by
-  ``-is:retweet``, ``-is:reply`` or both, operators in lower case, and nothing else: a
-  search returns the posts it matches, so a query that admitted any other term (``OR``,
-  a keyword, ``lang:``) could bring other accounts' posts. Parentheses are not read:
+- ``search_posts_recent`` and ``search_posts_all``: ``query`` is ``from:<one of the three>``,
+  alone or followed by ``-is:retweet``, ``-is:reply`` or both, operators in lower case, and
+  nothing else: a search returns the posts it matches, so a query that admitted any other
+  term (``OR``, a keyword, ``lang:``) could bring other accounts' posts. Parentheses are not read:
   terms joined by AND alone narrow ``from:`` however they are grouped, and an unbalanced
   one is the case for X's HTTP 400. Or ``query`` is ``conversation_id:<id>`` alone, the id
   a post of the three as the recorded fixtures give them (as for ``get_posts_by_ids``):
   the conversation a post of theirs started, whose replies, other accounts' among them,
   are recorded as the List's are, every text rewritten, ids, times and metrics as sent
   (https://github.com/xippios/sdk-x/pull/8).
-- ``get_lists_posts`` and ``get_lists_members``: ``id`` is one of ``LISTS``, Lists owned
-  by one of the three, as ``GET /2/users/{id}/owned_lists`` gave them.
+- ``get_lists_by_id``, ``get_lists_posts`` and ``get_lists_members``: ``id`` is one of
+  ``LISTS``, Lists owned by one of the three, as ``GET /2/users/{id}/owned_lists`` gave them.
   ``--unknown`` admits one other List id, for the not-found case; the answer is refused if
-  it returns posts or users.
+  it returns the List, posts or users.
 - ``get_usage``: no guard; its answer holds the project's usage numbers and ids, no X
   Content.
 - ``get_usage_credits``: no guard and no parameter; its answer holds the balance, whose figures
@@ -405,6 +406,27 @@ WRAPPERS = {
             }
         ),
     ),
+    "search_posts_all": Operation(
+        "searchPostsAll",
+        "/tweets/search/all",
+        frozenset(
+            {
+                "query",
+                "max_results",
+                "next_token",
+                "pagination_token",
+                "start_time",
+                "end_time",
+                "since_id",
+                "until_id",
+                "sort_order",
+                "post.fields",
+                "tweet.fields",
+                "expansions",
+                "user.fields",
+            }
+        ),
+    ),
     "get_posts_counts_recent": Operation(
         "getPostsCountsRecent",
         "/tweets/counts/recent",
@@ -420,6 +442,11 @@ WRAPPERS = {
                 "granularity",
             }
         ),
+    ),
+    "get_lists_by_id": Operation(
+        "getListsById",
+        "/lists/{id}",
+        frozenset({"id", "list.fields", "expansions", "user.fields"}),
     ),
     "get_lists_posts": Operation(
         "getListsPosts",
@@ -473,8 +500,9 @@ WRAPPERS = {
     ),
     "get_usage_credits": Operation("getUsageCredits", "/usage/credits", frozenset()),
 }
-"""The thirteen wrappers the recorder serves; any other is refused."""
-_LIST_WRAPPERS = ("get_lists_posts", "get_lists_members")
+"""The fifteen wrappers the recorder serves; any other is refused."""
+_SEARCH_WRAPPERS = ("search_posts_recent", "search_posts_all")
+_LIST_WRAPPERS = ("get_lists_by_id", "get_lists_posts", "get_lists_members")
 _USER_LISTS_WRAPPERS = ("get_users_owned_lists", "get_users_followed_lists")
 
 
@@ -585,7 +613,7 @@ def refusal(wrapper: str, params: dict[str, str], *, unknown: bool) -> str | Non
     """Why the request must not be sent, else ``None`` (the three accounts, the names)."""
     operation = WRAPPERS.get(wrapper)
     if operation is None:
-        return f"{wrapper!r} is not one of the thirteen wrappers ({', '.join(WRAPPERS)})"
+        return f"{wrapper!r} is not one of the fifteen wrappers ({', '.join(WRAPPERS)})"
     stray = sorted(set(params) - operation.params)
     if stray:
         taken = ", ".join(sorted(operation.params))
@@ -638,7 +666,7 @@ def refusal(wrapper: str, params: dict[str, str], *, unknown: bool) -> str | Non
         froms = {name.lower() for operator, name in operands if operator.lower() == "from"}
         if not froms or not named <= _ACCOUNTS:
             return f"query names one of {', '.join(ACCOUNTS)} with from: and no other account"
-    if wrapper == "search_posts_recent" and not search_query_admitted(params.get("query", "")):
+    if wrapper in _SEARCH_WRAPPERS and not search_query_admitted(params.get("query", "")):
         return (
             f"query is from:<one of {', '.join(ACCOUNTS)}>, alone or with -is:retweet and "
             "-is:reply, or conversation_id:<a post of theirs in the recorded fixtures>, and "
@@ -668,6 +696,8 @@ def estimate(wrapper: str, params: dict[str, str], *, wrong_key: bool) -> tuple[
         return PRICE_COUNTS_ALL, []
     if wrapper == "get_posts_counts_recent":
         return PRICE_COUNTS_RECENT, []
+    if wrapper == "get_lists_by_id":
+        return PRICE_LIST, []
     expansions = set(_csv(params.get("expansions")))
     uncounted: list[str] = []
     if wrapper in _USER_LISTS_WRAPPERS:
@@ -903,7 +933,7 @@ def unknown_answered(wrapper: str, fixture: Fixture) -> str | None:
     if wrapper == "get_users_posts" and data:
         return "the unknown id has posts"
     if wrapper in _LIST_WRAPPERS and data:
-        return "the unknown List id names a List with posts or members"
+        return "the unknown List id names a List that X has"
     return None
 
 

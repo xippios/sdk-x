@@ -15,14 +15,14 @@ src/xippios/x/
                    waits that classify gives where X's answer states none, RATE_LIMIT_WINDOW and
                    BILLING_CYCLE; the client sends each request once and keeps no cache
   models.py        the OpenAPI document's User, Post, List, Expansions, Problem, Usage, the answers
-                   of the thirteen operations and their parts, each field under the document's name
+                   of the fifteen operations and their parts, each field under the document's name
                    and read in the guides' spelling too; and fourteen enumerations written by hand
                    from the document, the values of the parameters and of four schemas
   api/             one module per operation, named after its operationId: get_users_by_usernames,
                    get_users_by_ids, get_posts_by_ids, get_users_posts, get_posts_counts_all,
-                   search_posts_recent, get_posts_counts_recent, get_users_owned_lists,
-                   get_users_followed_lists, get_lists_posts, get_lists_members, get_usage and
-                   get_usage_credits;
+                   search_posts_recent, search_posts_all, get_posts_counts_recent,
+                   get_users_owned_lists, get_users_followed_lists, get_lists_by_id,
+                   get_lists_posts, get_lists_members, get_usage and get_usage_credits;
                    _query, which turns an argument into the text that X takes and refuses one
                    outside the document's bounds
   tasks.py         also the fields that the tasks ask for, USER_FIELDS, MEMBER_FIELDS,
@@ -39,7 +39,7 @@ scripts/
 tests/
   fixtures/        recorded exchanges, <wrapper>/<case>.json, X Content rewritten, never
                    hand-written
-  test_api.py      the thirteen wrappers over their recordings, the refusals of their arguments,
+  test_api.py      the fifteen wrappers over their recordings, the refusals of their arguments,
                    and the enumerations and the models of models.py against the OpenAPI document
   test_client.py   classify over the recorded refusals, and over answers that a test builds
                    where X's documentation states one that no recording holds; the one attempt
