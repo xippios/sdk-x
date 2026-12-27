@@ -27,8 +27,9 @@ src/xippios/x/
                    outside the document's bounds
   tasks.py         also the fields that the tasks ask for, USER_FIELDS, MEMBER_FIELDS,
                    USER_EXPANSIONS, POST_FIELDS, USAGE_FIELDS and LIST_FIELDS, and the longest
-                   queries that they send, SEARCH_QUERY_LIMIT, COUNTS_QUERY_LIMIT and
-                   RECENT_COUNTS_QUERY_LIMIT
+                   queries that they send, SEARCH_QUERY_LIMIT, ARCHIVE_SEARCH_QUERY_LIMIT,
+                   COUNTS_QUERY_LIMIT and RECENT_COUNTS_QUERY_LIMIT, and the largest page of the
+                   archive search, ARCHIVE_SEARCH_PAGE_LIMIT
 scripts/
   reach_rate_limit.py  uses up X's limit of the credit balance, thirty requests at most, so that
                    the recorder's next request is answered with a 429

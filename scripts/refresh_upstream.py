@@ -11,7 +11,7 @@ attribution and two hooks:
 
 - ``pages/*.md``: the pages on pricing, usage and billing, the usage endpoint, rate limits,
   response codes and errors, fields, pagination, post counts, the search operators (the
-  query syntax of recent search and of the post counts), and OAuth 2.0 with app-only
+  query syntax of both searches and of the post counts), and OAuth 2.0 with app-only
   Bearer Token authentication; ``terms/developer-agreement.md`` and
   ``terms/developer-policy.md``, the X Developer Agreement and the X Developer Policy, the
   terms that bind the X API and X Content. Each is the Markdown form, byte for byte, and

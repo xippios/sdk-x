@@ -6,8 +6,12 @@ Reference: ``docs/upstream/openapi/openapi.json``, ``paths./2/lists/{id}.get``: 
 ``includes``; the answer ``GetListsByIdResponse``: ``data`` (one ``List``), ``includes`` and
 ``errors``.
 
-Price: 0.005 USD a List returned, List: Read (``pages/pricing.md``). Limit: 75 requests in 15
-minutes for an app (``pages/rate-limits.md``).
+With every ``list.fields`` value and no expansion the List comes without its ``owner_id``
+(``docs/upstream/OBSERVED.md``, "The Lists of a user come without their owner"). A List id X does
+not find is answered with HTTP 200, a ``resource-not-found`` problem in ``errors`` and no ``data``
+(``docs/upstream/OBSERVED.md``, "An unknown id in the path is a 200 without data"), which the
+wrapper returns as X sent it. Price: 0.005 USD a List returned, List: Read (``pages/pricing.md``).
+Limit: 75 requests in 15 minutes for an app (``pages/rate-limits.md``).
 """
 
 import re

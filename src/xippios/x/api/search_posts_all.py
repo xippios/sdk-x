@@ -13,8 +13,12 @@ may be provided." The answer ``SearchPostsAllResponse``: ``data``, ``includes``,
 The document's ``media.fields``, ``poll.fields`` and ``place.fields`` are not wrapped: no task
 needs them yet, and their objects stay as sent in ``includes``. Paging is the caller's.
 
-Price: 0.005 USD a Post returned (``pages/pricing.md``, Posts: Read). Limit: one request a second
-and 300 in 15 minutes for an app (``pages/rate-limits.md``).
+Newest first without ``sort_order`` (``pages/pagination.md``), ``meta.newest_id`` and
+``meta.oldest_id`` the first and the last of ``data``. A query X cannot parse is answered with HTTP
+400 and its parser's words, ``InvalidRequestError`` (``docs/upstream/OBSERVED.md``, "A refused
+parameter is explained in errors and not in the detail"). Price: 0.005 USD a Post returned
+(``pages/pricing.md``, Posts: Read). Limit: one request a second and 300 in 15 minutes for an app
+(``pages/rate-limits.md``).
 """
 
 import re

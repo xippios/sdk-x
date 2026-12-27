@@ -2,7 +2,7 @@
 
 Upstream: X API v2. Each task returns ``Result[T]``, ``T`` the page X answers with, whose
 models are re-exported too, with the enums of the tasks' arguments, ``Granularity`` of the
-counts, ``Exclude`` of a user's posts and ``SortOrder`` of the recent search; the endpoint
+counts, ``Exclude`` of a user's posts and ``SortOrder`` of the two searches; the endpoint
 wrappers are ``xippios.x.api``.
 """
 
@@ -35,6 +35,7 @@ from xippios.x.models import (
 from xippios.x.tasks import (
     count_posts,
     count_recent_posts,
+    get_list,
     get_list_members,
     get_list_posts,
     get_posts,
@@ -44,6 +45,7 @@ from xippios.x.tasks import (
     get_user_posts,
     get_users,
     get_users_by_ids,
+    search_all_posts,
     search_recent_posts,
 )
 
@@ -74,6 +76,7 @@ __all__ = [
     "__version__",
     "count_posts",
     "count_recent_posts",
+    "get_list",
     "get_list_members",
     "get_list_posts",
     "get_posts",
@@ -83,5 +86,6 @@ __all__ = [
     "get_user_posts",
     "get_users",
     "get_users_by_ids",
+    "search_all_posts",
     "search_recent_posts",
 ]

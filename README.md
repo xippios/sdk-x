@@ -8,22 +8,25 @@ retrieved_at, request).
 
 ## Scope
 
-Of X API v2 the package wraps thirteen reads, with the app's Bearer Token, in four groups of its
+Of X API v2 the package wraps fifteen reads, with the app's Bearer Token, in four groups of its
 OpenAPI document (`docs/upstream/`): Users, Posts, Lists and Usage. Each but one has a task:
-users by username and by id, a user's posts, posts by id, the recent search, the post counts
-over the archive and over the last seven days, the Lists that a user owns, a List's posts and
-its members, the project's usage and the credit balance. A documented choice that a caller of
-a task cannot make stands here with its public issue:
+users by username and by id, a user's posts, posts by id, the search of the last seven days and
+that of the full archive, the post counts over both, the Lists that a user owns, a List by its
+id, a List's posts and its members, the project's usage and the credit balance. A documented
+choice that a caller of a task cannot make stands here with its public issue:
 
 - The fields and the expansions of an answer. The tasks fix `user.fields`, `post.fields`,
   `list.fields` and `usage.fields`; `get_users` and `get_users_by_ids` take the one expansion
   `most_recent_post_id`, and no other task takes `expansions`, a List's `owner_id` among
   them; `media.fields`, `poll.fields`, `place.fields` and the counts'
-  `search_count.fields` are never sent. `pagination_token` of the search and the counts, X's
+  `search_count.fields` are never sent. `pagination_token` of the searches and the counts, X's
   second name for their `next_token`, is left out with them
   (https://github.com/xippios/sdk-x/issues/62).
 - The `url` of a List's members, other accounts, which `get_list_members` does not ask for
   (https://github.com/xippios/sdk-x/issues/62).
+- A page of 101 to 500 posts of the archive search, which X takes: `search_all_posts` asks for
+  10 to 100, so that one call returns 100 posts at most, as every post task does
+  (https://github.com/xippios/sdk-x/issues/117).
 - The Lists that a user follows, the one read without a task: its wrapper
   `get_users_followed_lists` stands, but X answered the recorded request with HTTP 403,
   `client-not-enrolled`, at the app's level of access
@@ -31,9 +34,9 @@ a task cannot make stands here with its public issue:
 
 The package leaves out these reads of the four groups, and all of the other groups:
 
-- the search of the whole archive (https://github.com/xippios/sdk-x/issues/39);
-- a single user, a single post and a List by id, and a single user by username
-  (https://github.com/xippios/sdk-x/issues/40);
+- a single user by id or by username and a single post by id: `get_users_by_ids`, `get_users`
+  and `get_posts` take a list of one and return the same object
+  (https://github.com/xippios/sdk-x/issues/109);
 - the search of users, the mentions, followers, followed users, affiliates and List
   memberships of a user, the quotes and reposts of a post and the followers of a List
   (https://github.com/xippios/sdk-x/issues/41);
@@ -43,7 +46,8 @@ The package leaves out these reads of the four groups, and all of the other grou
 What the package adds is the check of a call before its request, the pace of one request a
 second and errors that say what X refused. It writes no query, ranks and stores no post and
 collects no pages: a conversation is the caller's own
-`search_recent_posts("conversation_id:<id>")`.
+`search_recent_posts("conversation_id:<id>")`, and one older than seven days the same query of
+`search_all_posts`.
 
 ## Install
 
@@ -84,15 +88,15 @@ wait before the next call.
 `get_users` returns the users found in `data` and a problem in `errors` for each username that
 X does not find, also where it finds none, `get_users_by_ids` likewise for each user id, and
 `get_posts` the posts found and a problem for each id that it does not find; `get_user_posts`,
-`get_user_owned_lists`, `get_list_posts` and `get_list_members` raise `NotFoundError` for a
-user or a List that X lacks. `get_user_posts` and `get_list_posts` raise `AuthError` with X's
-words for a user or a List whose posts X withholds, a protected user or a private List say. A
-call that the package refuses before its request raises `InvalidRequestError`, whose text ends
-with `Nothing was sent.`.
+`get_user_owned_lists`, `get_list`, `get_list_posts` and `get_list_members` raise
+`NotFoundError` for a user or a List that X lacks. `get_user_posts` and `get_list_posts` raise
+`AuthError` with X's words for a user or a List whose posts X withholds, a protected user or a
+private List say. A call that the package refuses before its request raises
+`InvalidRequestError`, whose text ends with `Nothing was sent.`.
 `meta.published_at` and `meta.vintage` stay empty: X states no release time and no release
 identifier for a page, and each post carries its own `created_at`.
 
-The thirteen wrappers of `xippios.x.api` are async and return core's `Answer`: X's page in
+The fifteen wrappers of `xippios.x.api` are async and return core's `Answer`: X's page in
 `payload` and the time at which the client got it in `retrieved_at`, which a task gives as
 `meta.retrieved_at`.
 
@@ -135,9 +139,11 @@ exactly tasks.__all__, and tasks_write.__all__ where the package has write tasks
 | `GET /2/users/{id}/tweets` (`getUsersPosts`) | `get_user_posts(id, max_results, pagination_token, start_time, end_time, since_id, until_id, exclude)` | `x_get_user_posts` | alpha; 0.005 USD a post |
 | `GET /2/tweets` (`getPostsByIds`) | `get_posts(ids)` | `x_get_posts` | alpha; 0.005 USD a post |
 | `GET /2/tweets/search/recent` (`searchPostsRecent`) | `search_recent_posts(query, max_results, next_token, start_time, end_time, since_id, until_id, sort_order)` | `x_search_recent_posts` | alpha; 0.005 USD a post; query of 512 characters at most |
+| `GET /2/tweets/search/all` (`searchPostsAll`) | `search_all_posts(query, max_results, next_token, start_time, end_time, since_id, until_id, sort_order)` | `x_search_all_posts` | alpha; 0.005 USD a post; query of 1,024 characters at most |
 | `GET /2/tweets/counts/all` (`getPostsCountsAll`) | `count_posts(query, granularity, next_token, start_time, end_time, since_id, until_id)` | `x_count_posts` | alpha; 0.010 USD a request; query of 1,024 characters at most |
 | `GET /2/tweets/counts/recent` (`getPostsCountsRecent`) | `count_recent_posts(query, granularity, next_token, start_time, end_time, since_id, until_id)` | `x_count_recent_posts` | alpha; 0.005 USD a request; query of 512 characters at most |
 | `GET /2/users/{id}/owned_lists` (`getUsersOwnedLists`) | `get_user_owned_lists(id, max_results, pagination_token)` | `x_get_user_owned_lists` | alpha; 0.005 USD a List |
+| `GET /2/lists/{id}` (`getListsById`) | `get_list(id)` | `x_get_list` | alpha; 0.005 USD a List |
 | `GET /2/lists/{id}/tweets` (`getListsPosts`) | `get_list_posts(id, max_results, pagination_token)` | `x_get_list_posts` | alpha; 0.005 USD a post |
 | `GET /2/lists/{id}/members` (`getListsMembers`) | `get_list_members(id, max_results, pagination_token)` | `x_get_list_members` | alpha; 0.010 USD a member, counted as a user |
 | `GET /2/usage/tweets` (`getUsage`) | `get_usage(days)` | `x_get_usage` | alpha; no price stated |
@@ -145,7 +151,7 @@ exactly tasks.__all__, and tasks_write.__all__ where the package has write tasks
 
 Prices are those of X's pricing page in the snapshot that `docs/upstream/FETCHED.md` dates
 (`docs/upstream/pages/pricing.md`); a post or user read again the same UTC day is not billed
-again, a counts request always is. A List of a user is billed as List: Read. The page does not
+again, a counts request always is. A List itself is billed as List: Read. The page does not
 say how a List's posts and members are billed, so they are counted as posts and users, the upper
 bound.
 
@@ -180,9 +186,9 @@ since it pushes the tag with the job's token; every other checkout sets
 its public log holds neither a failing test's arguments nor the values an assertion compared.
 It runs every night at 01:24 UTC and on demand, never on a pull request.
 Each test fails on an empty page. The nightly run spends one billable call, the test whose turn
-it is by the day's number, so that each of the ten tasks that X bills runs once in ten nights,
-and reads the usage and the credit balance, for which X's pricing page states no price; the nine
-other tests skip there, and every test runs on demand.
+it is by the day's number, so that each of the twelve tasks that X bills runs once in twelve
+nights, and reads the usage and the credit balance, for which X's pricing page states no price;
+the eleven other tests skip there, and every test runs on demand.
 Its pytest step alone is handed `XIPPIOS_LIVE_TESTS` and, each from the secret of the same
 name, `X_API_KEY`, so the checkout, setup-uv and `uv sync` see none.
 A variable `WORKFLOW_LIVE` of `off`, the repository's over the organization's, switches it off.
