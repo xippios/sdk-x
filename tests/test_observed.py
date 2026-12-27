@@ -20,12 +20,13 @@ PACKAGE_TEXT = [
     ROOT / "README.md",
     ROOT / "CLAUDE.md",
     ROOT / "docs" / "layout.md",
+    ROOT / "scripts" / "reach_rate_limit.py",
     ROOT / "scripts" / "record_fixture.py",
     ROOT / "scripts" / "refresh_upstream.py",
     *sorted((ROOT / "src").rglob("*.py")),
 ]
-"""The package's own text: its README, ``CLAUDE.md``, its layout, the recorder and the snapshot
-script, and the modules."""
+"""The package's own text: its README, ``CLAUDE.md``, its layout, the script that reaches a rate
+limit, the recorder and the snapshot script, and the modules."""
 DATE = re.compile(r"\b20\d\d-\d\d-\d\d\b")
 DATES_NO_ANSWER = re.compile(
     r"""[`"']20\d\d-\d\d-\d\d"""
@@ -76,7 +77,13 @@ def test_each_note_that_the_code_cites_exists() -> None:
     }
     headings = {heading for found in cited.values() for heading in found}
     assert headings - set(notes()) == set()
-    for name in ("models.py", "_client.py", "tasks.py", "get_users_by_usernames.py"):
+    for name in (
+        "models.py",
+        "_client.py",
+        "tasks.py",
+        "get_users_by_usernames.py",
+        "reach_rate_limit.py",
+    ):
         assert cited[name], name
 
 

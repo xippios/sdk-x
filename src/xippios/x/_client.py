@@ -164,7 +164,9 @@ def classify(response: httpx.Response) -> XippiosError | None:
     - A 429, or a ``rate-limit-exceeded`` problem at any 4xx: ``RateLimitError`` with
       ``retry_after`` the seconds until the limit resets, which can be one of 15 minutes or of
       24 hours: X's ``retry-after``, else the latest reset of the limits that are spent, else
-      ``RATE_LIMIT_WINDOW`` (900 s). The client waits none of it out: the error reaches the
+      ``RATE_LIMIT_WINDOW`` (900 s). The status is read beside the type, since X sends the
+      generic one, ``about:blank`` (``docs/upstream/OBSERVED.md``, "A spent window is refused
+      with a 429 of the generic type"). The client waits none of it out: the error reaches the
       caller, who knows when to ask again (sdk-core ADR-0033).
     - A 400, or an ``invalid-request`` problem at any 4xx: ``InvalidRequestError`` with
       upstream's words, since the caller has to change the request (sdk-core ADR-0007).

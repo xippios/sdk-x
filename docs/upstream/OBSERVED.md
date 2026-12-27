@@ -254,6 +254,23 @@ Probe: 2026-12-04, `GET /2/usage/credits`, then `GET /2/users/{id}/followed_list
 later; samples `tests/fixtures/get_usage_credits/balance.json` and
 `tests/fixtures/get_users_followed_lists/xdevelopers_five.json`.
 
+### A spent window is refused with a 429 of the generic type
+
+X answered 30 requests of `GET /2/usage/credits` with HTTP 200, `x-rate-limit-remaining` falling
+from 29 to 0, and refused the 31st with HTTP 429. All 31 answers gave the same `x-rate-limit-reset`,
+so the window is fixed and does not move on with each request. The body has the fields of the
+example on the page on rate limits, with the `limit_scope` `app` and the `limit_window` `15m`, and
+its type is `about:blank`, as in that example. The page on errors lists the type
+`rate-limit-exceeded` for an exceeded rate limit, which this refusal does not carry, so its status
+tells the rate limit and its type does not. The header `retry-after`, 868, is the `retry_after` of
+the body and the seconds from the answer's `date` to the reset.
+
+Probe: 2026-12-27, `GET /2/usage/credits` 31 times, 30 by `scripts/reach_rate_limit.py` at one
+request a second and the last by `scripts/record_fixture.py`; sample
+`tests/fixtures/get_usage_credits/rate_limited.json`, the last, answered at 11:03:38 UTC. The status
+and the headers of the 30 before it are those that the script printed, and none of those answers was
+kept.
+
 ## The documentation
 
 ### The scope lists of the OpenAPI document come in a new order on each request

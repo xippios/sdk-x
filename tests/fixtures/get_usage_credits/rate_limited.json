@@ -1,0 +1,113 @@
+{
+  "recorded_at": "2026-12-27T11:03:37.638062Z",
+  "request": {
+    "body": null,
+    "body_base64": false,
+    "content_type": null,
+    "method": "GET",
+    "url": "https://api.x.com/2/usage/credits"
+  },
+  "response": {
+    "body": "{\"detail\":\"Rate limit exceeded: the per-app limit of 30 requests per 15 minutes for this endpoint has been reached (0 requests remaining). Resets at 2026-12-27T11:18:06Z (in 868 seconds).\",\"limit\":30,\"limit_scope\":\"app\",\"limit_window\":\"15m\",\"remaining\":0,\"reset\":1798370286,\"retry_after\":868,\"status\":429,\"title\":\"Too Many Requests\",\"type\":\"about:blank\"}",
+    "body_base64": false,
+    "headers": [
+      [
+        "date",
+        "Sun, 27 Dec 2026 11:03:38 GMT"
+      ],
+      [
+        "content-type",
+        "application/problem+json"
+      ],
+      [
+        "perf",
+        "7402827104"
+      ],
+      [
+        "server",
+        "cloudflare envoy"
+      ],
+      [
+        "set-cookie",
+        "REDACTED"
+      ],
+      [
+        "set-cookie",
+        "REDACTED"
+      ],
+      [
+        "set-cookie",
+        "REDACTED"
+      ],
+      [
+        "set-cookie",
+        "REDACTED"
+      ],
+      [
+        "set-cookie",
+        "REDACTED"
+      ],
+      [
+        "retry-after",
+        "868"
+      ],
+      [
+        "cache-control",
+        "no-cache, no-store, max-age=0"
+      ],
+      [
+        "x-access-level",
+        "read"
+      ],
+      [
+        "x-frame-options",
+        "SAMEORIGIN"
+      ],
+      [
+        "x-xss-protection",
+        "0"
+      ],
+      [
+        "x-rate-limit-limit",
+        "30"
+      ],
+      [
+        "x-rate-limit-reset",
+        "1798370286"
+      ],
+      [
+        "content-disposition",
+        "attachment; filename=json.json"
+      ],
+      [
+        "x-content-type-options",
+        "nosniff"
+      ],
+      [
+        "x-rate-limit-remaining",
+        "0"
+      ],
+      [
+        "x-response-time",
+        "14"
+      ],
+      [
+        "strict-transport-security",
+        "max-age=631138519; includeSubdomains"
+      ],
+      [
+        "x-served-by",
+        "t4_a"
+      ],
+      [
+        "cf-cache-status",
+        "DYNAMIC"
+      ],
+      [
+        "alt-svc",
+        "h3=\":443\"; ma=86400"
+      ]
+    ],
+    "status": 429
+  }
+}

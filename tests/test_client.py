@@ -1,9 +1,10 @@
 """``classify`` and the one attempt: X's recorded refusals, and the answers no recording holds.
 
-The 401, the four 400s and the unknown ids' 200s are recorded (``tests/fixtures/``): a List
-id X does not find is answered with HTTP 200 and a problem, like a user id, not with a
-404. No 429, no usage cap, no 404 and no 5xx was recorded, since none can be provoked without
-using up a window or the spending limit. Those tests build the answer that
+The 401, the four 400s, the 429 of a spent window of 15 minutes and the unknown ids' 200s are
+recorded (``tests/fixtures/``): a List id X does not find is answered with HTTP 200 and a
+problem, like a user id, not with a 404. No 429 of a limit of 24 hours, no usage cap, no 404
+and no 5xx was recorded, since none can be provoked without using up a day's limit or the
+spending limit. Those tests build the answer that
 ``pages/response-codes-and-errors.md`` and ``pages/rate-limits.md`` document, or change a
 recorded one, and each says which (conventions §10): they test what the source does with it,
 not that X sends it. Last, the client sends each request once.
@@ -11,7 +12,9 @@ not that X sends it. Last, the client sends each request once.
 
 import json
 import time
+from email.utils import parsedate_to_datetime
 from pathlib import Path
+from types import SimpleNamespace
 
 import httpx
 import pytest
@@ -23,9 +26,15 @@ from xippios.core import (
     UpstreamError,
     error_from_response,
 )
-from xippios.core.testing import CLOCK_SLACK, fixture_path, load_fixture, response_from_fixture
+from xippios.core.testing import (
+    CLOCK_SLACK,
+    ReplayFixture,
+    fixture_path,
+    load_fixture,
+    response_from_fixture,
+)
 
-from xippios.x import tasks
+from xippios.x import _client, api, tasks
 from xippios.x._client import (
     BILLING_CYCLE,
     RATE_LIMIT_WINDOW,
@@ -37,7 +46,6 @@ from xippios.x._client import (
 pytestmark = pytest.mark.anyio
 
 FIXTURES = Path(__file__).parent / "fixtures"
-UPSTREAM = Path(__file__).parents[1] / "docs" / "upstream"
 URL = "https://api.x.com/2/users/by?usernames=USDA"
 PROBLEM = "application/problem+json"
 SLACK = CLOCK_SLACK.total_seconds()
@@ -159,30 +167,32 @@ def test_the_problem_type_is_read_on_either_host() -> None:
     assert isinstance(classify(answer(422, body)), InvalidRequestError)
 
 
-def test_a_429_waits_its_retry_after() -> None:
-    """The wait is that of the limit which blocked, where the window of 15 minutes would give
-    another one.
+async def test_the_recorded_429_waits_its_retry_after(replay_fixture: ReplayFixture) -> None:
+    """X's 429 of the spent limit of the credit balance: the wait is the header's, whatever the
+    clock of the host says about the reset, and the request goes once."""
+    route = replay_fixture("get_usage_credits", "rate_limited")
+    with pytest.raises(RateLimitError) as raised:
+        await api.get_usage_credits()
+    assert route.call_count == 1
+    assert raised.value.retry_after == 868.0
+    assert "(HTTP 429 from GET /2/usage/credits): Too Many Requests; " in str(raised.value)
+    assert "the per-app limit of 30 requests per 15 minutes" in str(raised.value)
+    assert str(raised.value).endswith("(in 868 seconds). The limit resets in 868 s.")
 
-    NOT RECORDED: the 429 of ``pages/rate-limits.md``, its body the page's "Example 429
-    response" read from the snapshot, its headers the page's, ``retry-after`` at the body's
-    ``retry_after`` (conventions §10, kind 1).
+
+def test_the_recorded_429_resets_when_its_retry_after_says(monkeypatch: pytest.MonkeyPatch) -> None:
+    """``x-rate-limit-reset`` gives the same wait at the second in which X answered, its ``date``.
+
+    NOT RECORDED: ``get_usage_credits/rate_limited`` without its ``retry-after`` (conventions §10,
+    kind 4).
     """
-    page = (UPSTREAM / "pages" / "rate-limits.md").read_text(encoding="utf-8")
-    body = json.loads(
-        page.partition('title="Example 429 response"')[2].split("```")[0].partition("\n")[2]
-    )
-    reset = str(int(time.time()) + 600)
-    error = classify(
-        answer(
-            429,
-            body,
-            headers={"retry-after": str(body["retry_after"]), "x-rate-limit-reset": reset},
-        )
-    )
+    response = recorded("get_usage_credits", "rate_limited")
+    stated = float(response.headers.pop("retry-after"))
+    answered = parsedate_to_datetime(response.headers["date"]).timestamp()
+    monkeypatch.setattr(_client, "time", SimpleNamespace(time=lambda: answered))
+    error = classify(response)
     assert isinstance(error, RateLimitError)
-    assert error.retry_after == 42.0
-    assert "the per-app limit of 450 requests per 15 minutes" in str(error)
-    assert str(error).endswith("(in 42 seconds). The limit resets in 42 s.")
+    assert error.retry_after == stated == 868.0
 
 
 def test_a_429_of_a_day_waits_the_day_and_not_the_window() -> None:

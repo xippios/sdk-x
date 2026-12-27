@@ -107,13 +107,14 @@ def unrewritten(fixture: Fixture) -> tuple[Fixture, list[str]]:
 
 
 def test_every_recorded_fixture_passes_the_step_unchanged(recorder: ModuleType) -> None:
-    """The 39 recorded fixtures hold placeholders where X sent text, which the step leaves and
-    does not call replaced: core would find each of them and refuse the write."""
+    """The 40 recorded fixtures hold placeholders where X sent text, which the step leaves and
+    does not call replaced: core would find each of them and refuse the write. The one named
+    ``rate_limited`` is a 429, or the step would refuse it."""
     paths = sorted(FIXTURES.glob("*/*.json"))
-    assert len(paths) == 39
+    assert len(paths) == 40
     for path in paths:
         fixture = load_fixture(path)
-        step = recorder.step(path.parent.name, unknown=path.stem == "unknown_id")
+        step = recorder.step(path.parent.name, unknown=path.stem == "unknown_id", case=path.stem)
         rewritten, replaced = step(fixture)
         assert replaced == [], path.stem
         assert fixture_text(rewritten).encode("utf-8") == path.read_bytes(), path.stem
@@ -1133,6 +1134,51 @@ def test_main_records_the_balance_with_invented_figures(
     for figure in ("4.87", "-0.13", "7.77"):
         assert figure not in written, figure
         assert figure not in out, figure
+
+
+def test_main_writes_a_rate_limited_case_from_a_429_alone(
+    recorder: ModuleType,
+    scratch: Path,
+    placeholder_api_key: str,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """A case named ``rate_limited`` promises X's 429, so the balance that X sends where its limit
+    is not spent is refused after the request, and nothing is written. The print gives the status
+    and the limit's headers, which say how far off the limit was, and no figure."""
+    recorded = loaded("get_usage_credits", "balance")
+    with respx.mock(assert_all_called=True) as router:
+        route = router.get(recorded.request.url).mock(return_value=response_from_fixture(recorded))
+        assert recorder.main(["get_usage_credits", "rate_limited"]) == 1
+    assert route.call_count == 1
+    assert not scratch.exists()
+    out = capsys.readouterr().out
+    assert "rate_limited.json, though the request was sent: " in out
+    assert "from HTTP 429 alone, and X answered HTTP 200, x-rate-limit-limit: 30, " in out
+    assert "x-rate-limit-remaining: 29" in out
+    for figure in ("13.75", "12.5", "1.25"):
+        assert figure in recorded.response.body, figure
+        assert figure not in out, figure
+
+
+def test_main_records_a_429_as_sent(
+    recorder: ModuleType,
+    scratch: Path,
+    placeholder_api_key: str,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """The recorded 429 of ``GET /2/usage/credits``, recorded again: it holds no balance and no X
+    Content, so the rewrite leaves its body byte for byte, and its headers stand as sent."""
+    recorded = loaded("get_usage_credits", "rate_limited")
+    with respx.mock(assert_all_called=True) as router:
+        route = router.get(recorded.request.url).mock(return_value=response_from_fixture(recorded))
+        assert recorder.main(["get_usage_credits", "rate_limited"]) == 0
+    assert route.call_count == 1
+    written = load_fixture(scratch / "get_usage_credits" / "rate_limited.json")
+    assert (written.response.status, written.response.body) == (429, recorded.response.body)
+    assert written.response.headers == recorded.response.headers
+    out = capsys.readouterr().out
+    assert "HTTP 429, x-rate-limit-limit: 30, x-rate-limit-remaining: 0, " in out
+    assert "0 values rewritten" in out
 
 
 def test_main_refuses_a_search_beyond_the_three_accounts(
