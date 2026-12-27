@@ -18,18 +18,15 @@ which the wrapper returns as the page. Price: 0.005 USD a Post returned (``pages
 Limit: 900 requests in 15 minutes for an app (``pages/rate-limits.md``).
 """
 
-import re
 from collections.abc import Sequence
 
 from xippios.core import Answer
 
 from xippios.x._client import client
-from xippios.x.api._query import bounded, chosen, matching, text
+from xippios.x.api._query import ID, bounded, chosen, matching, text
 from xippios.x.models import GetListsPostsResponse, PostExpansion, PostField, UserField
 
 __all__ = ["get_lists_posts"]
-
-_LIST_ID = re.compile(r"[0-9]{1,19}")
 
 
 async def get_lists_posts(
@@ -78,7 +75,7 @@ async def get_lists_posts(
         params["expansions"] = chosen("expansions", expansions, PostExpansion)
     if user_fields is not None:
         params["user.fields"] = chosen("user.fields", user_fields, UserField)
-    path = f"/lists/{matching('id', id, _LIST_ID)}/tweets"
+    path = f"/lists/{matching('id', id, ID)}/tweets"
     return await client.get_answer(
         path, params=params, parse=GetListsPostsResponse, endpoint="getListsPosts"
     )

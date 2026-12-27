@@ -8,6 +8,10 @@ the parameter (``minItems``, ``maxItems``, ``pattern``, ``enum``, ``uniqueItems`
 document allows "at most one of" them, or two ids in the wrong order where it says one "must
 be less than" the other, with ``InvalidRequestError`` naming the parameter and saying that
 nothing was sent (conventions §5).
+
+``ID`` and ``USERNAME`` are the ``pattern`` that the document gives every id and every username, and
+the wrappers and ``scripts/record_fixture.py`` import them. ``tests/test_api.py`` holds both to the
+document (https://github.com/xippios/sdk-x/issues/45).
 """
 
 import re
@@ -20,6 +24,8 @@ from xippios.core import InvalidRequestError
 from xippios.x._client import SOURCE
 
 __all__ = [
+    "ID",
+    "USERNAME",
     "at_most_one",
     "bounded",
     "chosen",
@@ -29,6 +35,11 @@ __all__ = [
     "matching",
     "text",
 ]
+
+ID = re.compile(r"[0-9]{1,19}")
+"""The id of a user, a post or a List, ``^[0-9]{1,19}$`` in the document, for ``fullmatch``."""
+USERNAME = re.compile(r"[A-Za-z0-9_]{1,15}")
+"""A username without its @, ``^[A-Za-z0-9_]{1,15}$`` in the document, for ``fullmatch``."""
 
 
 def _refuse(problem: str) -> InvalidRequestError:

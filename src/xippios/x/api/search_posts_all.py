@@ -21,14 +21,13 @@ parameter is explained in errors and not in the detail"). Price: 0.005 USD a Pos
 (``pages/rate-limits.md``).
 """
 
-import re
 from collections.abc import Sequence
 from datetime import datetime
 
 from xippios.core import Answer
 
 from xippios.x._client import client
-from xippios.x.api._query import at_most_one, bounded, chosen, instant, matching, text
+from xippios.x.api._query import ID, at_most_one, bounded, chosen, instant, matching, text
 from xippios.x.models import (
     PostExpansion,
     PostField,
@@ -38,8 +37,6 @@ from xippios.x.models import (
 )
 
 __all__ = ["search_posts_all"]
-
-_POST_ID = re.compile(r"[0-9]{1,19}")
 
 
 async def search_posts_all(
@@ -110,9 +107,9 @@ async def search_posts_all(
     if end_time is not None:
         params["end_time"] = instant("end_time", end_time)
     if since_id is not None:
-        params["since_id"] = matching("since_id", since_id, _POST_ID)
+        params["since_id"] = matching("since_id", since_id, ID)
     if until_id is not None:
-        params["until_id"] = matching("until_id", until_id, _POST_ID)
+        params["until_id"] = matching("until_id", until_id, ID)
     if sort_order is not None:
         params["sort_order"] = chosen("sort_order", [sort_order], SortOrder)
     if post_fields is not None:

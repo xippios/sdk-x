@@ -75,6 +75,7 @@ from xippios.x.models import (
     GetPostsCountsAllResponse,
     GetUsersPostsResponse,
     Granularity,
+    ListField,
     SearchPostsAllResponse,
     SearchPostsRecentResponse,
     SortOrder,
@@ -83,35 +84,13 @@ from xippios.x.models import (
 
 FIXTURES = Path(__file__).parent / "fixtures"
 TEXT = "[text rewritten]"
-POST_FIELDS = [
-    "created_at",
-    "lang",
-    "public_metrics",
-    "conversation_id",
-    "author_id",
-    "in_reply_to_user_id",
-    "referenced_posts",
-    "note_post",
-]
-USER_FIELDS = [
-    "created_at",
-    "description",
-    "location",
-    "protected",
-    "public_metrics",
-    "verified_type",
-    "url",
-]
-MEMBER_FIELDS = [field for field in USER_FIELDS if field != "url"]
-LIST_FIELDS = [
-    "created_at",
-    "description",
-    "follower_count",
-    "id",
-    "member_count",
-    "name",
-    "private",
-]
+POST_FIELDS = [field.value for field in tasks.POST_FIELDS]
+USER_FIELDS = [field.value for field in tasks.USER_FIELDS]
+MEMBER_FIELDS = [field.value for field in tasks.MEMBER_FIELDS]
+LIST_FIELDS = [field.value for field in tasks.LIST_FIELDS]
+USAGE_FIELDS = [field.value for field in tasks.USAGE_FIELDS]
+"""The field sets of the tasks, as ``meta.request`` writes them. The recorded queries hold their
+values: each task's replay compares what it sends with what was recorded."""
 USDA = "61853389"
 XDEVELOPERS = "2244994945"
 FAO = "19649135"
@@ -1419,15 +1398,7 @@ def test_get_user_owned_lists_refuses_before_the_call(
 def test_get_user_owned_lists_asks_for_every_list_field() -> None:
     """A List is billed whatever fields it brings, so the task asks for each that the document
     names (https://github.com/xippios/sdk-x/issues/27)."""
-    assert [str(field) for field in tasks.LIST_FIELDS] == [
-        "created_at",
-        "description",
-        "follower_count",
-        "id",
-        "member_count",
-        "name",
-        "private",
-    ]
+    assert set(tasks.LIST_FIELDS) == set(ListField)
 
 
 # get_list
@@ -1509,14 +1480,7 @@ def test_get_usage(replay_fixture: ReplayFixture) -> None:
     assert_meta(result.meta, "getUsage", before, after)
     assert result.meta.request == {
         "days": 7,
-        "usage.fields": [
-            "cap_reset_day",
-            "daily_client_app_usage",
-            "daily_project_usage",
-            "project_cap",
-            "project_id",
-            "project_usage",
-        ],
+        "usage.fields": USAGE_FIELDS,
     }
     usage = result.data.data
     assert usage is not None

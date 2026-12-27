@@ -14,18 +14,15 @@ wrapper returns as X sent it. Price: 0.005 USD a List returned, List: Read (``pa
 Limit: 75 requests in 15 minutes for an app (``pages/rate-limits.md``).
 """
 
-import re
 from collections.abc import Sequence
 
 from xippios.core import Answer
 
 from xippios.x._client import client
-from xippios.x.api._query import chosen, matching
+from xippios.x.api._query import ID, chosen, matching
 from xippios.x.models import GetListsByIdResponse, ListExpansion, ListField, UserField
 
 __all__ = ["get_lists_by_id"]
-
-_LIST_ID = re.compile(r"[0-9]{1,19}")
 
 
 async def get_lists_by_id(
@@ -64,7 +61,7 @@ async def get_lists_by_id(
         params["expansions"] = chosen("expansions", expansions, ListExpansion)
     if user_fields is not None:
         params["user.fields"] = chosen("user.fields", user_fields, UserField)
-    path = f"/lists/{matching('id', id, _LIST_ID)}"
+    path = f"/lists/{matching('id', id, ID)}"
     return await client.get_answer(
         path, params=params, parse=GetListsByIdResponse, endpoint="getListsById"
     )

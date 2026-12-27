@@ -29,6 +29,7 @@ from decimal import Decimal
 import pytest
 
 from xippios.x import tasks
+from xippios.x._prices import UNPRICED
 
 pytestmark = [pytest.mark.live, pytest.mark.usefixtures("nightly_turn")]
 
@@ -44,12 +45,9 @@ it."""
 LIST_ID = "715919216927322112"
 """A List @XDevelopers owns, the List fixtures' (``scripts/record_fixture.py``, ``LISTS``)."""
 
-UNPRICED = ("get_usage", "get_usage_credits")
-"""The tasks whose request X's pricing page states no price for, whose tests the nightly run
-sends every night."""
 BILLABLE = tuple(task for task in tasks.__all__ if task not in UNPRICED)
 """The tasks whose request X bills, in the order of ``tasks.__all__``: the nightly run sends the
-test of one of them a night, in turn."""
+test of one of them a night, in turn, and those of ``UNPRICED`` every night."""
 
 
 def tonight(day: date) -> str:

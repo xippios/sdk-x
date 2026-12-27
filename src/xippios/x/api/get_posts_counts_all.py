@@ -25,18 +25,15 @@ Price: 0.010 USD a request, every request, since counts are not deduplicated
 (``pages/pricing.md``). Limit: 300 requests in 15 minutes for an app (``pages/rate-limits.md``).
 """
 
-import re
 from datetime import datetime
 
 from xippios.core import Answer
 
 from xippios.x._client import client
-from xippios.x.api._query import at_most_one, chosen, instant, matching, text
+from xippios.x.api._query import ID, at_most_one, chosen, instant, matching, text
 from xippios.x.models import GetPostsCountsAllResponse, Granularity
 
 __all__ = ["get_posts_counts_all"]
-
-_POST_ID = re.compile(r"[0-9]{1,19}")
 
 
 async def get_posts_counts_all(
@@ -87,9 +84,9 @@ async def get_posts_counts_all(
     if end_time is not None:
         params["end_time"] = instant("end_time", end_time)
     if since_id is not None:
-        params["since_id"] = matching("since_id", since_id, _POST_ID)
+        params["since_id"] = matching("since_id", since_id, ID)
     if until_id is not None:
-        params["until_id"] = matching("until_id", until_id, _POST_ID)
+        params["until_id"] = matching("until_id", until_id, ID)
     at_most_one(next_token=next_token, pagination_token=pagination_token)
     if next_token is not None:
         params["next_token"] = text("next_token", next_token)

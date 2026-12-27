@@ -16,7 +16,7 @@ document of the snapshot (sdk-core ADR-0061, decision 12).
 import inspect
 import json
 import re
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from datetime import UTC, date, datetime, timedelta, timezone
 from decimal import Decimal
 from enum import StrEnum
@@ -39,7 +39,7 @@ from xippios.core.testing import (
 )
 
 from xippios.x import api, models, tasks
-from xippios.x.api._query import instant
+from xippios.x.api._query import ID, USERNAME, instant
 from xippios.x.models import (
     ConnectionStatus,
     Exclude,
@@ -77,30 +77,9 @@ pytestmark = pytest.mark.anyio
 FIXTURES = Path(__file__).parent / "fixtures"
 TEXT = "[text rewritten]"
 DESCRIPTION = "[description rewritten]"
-TASK_USER_FIELDS = [
-    UserField.CREATED_AT,
-    UserField.DESCRIPTION,
-    UserField.LOCATION,
-    UserField.PROTECTED,
-    UserField.PUBLIC_METRICS,
-    UserField.VERIFIED_TYPE,
-    UserField.URL,
-]
-TASK_POST_FIELDS = [
-    PostField.CREATED_AT,
-    PostField.LANG,
-    PostField.PUBLIC_METRICS,
-    PostField.CONVERSATION_ID,
-    PostField.AUTHOR_ID,
-    PostField.IN_REPLY_TO_USER_ID,
-    PostField.REFERENCED_POSTS,
-    PostField.NOTE_POST,
-]
-EARLIER_POST_FIELDS = TASK_POST_FIELDS[:4]
+EARLIER_POST_FIELDS = tasks.POST_FIELDS[:4]
 """The post fields of the fixtures recorded before the four of
 https://github.com/xippios/sdk-x/issues/24, ``xdevelopers_ten`` and ``fao_ten``."""
-MEMBER_USER_FIELDS = [field for field in TASK_USER_FIELDS if field is not UserField.URL]
-"""The tasks' user fields but ``url``, which the recorder refuses for a List's members."""
 ACCOUNTS = {"2244994945": "XDevelopers", "61853389": "USDA", "19649135": "FAO"}
 START = datetime(2026, 7, 31, tzinfo=UTC)
 LIST_ID = "715919216927322112"
@@ -134,18 +113,18 @@ def required(call: Callable[..., Any]) -> dict[str, Any]:
             "get_users_by_usernames",
             "partial_errors",
             lambda: api.get_users_by_usernames(
-                ["XDevelopers", "xippiosnouser01"], user_fields=TASK_USER_FIELDS
+                ["XDevelopers", "xippiosnouser01"], user_fields=tasks.USER_FIELDS
             ),
         ),
         (
             "get_posts_by_ids",
             "most_recent_three",
-            lambda: api.get_posts_by_ids(RECENT, post_fields=TASK_POST_FIELDS),
+            lambda: api.get_posts_by_ids(RECENT, post_fields=tasks.POST_FIELDS),
         ),
         (
             "get_users_posts",
             "usda_ten",
-            lambda: api.get_users_posts("61853389", max_results=10, post_fields=TASK_POST_FIELDS),
+            lambda: api.get_users_posts("61853389", max_results=10, post_fields=tasks.POST_FIELDS),
         ),
         (
             "get_posts_counts_all",
@@ -158,13 +137,15 @@ def required(call: Callable[..., Any]) -> dict[str, Any]:
             "search_posts_recent",
             "usda_ten",
             lambda: api.search_posts_recent(
-                "from:USDA", max_results=10, post_fields=TASK_POST_FIELDS
+                "from:USDA", max_results=10, post_fields=tasks.POST_FIELDS
             ),
         ),
         (
             "search_posts_all",
             "usda_ten",
-            lambda: api.search_posts_all("from:USDA", max_results=10, post_fields=TASK_POST_FIELDS),
+            lambda: api.search_posts_all(
+                "from:USDA", max_results=10, post_fields=tasks.POST_FIELDS
+            ),
         ),
         (
             "get_posts_counts_recent",
@@ -174,12 +155,12 @@ def required(call: Callable[..., Any]) -> dict[str, Any]:
         (
             "get_lists_posts",
             "xdevelopers_list_ten",
-            lambda: api.get_lists_posts(LIST_ID, max_results=10, post_fields=TASK_POST_FIELDS),
+            lambda: api.get_lists_posts(LIST_ID, max_results=10, post_fields=tasks.POST_FIELDS),
         ),
         (
             "get_lists_members",
             "xdevelopers_list_ten",
-            lambda: api.get_lists_members(LIST_ID, max_results=10, user_fields=MEMBER_USER_FIELDS),
+            lambda: api.get_lists_members(LIST_ID, max_results=10, user_fields=tasks.MEMBER_FIELDS),
         ),
         (
             "get_usage",
@@ -189,7 +170,7 @@ def required(call: Callable[..., Any]) -> dict[str, Any]:
         (
             "get_users_by_ids",
             "three_accounts",
-            lambda: api.get_users_by_ids(list(ACCOUNTS), user_fields=TASK_USER_FIELDS),
+            lambda: api.get_users_by_ids(list(ACCOUNTS), user_fields=tasks.USER_FIELDS),
         ),
         (
             "get_users_owned_lists",
@@ -235,7 +216,7 @@ async def test_users_by_usernames_answered_in_the_guides_names(
     page = (
         await api.get_users_by_usernames(
             ["XDevelopers", "USDA", "FAO"],
-            user_fields=TASK_USER_FIELDS,
+            user_fields=tasks.USER_FIELDS,
             expansions=[UserExpansion.MOST_RECENT_POST_ID],
         )
     ).payload
@@ -270,9 +251,9 @@ async def test_users_by_usernames_answered_in_the_documents_names(
     page = (
         await api.get_users_by_usernames(
             ["XDevelopers"],
-            user_fields=TASK_USER_FIELDS,
+            user_fields=tasks.USER_FIELDS,
             expansions=[UserExpansion.MOST_RECENT_POST_ID],
-            post_fields=TASK_POST_FIELDS,
+            post_fields=tasks.POST_FIELDS,
         )
     ).payload
     assert sent_query(route) == recorded("get_users_by_usernames", "xdevelopers_post_fields")
@@ -297,7 +278,7 @@ async def test_users_by_usernames_partial_errors(replay_fixture: ReplayFixture) 
     route = replay_fixture("get_users_by_usernames", "partial_errors")
     page = (
         await api.get_users_by_usernames(
-            ["XDevelopers", "xippiosnouser01"], user_fields=TASK_USER_FIELDS
+            ["XDevelopers", "xippiosnouser01"], user_fields=tasks.USER_FIELDS
         )
     ).payload
     assert sent_query(route) == recorded("get_users_by_usernames", "partial_errors")
@@ -338,7 +319,7 @@ async def test_posts_by_ids(replay_fixture: ReplayFixture) -> None:
     document's names (``edit_history_post_ids``, ``repost_count``), each with its author, a quote
     with its reference by id, and no ``includes``."""
     route = replay_fixture("get_posts_by_ids", "most_recent_three")
-    page = (await api.get_posts_by_ids(RECENT, post_fields=TASK_POST_FIELDS)).payload
+    page = (await api.get_posts_by_ids(RECENT, post_fields=tasks.POST_FIELDS)).payload
     assert sent_query(route) == recorded("get_posts_by_ids", "most_recent_three")
     assert "expansions" not in sent_query(route)
     assert page.data is not None
@@ -366,12 +347,12 @@ async def test_posts_by_ids(replay_fixture: ReplayFixture) -> None:
     ("case", "user_id", "count", "fields"),
     [
         ("xdevelopers_ten", "2244994945", 10, EARLIER_POST_FIELDS),
-        ("usda_ten", "61853389", 7, TASK_POST_FIELDS),
+        ("usda_ten", "61853389", 7, tasks.POST_FIELDS),
         ("fao_ten", "19649135", 10, EARLIER_POST_FIELDS),
     ],
 )
 async def test_users_posts(
-    replay_fixture: ReplayFixture, case: str, user_id: str, count: int, fields: list[PostField]
+    replay_fixture: ReplayFixture, case: str, user_id: str, count: int, fields: Sequence[PostField]
 ) -> None:
     """Ten posts asked for each account; @USDA's page held seven and a ``next_token``."""
     route = replay_fixture("get_users_posts", case)
@@ -402,7 +383,7 @@ async def test_users_posts_of_a_hundred_with_the_four_fields(
     (https://github.com/xippios/sdk-x/issues/95)."""
     route = replay_fixture("get_users_posts", "xdevelopers_hundred")
     page = (
-        await api.get_users_posts("2244994945", max_results=100, post_fields=TASK_POST_FIELDS)
+        await api.get_users_posts("2244994945", max_results=100, post_fields=tasks.POST_FIELDS)
     ).payload
     assert sent_query(route) == recorded("get_users_posts", "xdevelopers_hundred")
     assert page.data is not None
@@ -442,7 +423,7 @@ async def test_users_posts_second_page(replay_fixture: ReplayFixture) -> None:
             "61853389",
             max_results=10,
             pagination_token=meta.next_token,
-            post_fields=TASK_POST_FIELDS,
+            post_fields=tasks.POST_FIELDS,
         )
     ).payload
     sent = sent_query(route)
@@ -483,7 +464,7 @@ async def test_users_posts_without_replies_and_reposts(replay_fixture: ReplayFix
             "61853389",
             max_results=10,
             exclude=[Exclude.REPLIES, Exclude.RETWEETS],
-            post_fields=TASK_POST_FIELDS,
+            post_fields=tasks.POST_FIELDS,
         )
     ).payload
     assert sent_query(route) == recorded("get_users_posts", "usda_originals_ten")
@@ -535,7 +516,7 @@ async def test_users_posts_unknown_id(replay_fixture: ReplayFixture) -> None:
     route = replay_fixture("get_users_posts", "unknown_id")
     page = (
         await api.get_users_posts(
-            "9000000000000000000", max_results=10, post_fields=TASK_POST_FIELDS
+            "9000000000000000000", max_results=10, post_fields=tasks.POST_FIELDS
         )
     ).payload
     assert sent_query(route) == recorded("get_users_posts", "unknown_id")
@@ -683,7 +664,7 @@ async def test_search_posts_recent(replay_fixture: ReplayFixture) -> None:
     edited post's earlier version is a post of its own, with the same edit history."""
     route = replay_fixture("search_posts_recent", "usda_ten")
     page = (
-        await api.search_posts_recent("from:USDA", max_results=10, post_fields=TASK_POST_FIELDS)
+        await api.search_posts_recent("from:USDA", max_results=10, post_fields=tasks.POST_FIELDS)
     ).payload
     assert sent_query(route) == recorded("search_posts_recent", "usda_ten")
     assert httpx.URL(sent_urls(route)[-1]).path == "/2/tweets/search/recent"
@@ -716,7 +697,7 @@ async def test_search_posts_recent_second_page(replay_fixture: ReplayFixture) ->
     route = replay_fixture("search_posts_recent", "usda_ten_page_2")
     page = (
         await api.search_posts_recent(
-            "from:USDA", max_results=10, post_fields=TASK_POST_FIELDS, next_token=meta.next_token
+            "from:USDA", max_results=10, post_fields=tasks.POST_FIELDS, next_token=meta.next_token
         )
     ).payload
     sent = sent_query(route)
@@ -746,7 +727,7 @@ async def test_search_posts_recent_since_a_post_by_relevancy(
             max_results=10,
             since_id=meta.newest_id,
             sort_order=SortOrder.RELEVANCY,
-            post_fields=TASK_POST_FIELDS,
+            post_fields=tasks.POST_FIELDS,
         )
     ).payload
     sent = sent_query(route)
@@ -799,7 +780,7 @@ async def test_search_posts_recent_conversation(replay_fixture: ReplayFixture) -
     route = replay_fixture("search_posts_recent", "usda_conversation")
     page = (
         await api.search_posts_recent(
-            f"conversation_id:{root}", max_results=10, post_fields=TASK_POST_FIELDS
+            f"conversation_id:{root}", max_results=10, post_fields=tasks.POST_FIELDS
         )
     ).payload
     assert sent_query(route) == recorded("search_posts_recent", "usda_conversation")
@@ -847,7 +828,7 @@ async def test_search_posts_all(replay_fixture: ReplayFixture) -> None:
     ``note_post`` (https://github.com/xippios/sdk-x/issues/39)."""
     route = replay_fixture("search_posts_all", "usda_ten")
     page = (
-        await api.search_posts_all("from:USDA", max_results=10, post_fields=TASK_POST_FIELDS)
+        await api.search_posts_all("from:USDA", max_results=10, post_fields=tasks.POST_FIELDS)
     ).payload
     assert sent_query(route) == recorded("search_posts_all", "usda_ten")
     assert httpx.URL(sent_urls(route)[-1]).path == "/2/tweets/search/all"
@@ -880,7 +861,7 @@ async def test_search_posts_all_second_page(replay_fixture: ReplayFixture) -> No
     route = replay_fixture("search_posts_all", "usda_ten_page_2")
     page = (
         await api.search_posts_all(
-            "from:USDA", max_results=10, post_fields=TASK_POST_FIELDS, next_token=meta.next_token
+            "from:USDA", max_results=10, post_fields=tasks.POST_FIELDS, next_token=meta.next_token
         )
     ).payload
     sent = sent_query(route)
@@ -908,7 +889,7 @@ async def test_search_posts_all_without_a_match(replay_fixture: ReplayFixture) -
             max_results=10,
             start_time=start,
             end_time=end,
-            post_fields=TASK_POST_FIELDS,
+            post_fields=tasks.POST_FIELDS,
         )
     ).payload
     assert sent_query(route) == recorded("search_posts_all", "usda_none")
@@ -1008,7 +989,7 @@ async def test_lists_posts(replay_fixture: ReplayFixture) -> None:
     ``next_token``; their text rewritten."""
     route = replay_fixture("get_lists_posts", "xdevelopers_list_ten")
     page = (
-        await api.get_lists_posts(LIST_ID, max_results=10, post_fields=TASK_POST_FIELDS)
+        await api.get_lists_posts(LIST_ID, max_results=10, post_fields=tasks.POST_FIELDS)
     ).payload
     assert sent_query(route) == recorded("get_lists_posts", "xdevelopers_list_ten")
     assert httpx.URL(sent_urls(route)[-1]).path == f"/2/lists/{LIST_ID}/tweets"
@@ -1045,7 +1026,7 @@ async def test_lists_members(replay_fixture: ReplayFixture) -> None:
     times and metrics as sent, ``tweet_count`` read as ``post_count``."""
     route = replay_fixture("get_lists_members", "xdevelopers_list_ten")
     page = (
-        await api.get_lists_members(LIST_ID, max_results=10, user_fields=MEMBER_USER_FIELDS)
+        await api.get_lists_members(LIST_ID, max_results=10, user_fields=tasks.MEMBER_FIELDS)
     ).payload
     assert sent_query(route) == recorded("get_lists_members", "xdevelopers_list_ten")
     assert httpx.URL(sent_urls(route)[-1]).path == f"/2/lists/{LIST_ID}/members"
@@ -1071,7 +1052,7 @@ async def test_lists_members_unknown_id(replay_fixture: ReplayFixture) -> None:
     a problem and no ``data``, which the wrapper returns as sent (ADR-0002, decision 1)."""
     route = replay_fixture("get_lists_members", "unknown_id")
     page = (
-        await api.get_lists_members(UNKNOWN, max_results=1, user_fields=MEMBER_USER_FIELDS)
+        await api.get_lists_members(UNKNOWN, max_results=1, user_fields=tasks.MEMBER_FIELDS)
     ).payload
     assert sent_query(route) == recorded("get_lists_members", "unknown_id")
     assert page.data is None
@@ -1212,7 +1193,7 @@ async def test_users_by_ids(replay_fixture: ReplayFixture) -> None:
     descriptions rewritten, their names, usernames, places and links as sent
     (https://github.com/xippios/sdk-x/issues/79)."""
     route = replay_fixture("get_users_by_ids", "three_accounts")
-    page = (await api.get_users_by_ids(list(ACCOUNTS), user_fields=TASK_USER_FIELDS)).payload
+    page = (await api.get_users_by_ids(list(ACCOUNTS), user_fields=tasks.USER_FIELDS)).payload
     assert sent_query(route) == recorded("get_users_by_ids", "three_accounts")
     assert httpx.URL(sent_urls(route)[-1]).path == "/2/users"
     assert page.data is not None
@@ -1550,6 +1531,24 @@ def test_every_value_set_is_compared() -> None:
     }
     assert held == {kind for kind, _ in VALUE_SETS}
     assert len(held) == 14
+
+
+def test_an_id_and_a_username_have_the_documents_patterns() -> None:
+    """``ID`` and ``USERNAME`` of ``_query``, the one place of each, are what the document gives
+    every id and every username that a wrapper takes."""
+    stated: dict[str, set[str]] = {}
+    for operations in DOCUMENT["paths"].values():
+        operation = operations.get("get", {})
+        if re.sub(r"(?=[A-Z])", "_", operation.get("operationId", "")).lower() not in api.__all__:
+            continue
+        for parameter in operation.get("parameters", []):
+            schema = parameter.get("schema", {})
+            schema = schema.get("items", schema)
+            schema = SCHEMAS.get(schema.get("$ref", "").rpartition("/")[2], schema)
+            if "pattern" in schema:
+                stated.setdefault(parameter["name"], set()).add(schema["pattern"])
+    ids = {name: {f"^{ID.pattern}$"} for name in ("id", "ids", "since_id", "until_id")}
+    assert stated == {**ids, "usernames": {f"^{USERNAME.pattern}$"}}
 
 
 def test_an_enumeration_names_the_document_it_comes_from() -> None:
