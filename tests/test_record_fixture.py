@@ -1,4 +1,4 @@
-"""The recorder's own part: its rewrite, the accounts it refuses, its estimate.
+"""The recorder's own part: its rewrite, the requests it refuses, its estimate.
 
 The request, the scrub, the check of the replaced values and the write are core's ``record``,
 which core's tests hold (sdk-core ADR-0066). The rewrite step is tested through core's
@@ -6,7 +6,8 @@ which core's tests hold (sdk-core ADR-0066). The rewrite step is tested through 
 and changed in memory: their placeholders are put back to made-up text, standing for the text
 X sent, which the recorder never wrote, and one test adds a made-up user who is not one of the
 three accounts. The end-to-end tests record through ``respx`` into a temporary directory, never
-into ``tests/fixtures/``.
+into ``tests/fixtures/``. The parameters that the recorder takes are compared with those that
+each wrapper hands to the client, whose ``get_answer`` is replaced there, so nothing is sent.
 """
 
 import importlib.util
@@ -30,8 +31,9 @@ from xippios.core.testing import (
     response_from_fixture,
 )
 
-from xippios.x import api
+from xippios.x import api, tasks
 from xippios.x._client import client
+from xippios.x._prices import COUNTS_ALL, COUNTS_RECENT, LIST, POST, USER
 from xippios.x.models import ListExpansion, PostExpansion, UserExpansion
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "record_fixture.py"
@@ -40,18 +42,12 @@ ACCOUNT_IDS = {"2244994945", "61853389", "19649135"}
 LIST_ID = "715919216927322112"
 USDA = "61853389"
 XDEVELOPERS = "2244994945"
-LIST_FIELDS = "created_at,description,follower_count,id,member_count,name,private"
+LIST_FIELDS = ",".join(tasks.LIST_FIELDS)
 """Every ``list.fields`` value, as the tasks of a user's Lists ask for them."""
-FOUR = (
-    "created_at,lang,public_metrics,conversation_id,"
-    "author_id,in_reply_to_user_id,referenced_posts,note_post"
-)
+FOUR = ",".join(tasks.POST_FIELDS)
 """The post fields of the tasks with the four of https://github.com/xippios/sdk-x/issues/24, in
 the OpenAPI document's names under ``post.fields``."""
-GUIDES = (
-    "created_at,lang,public_metrics,conversation_id,"
-    "author_id,in_reply_to_user_id,referenced_tweets,note_tweet"
-)
+GUIDES = FOUR.replace("referenced_posts", "referenced_tweets").replace("note_post", "note_tweet")
 """The same fields in the names of ``tweet.fields``, which the OpenAPI document gives its stream
 operations and the guide on fields writes (``pages/fields.md``)."""
 MADE_UP_KEY = "made-up-key-for-the-recorder-test"  # pragma: allowlist secret
@@ -762,8 +758,7 @@ def test_requests_beyond_the_three_accounts_are_refused(
             "get_users_by_ids",
             {
                 "ids": f"{XDEVELOPERS},{USDA},19649135",
-                "user.fields": "created_at,description,location,protected,public_metrics,"
-                "verified_type,url",
+                "user.fields": ",".join(tasks.USER_FIELDS),
             },
             False,
         ),
@@ -913,43 +908,48 @@ def test_every_recorded_request_passes_the_guard(recorder: ModuleType) -> None:
             "get_users_by_usernames",
             {"usernames": "XDevelopers,USDA,FAO", "expansions": "most_recent_post_id"},
             False,
-            0.045,
+            3 * (USER + POST),
         ),
-        ("get_posts_by_ids", {"ids": "1,2,3"}, False, 0.015),
-        ("get_posts_by_ids", {"ids": "1,2,3", "expansions": "referenced_posts"}, False, 0.045),
-        ("get_users_posts", {"id": "61853389"}, False, 0.5),
-        ("get_users_posts", {"id": "61853389", "max_results": "10"}, False, 0.05),
-        ("get_posts_counts_all", {"query": "from:USDA"}, False, 0.01),
+        ("get_posts_by_ids", {"ids": "1,2,3"}, False, 3 * POST),
+        ("get_posts_by_ids", {"ids": "1,2,3", "expansions": "referenced_posts"}, False, 9 * POST),
+        ("get_users_posts", {"id": "61853389"}, False, 100 * POST),
+        ("get_users_posts", {"id": "61853389", "max_results": "10"}, False, 10 * POST),
+        ("get_posts_counts_all", {"query": "from:USDA"}, False, COUNTS_ALL),
         ("get_users_by_usernames", {"usernames": "XDevelopers"}, True, 0.0),
-        ("search_posts_recent", {"query": "from:USDA"}, False, 0.05),
-        ("search_posts_recent", {"query": "from:USDA", "max_results": "100"}, False, 0.5),
-        ("search_posts_all", {"query": "from:USDA"}, False, 0.05),
-        ("search_posts_all", {"query": "from:USDA", "max_results": "10"}, False, 0.05),
-        ("search_posts_all", {"query": "from:USDA", "max_results": "500"}, False, 2.5),
-        ("get_lists_by_id", {"id": LIST_ID, "list.fields": LIST_FIELDS}, False, 0.005),
-        ("get_posts_counts_recent", {"query": "from:USDA"}, False, 0.005),
-        ("get_lists_posts", {"id": LIST_ID}, False, 0.5),
-        ("get_lists_posts", {"id": LIST_ID, "max_results": "10"}, False, 0.05),
-        ("get_lists_members", {"id": LIST_ID}, False, 1.0),
-        ("get_lists_members", {"id": LIST_ID, "max_results": "10"}, False, 0.1),
+        ("search_posts_recent", {"query": "from:USDA"}, False, 10 * POST),
+        ("search_posts_recent", {"query": "from:USDA", "max_results": "100"}, False, 100 * POST),
+        ("search_posts_all", {"query": "from:USDA"}, False, 10 * POST),
+        ("search_posts_all", {"query": "from:USDA", "max_results": "10"}, False, 10 * POST),
+        ("search_posts_all", {"query": "from:USDA", "max_results": "500"}, False, 500 * POST),
+        ("get_lists_by_id", {"id": LIST_ID, "list.fields": LIST_FIELDS}, False, LIST),
+        ("get_posts_counts_recent", {"query": "from:USDA"}, False, COUNTS_RECENT),
+        ("get_lists_posts", {"id": LIST_ID}, False, 100 * POST),
+        ("get_lists_posts", {"id": LIST_ID, "max_results": "10"}, False, 10 * POST),
+        ("get_lists_members", {"id": LIST_ID}, False, 100 * USER),
+        ("get_lists_members", {"id": LIST_ID, "max_results": "10"}, False, 10 * USER),
         (
             "get_lists_members",
             {"id": LIST_ID, "max_results": "10", "expansions": "most_recent_post_id"},
             False,
-            0.15,
+            10 * (USER + POST),
         ),
         (
             "search_posts_recent",
             {"query": "conversation_id:2115806101480337475", "max_results": "10"},
             False,
-            0.05,
+            10 * POST,
         ),
         ("get_usage", {"days": "7"}, False, 0.0),
-        ("get_users_by_ids", {"ids": "1,2,3"}, False, 0.03),
-        ("get_users_by_ids", {"ids": "1,2,3", "expansions": "most_recent_post_id"}, False, 0.045),
-        ("get_users_owned_lists", {"id": XDEVELOPERS}, False, 0.5),
-        ("get_users_owned_lists", {"id": XDEVELOPERS, "max_results": "10"}, False, 0.05),
-        ("get_users_followed_lists", {"id": XDEVELOPERS, "max_results": "5"}, False, 0.025),
+        ("get_users_by_ids", {"ids": "1,2,3"}, False, 3 * USER),
+        (
+            "get_users_by_ids",
+            {"ids": "1,2,3", "expansions": "most_recent_post_id"},
+            False,
+            3 * (USER + POST),
+        ),
+        ("get_users_owned_lists", {"id": XDEVELOPERS}, False, 100 * LIST),
+        ("get_users_owned_lists", {"id": XDEVELOPERS, "max_results": "10"}, False, 10 * LIST),
+        ("get_users_followed_lists", {"id": XDEVELOPERS, "max_results": "5"}, False, 5 * LIST),
         ("get_usage_credits", {}, False, 0.0),
     ],
 )
@@ -957,9 +957,9 @@ def test_the_estimate_is_the_snapshots_prices(
     recorder: ModuleType, wrapper: str, params: dict[str, str], wrong_key: bool, cost: float
 ) -> None:
     """An upper bound: a page without ``max_results`` counts the document's default, 10 posts of
-    either search and 100 of a List's posts or members or of a user's Lists, a List at 0.005 USD
-    (List: Read), one by its id too, and a user's posts, for which the document states none, its
-    maximum, 100 (https://github.com/xippios/sdk-x/issues/72)."""
+    either search and 100 of a List's posts or members or of a user's Lists, a List at its own
+    price (List: Read), one by its id too, and a user's posts, for which the document states none,
+    its maximum, 100 (https://github.com/xippios/sdk-x/issues/72)."""
     estimate, uncounted = recorder.estimate(wrapper, params, wrong_key=wrong_key)
     assert estimate == pytest.approx(cost)
     assert uncounted == []
@@ -1070,7 +1070,7 @@ def test_main_records_rewrites_and_writes_once(
     assert body["data"][0]["description"] == "[description rewritten]"
     assert body["includes"]["tweets"][0]["text"] == "[text rewritten]"
     out = capsys.readouterr().out
-    assert "estimate: at most 0.015 USD" in out
+    assert f"estimate: at most {USER + POST:.3f} USD" in out
     assert "x-rate-limit-remaining: 9" in out
     assert "2 values rewritten" in out
     assert "exists; fixtures are recorded once" in out
@@ -1279,7 +1279,7 @@ def test_main_records_a_list_by_id_rewritten(
     after = json.loads(json.loads(written)["response"]["body"])["data"]
     assert (after["name"], after["description"]) == ("[name rewritten]", "[description rewritten]")
     assert (after["id"], after["member_count"]) == ("1", 2)
-    assert "estimate: at most 0.005 USD" in capsys.readouterr().out
+    assert f"estimate: at most {LIST:.3f} USD" in capsys.readouterr().out
 
 
 def test_main_records_the_balance_with_invented_figures(
