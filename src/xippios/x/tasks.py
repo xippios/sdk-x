@@ -620,8 +620,9 @@ async def search_recent_posts_async(
     versions come as posts of their own.
     ``data.meta`` holds ``result_count``, ``newest_id``, ``oldest_id`` and the
     ``next_token`` of the next page, absent on the last; no match is an empty page. A
-    query X cannot parse raises ``InvalidRequestError`` with X's words. Older posts are those
-    of ``search_all_posts`` (over MCP, the tool ``x_search_all_posts``), at the same price.
+    query X cannot parse raises ``InvalidRequestError`` with X's words. For older posts X
+    documents its full-archive search, ``search_all_posts`` (over MCP, the tool
+    ``x_search_all_posts``), at the same price.
     Price: 0.005 USD a post returned, at most 0.50 USD a call.
 
     Args:
@@ -691,11 +692,11 @@ async def search_all_posts_async(
 ) -> Result[SearchPostsAllResponse]:
     """Search the X posts of the full archive with a query, one page, newest first.
 
-    One request (``GET /2/tweets/search/all``), which reaches past the seven days of
-    ``search_recent_posts`` (over MCP, the tool ``x_search_recent_posts``). The posts are in
-    ``data``, each with ``id``, ``text``, ``created_at``, ``lang``, ``public_metrics``,
-    ``conversation_id``, ``author_id`` and ``edit_history_post_ids``, a reply its
-    ``in_reply_to_user_id``, a repost, quote or reply its ``referenced_posts`` (id and type, a
+    One request (``GET /2/tweets/search/all``), X's full-archive search, where
+    ``search_recent_posts`` (over MCP, the tool ``x_search_recent_posts``) covers the last seven
+    days. The posts are in ``data``, each with ``id``, ``text``, ``created_at``, ``lang``,
+    ``public_metrics``, ``conversation_id``, ``author_id`` and ``edit_history_post_ids``, a reply
+    its ``in_reply_to_user_id``, a repost, quote or reply its ``referenced_posts`` (id and type, a
     repost's ``reposted`` as X sends it), and a long post its whole text in ``note_post``.
     ``data.meta`` holds ``result_count``, ``newest_id``, ``oldest_id`` and the ``next_token``
     of the next page, absent on the last; no match is an empty page. A query X cannot parse
@@ -707,8 +708,9 @@ async def search_all_posts_async(
             (https://docs.x.com/x-api/posts/search/integrate/operators.md), at most 1,024
             characters (https://docs.x.com/x-api/fundamentals/rate-limits.md), e.g.
             ``"from:USDA"``, ``"from:USDA -is:retweet -is:reply"`` or
-            ``"wheat from:USDA"``, or ``"conversation_id:2115806101480337475"`` for a
-            conversation older than seven days; longer is refused before the call.
+            ``"wheat from:USDA"``, or ``"conversation_id:2115806101480337475"`` with a
+            ``start_time`` before its first post for a conversation older than seven days; a
+            longer query is refused before the call.
         max_results: Posts on the page, from 10 to 100, e.g. ``10`` (the default) or
             ``50``; more are refused before the call, though X takes up to 500, so that one
             call spends no more than another post task's.
@@ -716,8 +718,8 @@ async def search_all_posts_async(
             ``meta`` (``data.meta.next_token``); ``None``, the default, returns the newest
             page. ``meta.request`` keeps it as sent.
         start_time: The oldest creation time, a datetime with a zone, e.g.
-            ``"2026-10-01T00:00:00Z"``; ``None`` leaves the range to X, so name it for posts
-            of long ago.
+            ``"2026-10-01T00:00:00Z"``; ``None`` leaves the range to X, whose document does
+            not state it, so name it for posts older than seven days.
         end_time: The newest creation time, likewise, e.g. ``"2026-10-29T00:00:00Z"``.
         since_id: Only posts newer than this post id, up to 19 digits, e.g. the
             ``data.meta.newest_id`` of a page read before; give it or ``start_time``, not

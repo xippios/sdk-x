@@ -46,8 +46,9 @@ The package leaves out these reads of the four groups, and all of the other grou
 What the package adds is the check of a call before its request, the pace of one request a
 second and errors that say what X refused. It writes no query, ranks and stores no post and
 collects no pages: a conversation is the caller's own
-`search_recent_posts("conversation_id:<id>")`, and one older than seven days the same query of
-`search_all_posts`.
+`search_recent_posts("conversation_id:<id>")`, and for one older than seven days the same query of
+`search_all_posts` with a `start_time` before its first post: `docs/upstream/` does not say how far
+back X searches without one.
 
 ## Install
 
