@@ -1648,6 +1648,18 @@ async def test_every_tools_description_names_its_price() -> None:
         assert "Price: " in (tool.description or ""), tool.name
 
 
+@pytest.mark.anyio
+async def test_the_archive_search_shows_a_conversation_with_its_start_time() -> None:
+    """The text of ``query``, which an agent reads, names ``start_time`` where it shows the query of
+    a conversation: X's document does not state how far back the search reaches without one, so an
+    empty page could be read as no conversation (https://github.com/xippios/sdk-x/pull/119)."""
+    (tool,) = [tool for tool in await server.list_tools() if tool.name == "x_search_all_posts"]
+    text = tool.input_schema["properties"]["query"]["description"]
+    _, shown, after = text.partition('``"conversation_id:')
+    assert shown
+    assert "``start_time``" in after
+
+
 PAGE_SIZES = {
     "x_get_user_posts": ("/2/users/{id}/tweets", "post"),
     "x_search_recent_posts": ("/2/tweets/search/recent", "post"),
