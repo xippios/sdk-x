@@ -1,6 +1,7 @@
 # ADR-0003: The cap of the post tools' answers
 
-Status: Accepted · Date: 2026-12-04 · Decided by https://github.com/xippios/sdk-x/issues/101
+Status: Accepted · Date: 2026-12-04 · Decided by https://github.com/xippios/sdk-x/issues/101 ·
+Amended 2026-12-27 by https://github.com/xippios/sdk-x/issues/39
 
 ## Context
 
@@ -42,3 +43,14 @@ the family's default cap for the counts and the usage (sdk-core ADR-0038, decisi
   their arithmetic, and the README's `## MCP` states them.
 - A change of `USER_FIELDS` or `POST_FIELDS` measures the caps again on the fixtures, and a cap
   that moves is recorded as this one is.
+
+## Amendment 2026-12-27
+
+Amended by https://github.com/xippios/sdk-x/issues/39: `search_all_posts`, the search of the whole
+archive, returns posts too. The text above keeps the words of its day, and this point of it
+changes:
+
+- **Decision 1, the post tools.** Five tools return posts, `search_all_posts` beside the four. It
+  asks for the same post fields and for 100 posts at most, where X takes up to 500 on this search,
+  so the arithmetic of decision 1 holds for its page and it keeps the same 140,000 bytes. A larger
+  page would need a cap of its own (https://github.com/xippios/sdk-x/issues/117).
