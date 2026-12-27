@@ -27,7 +27,7 @@ beside its member, as that of `ReferencedPostType.REPOSTED` does, since its docs
 tool's schema and `tests/test_api.py` refuses a note there (sdk-core conventions §8; sdk-core
 ADR-0031, decision 6; https://github.com/xippios/sdk-x/issues/103).
 
-Release 0.4.0 ships under three records of this repository and sdk-core's conventions 1.31:
+Release 0.5.0 ships under three records of this repository and sdk-core's conventions 1.34:
 ADR-0001, X as a metered, content-bearing source (`docs/adr/0001-x-metered-content-source.md`);
 ADR-0002, where the problems of an HTTP 200 page become an error
 (`docs/adr/0002-where-the-problems-of-an-http-200-page-become-an-error.md`); and ADR-0003, the

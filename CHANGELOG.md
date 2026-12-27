@@ -4,6 +4,49 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/) (pre-1.0: breaking changes bump the minor).
 
+## [0.5.0] - 2026-12-27
+
+### Added
+
+- `get_list` returns one List by its id, with its name, description, creation time and counts, and
+  raises `NotFoundError` with X's words for a List that X does not have. It comes with the tool
+  `x_get_list`, its HTTP route and the wrapper `get_lists_by_id`.
+  (ADR-0002, https://github.com/xippios/sdk-x/issues/40)
+- `search_all_posts` sends a query to X's full-archive search, where `search_recent_posts` covers
+  the last seven days. It returns one page of 10 to 100 posts, takes a query of up to 1,024
+  characters and comes with the tool `x_search_all_posts`, its HTTP route and the wrapper
+  `search_posts_all`. Name `start_time` for posts older than seven days.
+  (ADR-0003, https://github.com/xippios/sdk-x/issues/39)
+
+### Changed
+
+- The descriptions of `get_list` and `get_list_members`, which an agent reads as those of
+  `x_get_list` and `x_get_list_members`, say what a List that X withholds returns: X's HTTP 200 as
+  sent, without `data` and with X's problem in `errors`. The README says so too. No task changes
+  what it sends or returns.
+  (ADR-0002, https://github.com/xippios/sdk-x/issues/124)
+- `CLAUDE.md` describes the package with its fourteen tasks and fifteen wrappers: the archive
+  search and a List by its id, the five tasks that raise `NotFoundError` for a user or a List that
+  X does not have, the one place of the prices, the recorder's rules and the nightly turn of
+  twelve nights. No task changes what it sends or returns.
+  (https://github.com/xippios/sdk-x/issues/115)
+- The prices of X's reads, the tasks' field sets, the parameters that the recorder takes and the
+  pattern of an id each stand once in the repository, and a test holds every price that a docstring
+  or the README states to the one definition. No task changes what it sends or returns.
+  (https://github.com/xippios/sdk-x/issues/45)
+- The wait of a spent rate limit is tested on X's own 429. After 30 calls of `get_usage_credits` in
+  15 minutes X refuses the next one, and `RateLimitError.retry_after` is X's `retry-after`, the
+  seconds until the window resets. `scripts/reach_rate_limit.py` uses up that limit, 30 requests at
+  most, and `scripts/record_fixture.py` writes a case named `rate_limited` from a 429 alone.
+  (https://github.com/xippios/sdk-x/issues/80)
+
+### Breaking
+
+- `get_list_members` raises `NotFoundError` with X's words for a List that X does not have, as
+  `get_list_posts` does, where it returned X's page with the problem in `errors`. Over MCP
+  `x_get_list_members` answers with the error's text, and its HTTP route with a 404.
+  (ADR-0002, https://github.com/xippios/sdk-x/issues/89)
+
 ## [0.4.0] - 2026-12-05
 
 ### Added
