@@ -31,8 +31,10 @@ Before them stands the order of the arguments, after them the time in each task'
 the adapters: the MCP server through core's in-process client (its text, the price in each
 tool's description, its default page against the OpenAPI document's, its caps, a whole page and a
 cut one, the error answers) and the HTTP router (an answer, a refusal as a problem); then the live
-tests' nightly rule. That the adapters serve the fourteen tasks is the family check's
-(``tests/test_family.py``).
+tests' nightly rule. Beside the tests of a List's members stand those of what the tools'
+descriptions say of a List that X lacks, and of what they, the README and the docstring of
+``tasks.py`` say of one that X withholds. That the adapters serve the fourteen tasks is the family
+check's (``tests/test_family.py``).
 """
 
 import dataclasses
@@ -952,11 +954,17 @@ def test_search_all_posts_takes_a_query_of_1024_characters(
 
 
 def test_search_all_posts_refused_query(replay_fixture: ReplayFixture) -> None:
-    """X's HTTP 400 with its parser's words, recorded without ``max_results`` and the post
-    fields, as the recent search's (conventions §10, kind 3)."""
-    replay_fixture("search_posts_all", "unbalanced_parenthesis")
+    """X's HTTP 400 with its parser's words, recorded for this query without ``max_results`` and the
+    post fields, which the task sends too. X answers alike at those parameters where it cannot parse
+    the query: the refusal names ``query`` as its one parameter, and X answered the two others with
+    a page in ``search_posts_all/usda_ten`` (conventions §10, kind 3)."""
+    route = replay_fixture("search_posts_all", "unbalanced_parenthesis")
     with pytest.raises(InvalidRequestError, match="mismatched input"):
         tasks.search_all_posts("(from:USDA")
+    (refusal,) = body("search_posts_all", "unbalanced_parenthesis")["errors"]
+    assert refusal["parameters"] == {"query": [sent_query(route)["query"]]}
+    page = recorded("search_posts_all", "usda_ten")
+    assert {**sent_query(route), "query": page["query"]} == page
 
 
 # count_posts
@@ -1342,6 +1350,32 @@ async def test_the_list_tools_name_the_error_of_an_unknown_list() -> None:
     }
     for name in ("x_get_list", "x_get_list_posts", "x_get_list_members"):
         assert "raises ``NotFoundError``" in described[name], name
+
+
+def spans(text: str) -> list[set[str]]:
+    """The code spans of each sentence of ``text``."""
+    sentences = " ".join(text.split()).split(". ")
+    return [set(re.findall(r"`+([^`]+)`+", sentence)) for sentence in sentences]
+
+
+@pytest.mark.anyio
+async def test_the_list_tools_say_what_a_withheld_list_returns() -> None:
+    """``get_list`` and ``get_list_members`` return the page of a List that X withholds, as the
+    tests of the two hold, so one sentence of each tool's description, which an agent reads, names
+    the ``data`` that is missing and the ``errors`` that hold X's problem (ADR-0002, decision 4;
+    https://github.com/xippios/sdk-x/issues/124)."""
+    described = {tool.name: tool.description or "" for tool in await server.list_tools()}
+    for name in ("x_get_list", "x_get_list_members"):
+        assert {"data", "errors"} in spans(described[name]), name
+
+
+def test_the_shared_texts_say_what_a_withheld_list_returns() -> None:
+    """The README and the docstring of ``tasks.py``, which hold what the tasks share on absence,
+    name the two tasks in one sentence with the ``data`` that is missing and the ``errors`` that
+    hold X's problem (https://github.com/xippios/sdk-x/issues/124)."""
+    readme = (Path(__file__).parents[1] / "README.md").read_text(encoding="utf-8")
+    for text in (readme, tasks.__doc__ or ""):
+        assert {"get_list", "get_list_members", "data", "errors"} in spans(text)
 
 
 # get_user_owned_lists
