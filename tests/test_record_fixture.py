@@ -30,6 +30,7 @@ from xippios.core.testing import (
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "record_fixture.py"
 FIXTURES = Path(__file__).parent / "fixtures"
+UPSTREAM = Path(__file__).resolve().parents[1] / "docs" / "upstream"
 ACCOUNT_IDS = {"2244994945", "61853389", "19649135"}
 LIST_ID = "715919216927322112"
 USDA = "61853389"
@@ -1157,6 +1158,35 @@ def test_main_writes_a_rate_limited_case_from_a_429_alone(
     for figure in ("13.75", "12.5", "1.25"):
         assert figure in recorded.response.body, figure
         assert figure not in out, figure
+
+
+def test_main_records_a_429_as_sent(
+    recorder: ModuleType,
+    scratch: Path,
+    placeholder_api_key: str,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """A 429 of ``GET /2/usage/credits`` holds no balance and no X Content, so the rewrite leaves
+    its body byte for byte, and the headers that ``classify`` reads stand beside it.
+
+    NOT RECORDED: the 429 of ``pages/rate-limits.md``, its body the page's "Example 429
+    response" read from the snapshot and its headers the page's (conventions §10, kind 1).
+    """
+    page = (UPSTREAM / "pages" / "rate-limits.md").read_text(encoding="utf-8")
+    body = page.partition('title="Example 429 response"')[2].split("```")[0].partition("\n")[2]
+    limit = {"retry-after": "42", "x-rate-limit-remaining": "0", "x-rate-limit-reset": "1796174100"}
+    with respx.mock(assert_all_called=True) as router:
+        route = router.get("https://api.x.com/2/usage/credits").mock(
+            return_value=httpx.Response(429, content=body.encode(), headers=limit)
+        )
+        assert recorder.main(["get_usage_credits", "rate_limited"]) == 0
+    assert route.call_count == 1
+    written = load_fixture(scratch / "get_usage_credits" / "rate_limited.json")
+    assert (written.response.status, written.response.body) == (429, body)
+    assert limit.items() <= dict(written.response.headers).items()
+    out = capsys.readouterr().out
+    assert "HTTP 429, x-rate-limit-remaining: 0, x-rate-limit-reset: 1796174100" in out
+    assert "0 values rewritten" in out
 
 
 def test_main_refuses_a_search_beyond_the_three_accounts(
