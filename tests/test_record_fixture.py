@@ -844,11 +844,8 @@ def test_an_unknown_that_exists_is_not_written(recorder: ModuleType) -> None:
     assert "belongs to an account" in recorder.unknown_answered(
         "get_users_by_usernames", with_body(fixture, body)
     )
-    assert (
-        recorder.unknown_answered("get_lists_posts", loaded("get_lists_posts", "unknown_id"))
-        is None
-    )
     for wrapper in ("get_lists_posts", "get_lists_members"):
+        assert recorder.unknown_answered(wrapper, loaded(wrapper, "unknown_id")) is None
         assert "names a List" in recorder.unknown_answered(
             wrapper, loaded(wrapper, "xdevelopers_list_ten")
         )

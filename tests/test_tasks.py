@@ -1188,6 +1188,22 @@ def test_get_list_members_unknown_id_is_not_found(replay_fixture: ReplayFixture)
     assert sent_query(route) == recorded("get_lists_members", "unknown_id")
 
 
+def test_get_list_members_of_a_withheld_list_is_the_page(respx_mock: respx.MockRouter) -> None:
+    """A page without ``data`` whose every problem withholds content is returned as sent, since
+    only the tasks that return posts raise ``AuthError`` on it (ADR-0002, decision 3, and
+    decision 4 with its amendment of 2026-12-27).
+
+    NOT RECORDED: ``withheld``, served at the path of a List's members (conventions §10, kind 2).
+    """
+    respx_mock.get(f"https://api.x.com/2/lists/{UNKNOWN}/members").mock(
+        return_value=httpx.Response(200, json=withheld("list"))
+    )
+    page = tasks.get_list_members(UNKNOWN).data
+    assert page.data is None
+    assert page.errors is not None
+    assert [problem.resource_id for problem in page.errors] == [UNKNOWN]
+
+
 @pytest.mark.anyio
 async def test_the_list_tools_name_the_error_of_an_unknown_list() -> None:
     """Both tools that take a List's id say in their description, which an agent reads, that an
