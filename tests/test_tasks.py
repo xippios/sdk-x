@@ -2,8 +2,8 @@
 
 Each task is called through its sync facade and sends exactly the recorded query of the
 fixture it replays, which ``sent_query`` compares; the fixtures are the wrappers', recorded
-on 2026-10-29 and 2026-12-04 from @XDevelopers, @USDA and @FAO and from a List @XDevelopers
-owns, their free text rewritten: ``get_users`` replays ``get_users_by_usernames``'
+on 2026-10-29, 2026-12-04 and 2026-12-27 from @XDevelopers, @USDA and @FAO and from a List
+@XDevelopers owns, their free text rewritten: ``get_users`` replays ``get_users_by_usernames``'
 ``partial_errors`` and ``nobody`` and, with the expansion ``most_recent_post_id``,
 ``xdevelopers_post_fields``; ``get_user_posts`` ``get_users_posts/usda_ten``,
 ``usda_ten_page_2``, ``usda_originals_ten`` and ``unknown_id``; ``get_posts``
@@ -14,7 +14,7 @@ owns, their free text rewritten: ``get_users`` replays ``get_users_by_usernames`
 ``usda_by_minute`` and ``usda_since_newest``; ``count_recent_posts``
 ``get_posts_counts_recent/usda_by_day``; ``get_list_posts``
 ``get_lists_posts/xdevelopers_list_ten`` and ``unknown_id``;
-``get_list_members`` ``get_lists_members/xdevelopers_list_ten``; ``get_usage``
+``get_list_members`` ``get_lists_members/xdevelopers_list_ten`` and ``unknown_id``; ``get_usage``
 ``get_usage/seven_days``; ``get_users_by_ids`` ``get_users_by_ids/three_accounts``;
 ``get_user_owned_lists`` ``get_users_owned_lists/xdevelopers_ten`` and ``unknown_id``;
 ``get_usage_credits`` ``get_usage_credits/balance``, its figures the recorder's invented ones.
@@ -1174,16 +1174,45 @@ def test_get_list_members_refuses_before_the_call(
     assert not respx_mock.calls
 
 
+def test_get_list_members_unknown_id_is_not_found(replay_fixture: ReplayFixture) -> None:
+    """X's HTTP 200 without ``data`` and with a not-found problem, as ``get_list_posts`` meets it:
+    ``NotFoundError`` with X's words, which name the id, where 0.4.0 returned the page
+    (ADR-0002, decision 2, amendment of 2026-12-27; https://github.com/xippios/sdk-x/issues/89)."""
+    route = replay_fixture("get_lists_members", "unknown_id")
+    with pytest.raises(NotFoundError) as raised:
+        tasks.get_list_members(UNKNOWN, max_results=1)
+    assert str(raised.value) == (
+        f"X found nothing (HTTP 200 from GET /2/lists/{UNKNOWN}/members): "
+        f"Could not find list with id: [{UNKNOWN}]."
+    )
+    assert sent_query(route) == recorded("get_lists_members", "unknown_id")
+
+
+def test_get_list_members_of_a_withheld_list_is_the_page(respx_mock: respx.MockRouter) -> None:
+    """A page without ``data`` whose every problem withholds content is returned as sent, since
+    only the tasks that return posts raise ``AuthError`` on it (ADR-0002, decision 3, and
+    decision 4 with its amendment of 2026-12-27).
+
+    NOT RECORDED: ``withheld``, served at the path of a List's members (conventions §10, kind 2).
+    """
+    respx_mock.get(f"https://api.x.com/2/lists/{UNKNOWN}/members").mock(
+        return_value=httpx.Response(200, json=withheld("list"))
+    )
+    page = tasks.get_list_members(UNKNOWN).data
+    assert page.data is None
+    assert page.errors is not None
+    assert [problem.resource_id for problem in page.errors] == [UNKNOWN]
+
+
 @pytest.mark.anyio
-async def test_the_members_tool_says_what_an_unknown_list_returns() -> None:
-    """No recording holds X's answer for the members of a List that it does not have, so the
-    task returns the page as sent, where ``get_list_posts`` raises ``NotFoundError``, and the
-    tool's description, which an agent reads, says so
-    (https://github.com/xippios/sdk-x/pull/88#pullrequestreview-6187352933)."""
-    (tool,) = [tool for tool in await server.list_tools() if tool.name == "x_get_list_members"]
-    text = " ".join((tool.description or "").split())
-    assert "For a List id X does not have, the task returns X's page as sent" in text
-    assert "raises no ``NotFoundError``, unlike ``get_list_posts``" in text
+async def test_the_list_tools_name_the_error_of_an_unknown_list() -> None:
+    """Both tools that take a List's id say in their description, which an agent reads, that an
+    id X does not find raises ``NotFoundError`` (https://github.com/xippios/sdk-x/issues/89)."""
+    described = {
+        tool.name: " ".join((tool.description or "").split()) for tool in await server.list_tools()
+    }
+    for name in ("x_get_list_posts", "x_get_list_members"):
+        assert "raises ``NotFoundError``" in described[name], name
 
 
 # get_user_owned_lists
@@ -1859,6 +1888,19 @@ async def test_an_unknown_list_is_a_not_found_answer(replay_fixture: ReplayFixtu
 
 
 @pytest.mark.anyio
+async def test_the_members_of_an_unknown_list_are_a_not_found_answer(
+    replay_fixture: ReplayFixture,
+) -> None:
+    replay_fixture("get_lists_members", "unknown_id")
+    text = await mcp_call_text(server, "x_get_list_members", {"id": UNKNOWN, "max_results": 1})
+    assert text == (
+        "error: NotFoundError: X found nothing "
+        f"(HTTP 200 from GET /2/lists/{UNKNOWN}/members): "
+        f"Could not find list with id: [{UNKNOWN}]."
+    )
+
+
+@pytest.mark.anyio
 async def test_a_withheld_user_is_an_auth_error_answer(respx_mock: respx.MockRouter) -> None:
     """The ``AuthError`` of a user whose posts X withholds, as an agent reads it.
 
@@ -1926,6 +1968,15 @@ def test_get_list_members_route_end_to_end(replay_fixture: ReplayFixture, http: 
     assert answer.status_code == 200
     assert sent_query(route) == recorded("get_lists_members", "xdevelopers_list_ten")
     assert len(answer.json()["data"]["data"]) == 8
+
+
+def test_the_members_of_an_unknown_list_are_a_404(
+    replay_fixture: ReplayFixture, http: TestClient
+) -> None:
+    replay_fixture("get_lists_members", "unknown_id")
+    answer = http.get("/x/get_list_members", params={"id": UNKNOWN, "max_results": 1})
+    assert answer.status_code == 404
+    assert f"Could not find list with id: [{UNKNOWN}]." in answer.json()["detail"]
 
 
 def test_get_users_route_end_to_end(replay_fixture: ReplayFixture, http: TestClient) -> None:

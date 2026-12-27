@@ -50,18 +50,16 @@ conventions §4; https://github.com/xippios/sdk-x/pull/8). ``meta.vintage`` is
 A 200 that carries ``errors`` is returned as the page. ``get_users``, ``get_users_by_ids`` and
 ``get_posts`` ask for a list, so the page has one form however many of the usernames or ids X
 finds: what it finds in ``data`` and a problem in ``errors`` for each that it does not.
-``get_user_posts``, ``get_user_owned_lists`` and ``get_list_posts`` name one user or one List in
-their path, so a page without ``data`` whose every problem is ``resource-not-found`` is X's
-answer that it has none, and raises ``NotFoundError`` with X's words (conventions §5; ADR-0002,
-decision 2; https://github.com/xippios/sdk-x/issues/63). ``get_user_posts`` and
-``get_list_posts`` raise ``AuthError`` with X's words for such a page whose every problem is
+``get_user_posts``, ``get_user_owned_lists``, ``get_list_posts`` and ``get_list_members`` name one
+user or one List in their path, so a page without ``data`` whose every problem is
+``resource-not-found`` is X's answer that it has none, and raises ``NotFoundError`` with X's words
+(conventions §5; ADR-0002, decision 2; https://github.com/xippios/sdk-x/issues/63;
+https://github.com/xippios/sdk-x/issues/89). ``get_user_posts`` and ``get_list_posts`` raise
+``AuthError`` with X's words for such a page whose every problem is
 ``not-authorized-for-resource``, X's documented answer for a protected user's posts or a private
 List's, where 0.3.0 returned the page (conventions §5; ADR-0002, decision 3;
 https://github.com/xippios/sdk-x/issues/32). The task decides, never ``classify``, which maps the
 error answers alone (ADR-0002, decision 1).
-``get_list_members`` names one List in its path too, but returns X's page for a List id that X
-does not have and raises no ``NotFoundError``: no recording holds X's answer for the members of
-such a List, and the answer for its posts stands for no other operation's (conventions §10).
 """
 
 from collections.abc import Mapping, Sequence
@@ -328,7 +326,12 @@ def _when(name: str, value: datetime | None) -> str | None:
     return None if value is None else instant(name, value)
 
 
-_NAMED_IN_THE_PATH = GetUsersPostsResponse | GetListsPostsResponse | GetUsersOwnedListsResponse
+_NAMED_IN_THE_PATH = (
+    GetUsersPostsResponse
+    | GetUsersOwnedListsResponse
+    | GetListsPostsResponse
+    | GetListsMembersResponse
+)
 
 
 def _absent(where: str, page: _NAMED_IN_THE_PATH) -> None:
@@ -882,10 +885,8 @@ async def get_list_members_async(
     ``id`` (which ``get_user_posts``, over MCP the tool ``x_get_user_posts``, takes),
     ``name``, ``username``, ``created_at``, ``description``, ``location``, ``protected``,
     ``public_metrics`` and ``verified_type``, and without ``url``; ``data.meta`` holds
-    ``result_count`` and the ``next_token`` of the next page, absent on the last. For a List
-    id X does not have, the task returns X's page as sent and raises no ``NotFoundError``,
-    unlike ``get_list_posts``; for a List's posts X answers such an id with a page without
-    ``data`` and with a problem in ``errors``. Price: 0.010 USD a member returned, at most
+    ``result_count`` and the ``next_token`` of the next page, absent on the last. A List id
+    X does not find raises ``NotFoundError``. Price: 0.010 USD a member returned, at most
     1.00 USD a call (https://docs.x.com/x-api/getting-started/pricing.md lists List reads at
     0.005 USD a resource without saying how a List's members are billed; counted as users).
 
@@ -902,6 +903,7 @@ async def get_list_members_async(
     answer = await api.get_lists_members(
         id, max_results=max_results, pagination_token=pagination_token, user_fields=MEMBER_FIELDS
     )
+    _absent(f"GET /2/lists/{id}/members", answer.payload)
     request = {
         "id": id,
         "max_results": max_results,

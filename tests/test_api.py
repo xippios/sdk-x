@@ -1,7 +1,7 @@
 """Replay tests for the thirteen endpoint wrappers (layer 1), one per recorded case.
 
-The fixtures were recorded on 2026-10-29 and 2026-12-04 from @XDevelopers, @USDA and @FAO and
-from a List @XDevelopers owns, with the free text rewritten by the recorder
+The fixtures were recorded on 2026-10-29, 2026-12-04 and 2026-12-27 from @XDevelopers, @USDA and
+@FAO and from a List @XDevelopers owns, with the free text rewritten by the recorder
 (``scripts/record_fixture.py``), so every ``text`` and ``description`` reads as its
 placeholder, and so do the ``name``, ``username`` and ``location`` of the List's members and
 the ``name`` of every List; the credit balance's figures are the recorder's invented ones.
@@ -920,6 +920,25 @@ async def test_lists_members(replay_fixture: ReplayFixture) -> None:
     assert member.public_metrics is not None
     assert member.public_metrics.post_count == 17726
     assert GetListsMembersResponse.model_validate(page.dump_upstream()) == page
+
+
+async def test_lists_members_unknown_id(replay_fixture: ReplayFixture) -> None:
+    """The members of a List id X does not find are the page that its posts are: an HTTP 200 with
+    a problem and no ``data``, which the wrapper returns as sent (ADR-0002, decision 1)."""
+    route = replay_fixture("get_lists_members", "unknown_id")
+    page = (
+        await api.get_lists_members(UNKNOWN, max_results=1, user_fields=MEMBER_USER_FIELDS)
+    ).payload
+    assert sent_query(route) == recorded("get_lists_members", "unknown_id")
+    assert page.data is None
+    assert page.errors is not None
+    (problem,) = page.errors
+    assert problem.type == "https://api.x.com/2/problems/resource-not-found"
+    assert (problem.parameter, problem.resource_id, problem.resource_type) == (
+        "id",
+        UNKNOWN,
+        "list",
+    )
 
 
 async def test_lists_members_sends_the_documents_names(replay_fixture: ReplayFixture) -> None:

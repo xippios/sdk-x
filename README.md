@@ -23,7 +23,7 @@ a task cannot make stands here with its public issue:
   second name for their `next_token`, is left out with them
   (https://github.com/xippios/sdk-x/issues/62).
 - The `url` of a List's members, other accounts, which `get_list_members` does not ask for
-  (https://github.com/xippios/sdk-x/issues/23).
+  (https://github.com/xippios/sdk-x/issues/62).
 - The Lists that a user follows, the one read without a task: its wrapper
   `get_users_followed_lists` stands, but X answered the recorded request with HTTP 403,
   `client-not-enrolled`, at the app's level of access
@@ -84,11 +84,11 @@ wait before the next call.
 `get_users` returns the users found in `data` and a problem in `errors` for each username that
 X does not find, also where it finds none, `get_users_by_ids` likewise for each user id, and
 `get_posts` the posts found and a problem for each id that it does not find; `get_user_posts`,
-`get_user_owned_lists` and `get_list_posts` raise `NotFoundError` for a user or a List that X
-lacks, while `get_list_members` returns X's page for a List that X lacks,
-as X sends it. `get_user_posts` and `get_list_posts` raise `AuthError` with X's words for a
-user or a List whose posts X withholds, a protected user or a private List say. A call that the package refuses before its
-request raises `InvalidRequestError`, whose text ends with `Nothing was sent.`.
+`get_user_owned_lists`, `get_list_posts` and `get_list_members` raise `NotFoundError` for a
+user or a List that X lacks. `get_user_posts` and `get_list_posts` raise `AuthError` with X's
+words for a user or a List whose posts X withholds, a protected user or a private List say. A
+call that the package refuses before its request raises `InvalidRequestError`, whose text ends
+with `Nothing was sent.`.
 `meta.published_at` and `meta.vintage` stay empty: X states no release time and no release
 identifier for a page, and each post carries its own `created_at`.
 

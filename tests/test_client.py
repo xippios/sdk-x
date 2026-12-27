@@ -107,6 +107,7 @@ def test_a_200_with_errors_is_the_page_not_an_error() -> None:
     """The unknown ids' answers: a resource-not-found problem and no data, in an HTTP 200."""
     assert classify(recorded("get_users_posts", "unknown_id")) is None
     assert classify(recorded("get_lists_posts", "unknown_id")) is None
+    assert classify(recorded("get_lists_members", "unknown_id")) is None
     assert classify(recorded("get_users_by_usernames", "partial_errors")) is None
 
 

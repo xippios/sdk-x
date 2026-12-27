@@ -93,10 +93,12 @@ exist, and problems in a 200 only beside the `data` of the resources found.
 
 Probe: 2026-10-29, `GET /2/users/{id}/tweets` and `GET /2/lists/{id}/tweets` with the id
 9000000000000000000, the first again on 2026-12-04 with the fields of
-https://github.com/xippios/sdk-x/issues/24, and on 2026-12-04 `GET /2/users/{id}/owned_lists`
-with the same id and every `list.fields` value; samples
-`tests/fixtures/get_users_posts/unknown_id.json`, `tests/fixtures/get_lists_posts/unknown_id.json`
-and `tests/fixtures/get_users_owned_lists/unknown_id.json`.
+https://github.com/xippios/sdk-x/issues/24, on 2026-12-04 `GET /2/users/{id}/owned_lists` with the
+same id and every `list.fields` value, and on 2026-12-27 `GET /2/lists/{id}/members` with the same
+id, `max_results=1` and the `user.fields` that `get_list_members` asks for; samples
+`tests/fixtures/get_users_posts/unknown_id.json`, `tests/fixtures/get_lists_posts/unknown_id.json`,
+`tests/fixtures/get_users_owned_lists/unknown_id.json` and
+`tests/fixtures/get_lists_members/unknown_id.json`.
 
 ### The Lists that a user follows are refused to the app's Bearer Token
 

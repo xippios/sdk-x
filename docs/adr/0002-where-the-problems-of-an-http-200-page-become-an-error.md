@@ -1,6 +1,7 @@
 # ADR-0002: Where the problems of an HTTP 200 page become an error
 
-Status: Accepted · Date: 2026-12-04 · Decided by https://github.com/xippios/sdk-x/issues/101
+Status: Accepted · Date: 2026-12-04 · Decided by https://github.com/xippios/sdk-x/issues/101 ·
+Amended 2026-12-27 by https://github.com/xippios/sdk-x/issues/89
 
 ## Context
 
@@ -59,3 +60,21 @@ Rejected:
 - No recording holds the withheld page, so the tests build it in the shape of the recorded answer
   for an unknown id (conventions §10, kind 2). A recording of X's answer for a protected account
   would replace the built answer, and if it shows another form, this record changes with it.
+
+## Amendment 2026-12-27
+
+Amended by https://github.com/xippios/sdk-x/issues/89: a recording holds X's answer for the
+members of a List that it lacks. X answers them as it answers that List's posts, with HTTP 200, no
+`data` and one `resource-not-found` problem (`docs/upstream/OBSERVED.md`, "An unknown id in the path
+is a 200 without data"). The text above keeps the words of its day, and these points of it change:
+
+- **Decision 2, the tasks that decide on absence.** `get_list_members` is the fourth of them. It
+  raises `NotFoundError` with X's words for a page without `data` whose every problem is
+  `resource-not-found`, where 0.4.0 returned the page.
+- **Decision 4, the pages returned as sent.** `get_list_members` returns its other pages as sent:
+  one with `data` beside `errors`, one whose problems are of more than one type, and one whose
+  every problem is `not-authorized-for-resource`, since decision 3 names the tasks that return
+  posts alone.
+
+`classify` still takes neither error. It would need its table of paths for the lookups, whose page
+without `data` is returned as sent.

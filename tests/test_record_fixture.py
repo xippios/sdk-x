@@ -107,10 +107,10 @@ def unrewritten(fixture: Fixture) -> tuple[Fixture, list[str]]:
 
 
 def test_every_recorded_fixture_passes_the_step_unchanged(recorder: ModuleType) -> None:
-    """The 38 recorded fixtures hold placeholders where X sent text, which the step leaves and
+    """The 39 recorded fixtures hold placeholders where X sent text, which the step leaves and
     does not call replaced: core would find each of them and refuse the write."""
     paths = sorted(FIXTURES.glob("*/*.json"))
-    assert len(paths) == 38
+    assert len(paths) == 39
     for path in paths:
         fixture = load_fixture(path)
         step = recorder.step(path.parent.name, unknown=path.stem == "unknown_id")
@@ -844,11 +844,8 @@ def test_an_unknown_that_exists_is_not_written(recorder: ModuleType) -> None:
     assert "belongs to an account" in recorder.unknown_answered(
         "get_users_by_usernames", with_body(fixture, body)
     )
-    assert (
-        recorder.unknown_answered("get_lists_posts", loaded("get_lists_posts", "unknown_id"))
-        is None
-    )
     for wrapper in ("get_lists_posts", "get_lists_members"):
+        assert recorder.unknown_answered(wrapper, loaded(wrapper, "unknown_id")) is None
         assert "names a List" in recorder.unknown_answered(
             wrapper, loaded(wrapper, "xdevelopers_list_ten")
         )
