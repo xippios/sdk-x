@@ -1,12 +1,11 @@
 """``scripts/reach_rate_limit.py``: how many requests it sends, where it stops, what it prints.
 
-X's answers are the recorded credit balance, ``get_usage_credits/balance``, and refusals that a
-test builds from the snapshot, each marked where it is built. Core's plugin gives ``X_API_KEY`` a
-placeholder and lifts the client's pace, so no test waits.
+X's answers are the two recordings of ``get_usage_credits``, the balance and the 429, and a 503
+that its test builds. Core's plugin gives ``X_API_KEY`` a placeholder and lifts the client's pace,
+so no test waits.
 """
 
 import importlib.util
-import json
 from pathlib import Path
 from types import ModuleType
 
@@ -20,10 +19,8 @@ from xippios.core.testing import (
     response_from_fixture,
 )
 
-ROOT = Path(__file__).resolve().parents[1]
-SCRIPT = ROOT / "scripts" / "reach_rate_limit.py"
+SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "reach_rate_limit.py"
 FIXTURES = Path(__file__).parent / "fixtures"
-RATE_LIMITS = ROOT / "docs" / "upstream" / "pages" / "rate-limits.md"
 URL = "https://api.x.com/2/usage/credits"
 
 
@@ -37,10 +34,8 @@ def reach() -> ModuleType:
     return module
 
 
-def balance() -> httpx.Response:
-    return response_from_fixture(
-        load_fixture(fixture_path(FIXTURES, "get_usage_credits", "balance"))
-    )
+def recorded(case: str) -> httpx.Response:
+    return response_from_fixture(load_fixture(fixture_path(FIXTURES, "get_usage_credits", case)))
 
 
 def test_it_sends_thirty_requests_at_most(
@@ -70,34 +65,24 @@ def test_it_prints_nothing_of_the_balance(
     reach.main()
     out = capsys.readouterr().out
     for part in ("balance", "grant", "12.5", "13.75", "1.25"):
-        assert part in balance().text, part
+        assert part in recorded("balance").text, part
         assert part not in out, part
 
 
 def test_it_stops_at_the_first_429(
     reach: ModuleType, respx_mock: respx.MockRouter, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """The recorder's request then follows inside the same window, so the status is 0.
-
-    NOT RECORDED: the 429 of ``pages/rate-limits.md``, its body the page's "Example 429
-    response" read from the snapshot and its headers the page's (conventions §10, kind 1).
-    """
-    page = RATE_LIMITS.read_text(encoding="utf-8")
-    body = page.partition('title="Example 429 response"')[2].split("```")[0].partition("\n")[2]
-    refused = httpx.Response(
-        429,
-        content=body.encode(),
-        headers={
-            "content-type": "application/problem+json",
-            "retry-after": str(json.loads(body)["retry_after"]),
-            "x-rate-limit-remaining": "0",
-        },
+    """The recorder's request then follows inside the same window, so the status is 0."""
+    route = respx_mock.get(URL).mock(
+        side_effect=[recorded("balance"), recorded("balance"), recorded("rate_limited")]
     )
-    route = respx_mock.get(URL).mock(side_effect=[balance(), balance(), refused])
     assert reach.main() == 0
     assert route.call_count == 3
     out = capsys.readouterr().out
-    assert "\n3: HTTP 429, retry-after: 42, x-rate-limit-remaining: 0\n" in out
+    assert (
+        "\n3: HTTP 429, retry-after: 868, x-rate-limit-limit: 30, x-rate-limit-remaining: 0, "
+        "x-rate-limit-reset: 1798370286\n"
+    ) in out
     assert "requests sent: 3" in out
 
 
@@ -117,7 +102,11 @@ def test_it_stops_at_another_refusal(
         "detail": "Service Unavailable",
     }
     route = respx_mock.get(URL).mock(
-        side_effect=[balance(), httpx.Response(503, json=unavailable), balance()]
+        side_effect=[
+            recorded("balance"),
+            httpx.Response(503, json=unavailable),
+            recorded("balance"),
+        ]
     )
     assert reach.main() == 1
     assert route.call_count == 2, "a refused request is not sent again"

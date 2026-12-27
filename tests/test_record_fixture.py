@@ -30,7 +30,6 @@ from xippios.core.testing import (
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "record_fixture.py"
 FIXTURES = Path(__file__).parent / "fixtures"
-UPSTREAM = Path(__file__).resolve().parents[1] / "docs" / "upstream"
 ACCOUNT_IDS = {"2244994945", "61853389", "19649135"}
 LIST_ID = "715919216927322112"
 USDA = "61853389"
@@ -108,13 +107,14 @@ def unrewritten(fixture: Fixture) -> tuple[Fixture, list[str]]:
 
 
 def test_every_recorded_fixture_passes_the_step_unchanged(recorder: ModuleType) -> None:
-    """The 39 recorded fixtures hold placeholders where X sent text, which the step leaves and
-    does not call replaced: core would find each of them and refuse the write."""
+    """The 40 recorded fixtures hold placeholders where X sent text, which the step leaves and
+    does not call replaced: core would find each of them and refuse the write. The one named
+    ``rate_limited`` is a 429, or the step would refuse it."""
     paths = sorted(FIXTURES.glob("*/*.json"))
-    assert len(paths) == 39
+    assert len(paths) == 40
     for path in paths:
         fixture = load_fixture(path)
-        step = recorder.step(path.parent.name, unknown=path.stem == "unknown_id")
+        step = recorder.step(path.parent.name, unknown=path.stem == "unknown_id", case=path.stem)
         rewritten, replaced = step(fixture)
         assert replaced == [], path.stem
         assert fixture_text(rewritten).encode("utf-8") == path.read_bytes(), path.stem
@@ -1166,26 +1166,18 @@ def test_main_records_a_429_as_sent(
     placeholder_api_key: str,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """A 429 of ``GET /2/usage/credits`` holds no balance and no X Content, so the rewrite leaves
-    its body byte for byte, and the headers that ``classify`` reads stand beside it.
-
-    NOT RECORDED: the 429 of ``pages/rate-limits.md``, its body the page's "Example 429
-    response" read from the snapshot and its headers the page's (conventions §10, kind 1).
-    """
-    page = (UPSTREAM / "pages" / "rate-limits.md").read_text(encoding="utf-8")
-    body = page.partition('title="Example 429 response"')[2].split("```")[0].partition("\n")[2]
-    limit = {"retry-after": "42", "x-rate-limit-remaining": "0", "x-rate-limit-reset": "1796174100"}
+    """The recorded 429 of ``GET /2/usage/credits``, recorded again: it holds no balance and no X
+    Content, so the rewrite leaves its body byte for byte, and its headers stand as sent."""
+    recorded = loaded("get_usage_credits", "rate_limited")
     with respx.mock(assert_all_called=True) as router:
-        route = router.get("https://api.x.com/2/usage/credits").mock(
-            return_value=httpx.Response(429, content=body.encode(), headers=limit)
-        )
+        route = router.get(recorded.request.url).mock(return_value=response_from_fixture(recorded))
         assert recorder.main(["get_usage_credits", "rate_limited"]) == 0
     assert route.call_count == 1
     written = load_fixture(scratch / "get_usage_credits" / "rate_limited.json")
-    assert (written.response.status, written.response.body) == (429, body)
-    assert limit.items() <= dict(written.response.headers).items()
+    assert (written.response.status, written.response.body) == (429, recorded.response.body)
+    assert written.response.headers == recorded.response.headers
     out = capsys.readouterr().out
-    assert "HTTP 429, x-rate-limit-remaining: 0, x-rate-limit-reset: 1796174100" in out
+    assert "HTTP 429, x-rate-limit-limit: 30, x-rate-limit-remaining: 0, " in out
     assert "0 values rewritten" in out
 
 
