@@ -10,9 +10,11 @@ caller's: a task returns one page and its token.
 
 Without ``post.fields`` X answers a member's metrics in the guides' spelling (``tweet_count``),
 which ``UserPublicMetrics`` reads as ``post_count`` (``docs/upstream/OBSERVED.md``, "The names in
-an answer follow the request"). Price: 0.010 USD a User returned, 0.005 USD a Post in
-``includes`` (``pages/pricing.md``). Limit: 900 requests in 15 minutes for an app
-(``pages/rate-limits.md``).
+an answer follow the request"). A List id X does not find is answered with HTTP 200, a
+``resource-not-found`` problem in ``errors`` and no ``data`` (``docs/upstream/OBSERVED.md``, "An
+unknown id in the path is a 200 without data"), which the wrapper returns as the page. Price:
+0.010 USD a User returned, 0.005 USD a Post in ``includes`` (``pages/pricing.md``). Limit: 900
+requests in 15 minutes for an app (``pages/rate-limits.md``).
 """
 
 import re
