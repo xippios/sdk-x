@@ -13,8 +13,8 @@ sent in the order given; ``id`` of ``get_users_posts``, ``get_users_owned_lists`
 ``--wrong-key`` sends ``Bearer not-a-valid-key`` instead of the key, to record the 401, which
 bills nothing. A case named ``rate_limited`` is X's 429 and nothing else (``STATUS_OF_CASE``): an
 answer of another status is refused after the request, nothing written, and the refusal gives its
-status and its ``x-rate-limit-*`` headers. ``scripts/reach_rate_limit.py`` uses up a limit before
-such a recording.
+status and its ``x-rate-limit-*`` headers. ``scripts/reach_rate_limit.py`` uses up the limit of
+``GET /2/usage/credits`` before such a recording.
 
 The request, the scrub, the checks and the write are core's ``record``
 (``xippios.core.testing``, sdk-core ADR-0066), through the package's own client. The script
