@@ -398,6 +398,7 @@ def test_the_post_tasks_name_the_type_of_a_repost() -> None:
         tasks.get_user_posts,
         tasks.get_posts,
         tasks.search_recent_posts,
+        tasks.search_all_posts,
         tasks.get_list_posts,
     ):
         assert "``reposted``" in (task.__doc__ or ""), task.__name__
