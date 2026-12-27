@@ -107,10 +107,10 @@ def unrewritten(fixture: Fixture) -> tuple[Fixture, list[str]]:
 
 
 def test_every_recorded_fixture_passes_the_step_unchanged(recorder: ModuleType) -> None:
-    """The 38 recorded fixtures hold placeholders where X sent text, which the step leaves and
+    """The 39 recorded fixtures hold placeholders where X sent text, which the step leaves and
     does not call replaced: core would find each of them and refuse the write."""
     paths = sorted(FIXTURES.glob("*/*.json"))
-    assert len(paths) == 38
+    assert len(paths) == 39
     for path in paths:
         fixture = load_fixture(path)
         step = recorder.step(path.parent.name, unknown=path.stem == "unknown_id")
